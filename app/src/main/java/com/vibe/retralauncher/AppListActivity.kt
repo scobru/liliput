@@ -87,8 +87,7 @@ class AppListActivity : Activity() {
 
     private fun applyTheme() {
         val p = ThemeManager.current(this)
-        window.statusBarColor = p.bg
-        window.navigationBarColor = p.bg
+        ThemeManager.applyWindow(this, p)
         findViewById<View>(android.R.id.content).setBackgroundColor(p.bg)
         titleView.setPixelColor(p.fg)
         countView.setPixelColor(p.dim)

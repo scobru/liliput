@@ -3,6 +3,7 @@ package com.vibe.retralauncher
 import android.app.Activity
 import android.content.Context
 import android.view.View
+import kotlin.math.abs
 import android.graphics.Color
 
 object ThemeManager {
@@ -43,8 +44,10 @@ object ThemeManager {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val index = prefs.getInt(KEY_THEME, 0).coerceIn(0, themes.lastIndex)
         val theme = themes[index]
-        return if (prefs.contains(KEY_ACCENT)) {
-            theme.copy(accent = prefs.getInt(KEY_ACCENT, theme.accent))
+        val accent = prefs.getInt(KEY_ACCENT, theme.accent)
+        // An accent close to the background would make selected items invisible.
+        return if (prefs.contains(KEY_ACCENT) && abs(luma(accent) - luma(theme.bg)) >= 60) {
+            theme.copy(accent = accent)
         } else {
             theme
         }
@@ -92,7 +95,7 @@ object ThemeManager {
     fun applyWindow(activity: Activity, p: Palette) {
         activity.window.statusBarColor = p.bg
         activity.window.navigationBarColor = p.bg
-        val light = (Color.red(p.bg) * 299 + Color.green(p.bg) * 587 + Color.blue(p.bg) * 114) / 1000 > 140
+        val light = luma(p.bg) > 140
         val decor = activity.window.decorView
         decor.systemUiVisibility = if (light) {
             decor.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -100,6 +103,8 @@ object ThemeManager {
             decor.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         }
     }
+
+    private fun luma(c: Int): Int = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
 
     private fun parse(hex: String): Int = Color.parseColor(hex)
 }

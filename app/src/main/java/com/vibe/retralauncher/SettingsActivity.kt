@@ -90,7 +90,6 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        applyTheme()
         refreshSelection()
     }
 
@@ -164,6 +163,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshSelection() {
+        // Repaint everything: a theme/accent change alters background and text colors together.
+        applyTheme()
         val p = ThemeManager.current(this)
         val themeIndex = getSharedPreferences("retro_prefs", MODE_PRIVATE)
             .getInt(ThemeManager.KEY_THEME, 0).coerceIn(0, ThemeManager.themes.lastIndex)
@@ -186,13 +187,13 @@ class SettingsActivity : Activity() {
             val selected = if (i == accentSwatches.lastIndex) !hasAccent else hasAccent &&
                 ThemeManager.accentChoices.getOrNull(i) == p.accent
             swatch.alpha = if (selected) 1f else 0.35f
+            (swatch as? PixelTextView)?.setPixelColor(p.fg)
         }
     }
 
     private fun applyTheme() {
         val p = ThemeManager.current(this)
-        window.statusBarColor = p.bg
-        window.navigationBarColor = p.bg
+        ThemeManager.applyWindow(this, p)
         findViewById<View>(android.R.id.content).setBackgroundColor(p.bg)
         titleView.setPixelColor(p.fg)
         sectionTheme.setPixelColor(p.accent)
