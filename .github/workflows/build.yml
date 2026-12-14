@@ -4,7 +4,16 @@ on:
   pull_request:
     branches: [main]
   push:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the APK to this existing release tag (optional)'
+        required: false
+
+permissions:
+  contents: write
 
 jobs:
   assemble:
@@ -28,3 +37,12 @@ jobs:
         with:
           name: app-debug.apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Attach APK to release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "liliput-$TAG.apk"
+          gh release upload "$TAG" "liliput-$TAG.apk" --clobber
