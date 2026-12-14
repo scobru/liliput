@@ -98,6 +98,9 @@ class SporeFmTest {
         assertEquals(1 to 20.0, SporeFm.onAir(p, 120_000))
         assertEquals(0 to 20.5, SporeFm.onAir(p, (150 * 3 + 20.5).times(1000).toLong()))
         assertEquals(null, SporeFm.onAir(emptyList(), 5))
+    }
+}
+
 class DitherTest {
     @Test fun blackInksWhiteDoesNot() {
         val ink = Dither.ink(IntArray(8) { if (it < 4) 0 else 255 }, 4, 2)

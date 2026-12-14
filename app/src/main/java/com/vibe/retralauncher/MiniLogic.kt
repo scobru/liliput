@@ -207,6 +207,9 @@ object SporeFm {
         var pos = (nowMs / 1000.0) % total
         playlist.forEachIndexed { i, t -> if (pos < t.duration) return i to pos; pos -= t.duration }
         return 0 to 0.0
+    }
+}
+
 /** Two-tone ordered dithering for the Gallery's pixel-art photos. */
 object Dither {
     private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
