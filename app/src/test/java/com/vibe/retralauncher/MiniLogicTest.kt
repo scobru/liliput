@@ -81,3 +81,23 @@ class UsageMathTest {
         assertEquals("21m", UsageMath.format(21 * 60_000L))
     }
 }
+
+class DitherTest {
+    @Test fun blackInksWhiteDoesNot() {
+        val ink = Dither.ink(IntArray(8) { if (it < 4) 0 else 255 }, 4, 2)
+        assertEquals(listOf(true, true, true, true, false, false, false, false), ink.toList())
+    }
+
+    @Test fun midGrayInksHalf() {
+        assertEquals(8, Dither.ink(IntArray(16) { 128 }, 4, 4).count { it })
+    }
+
+    @Test fun lowContrastIsStretched() {
+        // 100..160 spans the full range after stretching: darkest all ink, brightest none.
+        val lum = IntArray(32) { if (it < 16) 100 else 160 }
+        val ink = Dither.ink(lum, 4, 8)
+        assertEquals(16, ink.take(16).count { it })
+        assertEquals(0, ink.drop(16).count { it })
+    }
+}
+

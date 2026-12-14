@@ -17,7 +17,9 @@ font files required.
   open (only when opened from this launcher).
 - **Mini apps** (listed with your apps): Notes, Checklist, Habits,
   Calculator, Converter, Timer (rings via a system alarm), Days, Currency
-  (daily rates, offline), Radio (radio-browser.info, 6 presets, sleep timer,
+  (daily rates, offline), Gallery (your photos as dithered pixel art, tap
+  for full size, Colors, Share), Radio (radio-browser.info, SporeFM channels,
+  6 presets, sleep timer,
   plays with the screen off), Insights (screen time, top apps, unlocks).
 - **Settings** — 11 palettes, colors Normal / Inverted / Follow sun,
   contrast, hide the notification bar, pixel lock-screen wallpapers
@@ -28,7 +30,7 @@ font files required.
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), notifications (Timer, Radio), internet (weather, currency, radio).
+settings), photos (Gallery), notifications (Timer, Radio), internet (weather, currency, radio).
 
 ## Signed releases
 

@@ -175,3 +175,21 @@ object UsageMath {
         return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
     }
 }
+
+/** Two-tone ordered dithering for the Gallery's pixel-art photos. */
+object Dither {
+    private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+    /** True where a pixel of [lum] (0..255, row-major, [w] wide) gets dark ink. Levels are stretched to the picture's range. */
+    fun ink(lum: IntArray, w: Int, h: Int): BooleanArray {
+        require(lum.size == w * h)
+        val lo = lum.minOrNull() ?: 0
+        val hi = lum.maxOrNull() ?: 255
+        // Stretch only real pictures: a flat gray stays gray instead of turning black.
+        val stretch = hi - lo >= 32
+        return BooleanArray(lum.size) { i ->
+            val v = if (stretch) (lum[i] - lo) * 255 / (hi - lo) else lum[i]
+            v < bayer[(i / w % 4) * 4 + i % w % 4] * 16 + 8
+        }
+    }
+}
