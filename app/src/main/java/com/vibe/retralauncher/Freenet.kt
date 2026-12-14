@@ -1,0 +1,183 @@
+package com.vibe.retralauncher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Freenet: dApps served by a Freenet node, opened inside Liliput. The node itself runs in the
+ * Freenet Android Node app (or on another computer reachable through a VPN).
+ */
+class FreenetActivity : LcdScreen() {
+    override val screenTitle = "Freenet"
+    private val prefs by lazy { getSharedPreferences("freenet", MODE_PRIVATE) }
+    private var status = "checking…"
+
+    companion object {
+        const val NODE_APP = "org.freenet.androidnode"
+        const val NODE_RELEASES = "https://github.com/HostFat/freenet-android-node/releases/latest"
+
+        /** Starter list: Radica, plus the dApps Freenet Android Node lists. */
+        val defaults = listOf(
+            "Radica" to "Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw",
+            "River Chat" to "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv",
+            "Freenet Mail" to "122f6AR7PyF8d8mhczuNQM4xrLtBf5t8g2iB7PEVT7KC",
+            "Fora" to "BvbQPohf6micoP1CBneuhNoZUBMToy6UqW4AzodyaLMW",
+            "FreePinion" to "9ji1n5Pnuhje4k4GtsyW33tMp4CGGkhLAM6KCPCAQVrY",
+            "Delta" to "EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr",
+            "Atlas" to "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9",
+            "Ghostkey Vault" to "DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N",
+            "Contracts Radar" to "5cdjJ85tJ7VGrLbHEvofxtyrAowsTyXuj4UZ7ZjQ2QnL"
+        )
+    }
+
+    private fun node() = prefs.getString("node", FreenetMath.DEFAULT_NODE)!!
+
+    override fun headerRight() = status
+
+    override fun onResume() {
+        super.onResume()
+        probe()
+    }
+
+    /** Any HTTP answer on the node's port means it is up. */
+    private fun probe() {
+        val node = node()
+        Net.async({
+            val c = URL("http://$node/").openConnection() as HttpURLConnection
+            c.connectTimeout = 2000; c.readTimeout = 2000
+            try { c.responseCode } finally { c.disconnect() }
+        }) { r ->
+            status = if (r.isSuccess) "node on" else "node off"
+            render()
+        }
+    }
+
+    override fun build() {
+        val nodeBox = Lcd.box(this, p, "Node")
+        val installed = packageManager.getLaunchIntentForPackage(NODE_APP)
+        if (status == "node off") {
+            nodeBox.addView(Lcd.text(this, if (installed != null) "Not running. Start it in Freenet Node."
+                else "Freenet runs in the Freenet Android Node app. Install it, then start the node.", 15f, p.dim))
+        }
+        nodeBox.addView(Lcd.keyRow(this, p, listOf(if (installed != null) "Open Freenet Node" else "Get Freenet Node", "Check"), 15f) { key ->
+            when {
+                key == "Check" -> { status = "checking…"; render(); probe() }
+                installed != null -> startActivity(installed)
+                else -> Calls.open(this, Intent(Intent.ACTION_VIEW, Uri.parse(NODE_RELEASES)))
+            }
+        })
+        nodeBox.addView(Lcd.row(this, p, "Address", node() + " >") {
+            val field = Lcd.input(this, p, FreenetMath.DEFAULT_NODE).apply { setText(node()) }
+            android.app.AlertDialog.Builder(this).setTitle("Node address").setView(field)
+                .setPositiveButton("Save") { _, _ ->
+                    val v = field.text.toString().trim().ifEmpty { FreenetMath.DEFAULT_NODE }
+                    prefs.edit().putString("node", v).apply(); status = "checking…"; render(); probe()
+                }
+                .setNeutralButton("Default") { _, _ -> prefs.edit().remove("node").apply(); render(); probe() }
+                .setNegativeButton("Cancel", null).show()
+        })
+        add(nodeBox)
+
+        val sites = sites()
+        val box = Lcd.box(this, p, "dApps")
+        for (i in 0 until sites.length()) {
+            val s = sites.getJSONObject(i)
+            box.addView(Lcd.row(this, p, s.getString("name").take(26), ">") {
+                startActivity(Intent(this, FreenetWebActivity::class.java)
+                    .putExtra("name", s.getString("name"))
+                    .putExtra("url", FreenetMath.siteUrl(s.getString("key"), node())))
+            }.apply {
+                setOnLongClickListener {
+                    Lcd.confirm(this@FreenetActivity, "Remove ${s.getString("name")}?") { sites.remove(i); saveSites(sites); render() }
+                    true
+                }
+            })
+        }
+        box.addView(Lcd.text(this, "Long-press a dApp to remove it", 13f, p.dim))
+        add(box)
+
+        val addBox = Lcd.box(this, p, "Add a dApp")
+        val name = Lcd.input(this, p, "Name")
+        val key = Lcd.input(this, p, "Contract key or link")
+        addBox.addView(name)
+        addBox.addView(key, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = Lcd.dp(this@FreenetActivity, 6) })
+        addBox.addView(Lcd.keyRow(this, p, listOf("Add", "Restore list"), 15f) { k ->
+            if (k == "Restore list") { prefs.edit().remove("sites").apply(); render(); return@keyRow }
+            val stored = FreenetMath.storedKey(key.text.toString())
+            if (stored == null) { Toast.makeText(this, "Paste a contract key or a /v1/contract/web/ link", Toast.LENGTH_SHORT).show(); return@keyRow }
+            sites.put(JSONObject().put("name", name.text.toString().trim().ifEmpty { stored.takeLast(8) }).put("key", stored))
+            saveSites(sites); render()
+        })
+        add(addBox)
+    }
+
+    private fun sites(): JSONArray = prefs.getString("sites", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+        ?: JSONArray().apply { defaults.forEach { (n, k) -> put(JSONObject().put("name", n).put("key", k)) } }
+
+    private fun saveSites(a: JSONArray) = prefs.edit().putString("sites", a.toString()).apply()
+}
+
+/** One dApp full screen, under a thin LCD title bar. */
+class FreenetWebActivity : Activity() {
+    private var web: WebView? = null
+
+    @SuppressLint("SetJavaScriptEnabled") // dApps are JavaScript apps; no native bridge is exposed to them.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val p = ThemeManager.current(this)
+        ThemeManager.applyWindow(this, p)
+        window.decorView.setBackgroundColor(p.bg)
+        val url = intent.getStringExtra("url") ?: return finish()
+        val origin = Uri.parse(url).let { "${it.scheme}://${it.authority}" }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = Lcd.dp(this@FreenetWebActivity, 10)
+            setPadding(pad, pad, pad, 0)
+        }
+        root.addView(Lcd.header(this, p, intent.getStringExtra("name") ?: "Freenet", "reload").apply {
+            (this as ViewGroup).getChildAt(1).setOnClickListener { web?.reload() }
+        })
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            webViewClient = object : WebViewClient() {
+                // Pages of the node stay here; anything else opens in the browser.
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val target = request.url.toString()
+                    if (target.startsWith(origin)) return false
+                    Calls.open(this@FreenetWebActivity, Intent(Intent.ACTION_VIEW, request.url))
+                    return true
+                }
+            }
+            loadUrl(url)
+        }
+        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            .apply { topMargin = Lcd.dp(this@FreenetWebActivity, 4) })
+        setContentView(root)
+    }
+
+    override fun onBackPressed() {
+        if (web?.canGoBack() == true) web?.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        web?.destroy()
+        web = null
+        super.onDestroy()
+    }
+}

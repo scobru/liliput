@@ -164,3 +164,18 @@ class AlarmMathTest {
     }
 }
 
+class FreenetMathTest {
+    private val k = "Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw"
+
+    @Test fun storedKey() {
+        assertEquals(k, FreenetMath.storedKey(" $k "))
+        assertEquals(k, FreenetMath.storedKey("http://127.0.0.1:7509/v1/contract/web/$k/?app=calendar"))
+        assertNull(FreenetMath.storedKey("https://example.com/"))
+        assertNull(FreenetMath.storedKey("0OIl" + k.drop(4))) // not base58
+    }
+
+    @Test fun siteUrl() {
+        assertEquals("http://127.0.0.1:7509/v1/contract/web/$k/", FreenetMath.siteUrl(k, FreenetMath.DEFAULT_NODE))
+    }
+}
+

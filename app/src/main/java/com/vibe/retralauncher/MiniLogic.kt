@@ -275,3 +275,20 @@ object AlarmMath {
 
     fun dayName(i: Int) = names[i]
 }
+
+/** Freenet dApp addresses: a contract key, served by a node as /v1/contract/web/<key>/. */
+object FreenetMath {
+    const val DEFAULT_NODE = "127.0.0.1:7509"
+    private const val BASE58 = "[1-9A-HJ-NP-Za-km-z]{32,50}"
+    private val bare = Regex(BASE58)
+    private val link = Regex("/v1/contract/web/($BASE58)")
+
+    /** The contract key in a bare key or any link to a dApp; null for anything else. */
+    fun storedKey(input: String): String? {
+        val t = input.trim()
+        link.find(t)?.let { return it.groupValues[1] }
+        return if (bare.matches(t)) t else null
+    }
+
+    fun siteUrl(key: String, node: String) = "http://$node/v1/contract/web/$key/"
+}

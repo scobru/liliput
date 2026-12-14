@@ -29,6 +29,7 @@ object MiniApps {
         "Days" to DaysActivity::class.java,
         "Currency" to CurrencyActivity::class.java,
         "Radio" to RadioActivity::class.java,
+        "Freenet" to FreenetActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java
     )
