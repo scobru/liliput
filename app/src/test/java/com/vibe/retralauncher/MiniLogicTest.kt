@@ -62,6 +62,20 @@ class UsageMathTest {
         assertEquals(20L, t.perApp["b"])
     }
 
+    @Test fun unmatchedPausesDoNotCountFromMidnight() {
+        // One app with two activities: two resumes, two pauses, 3 minutes of use at 10:00.
+        val m = 60_000L
+        val ev = listOf(
+            UsageMath.Ev("a", UsageMath.RESUMED, 10 * h),
+            UsageMath.Ev("a", UsageMath.RESUMED, 10 * h + m),
+            UsageMath.Ev("a", UsageMath.PAUSED, 10 * h + 2 * m),
+            UsageMath.Ev("a", UsageMath.PAUSED, 10 * h + 3 * m),
+            UsageMath.Ev("b", UsageMath.PAUSED, 11 * h)
+        )
+        val t = UsageMath.tally(ev, 0, 24 * h, h, 24)
+        assertEquals(2 * m, t.total)
+    }
+
     @Test fun format() {
         assertEquals("1h 13m", UsageMath.format(73 * 60_000L))
         assertEquals("21m", UsageMath.format(21 * 60_000L))

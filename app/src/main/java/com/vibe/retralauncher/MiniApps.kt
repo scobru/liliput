@@ -29,6 +29,8 @@ object MiniApps {
         "Insights" to InsightsActivity::class.java
     )
 
+    fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
+
     fun infos(context: Context): List<AppInfo> = all.map { (label, cls) ->
         AppInfo(label, Intent(context, cls), "liliput." + label.lowercase())
     }

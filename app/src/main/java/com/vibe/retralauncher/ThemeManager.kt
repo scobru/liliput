@@ -83,6 +83,15 @@ object ThemeManager {
         return pinned
     }
 
+    /** Pins every package not yet on Home, up to the limit; returns how many were added. */
+    fun pinAll(context: Context, pkgs: List<String>): Int {
+        val list = pins(context).toMutableList()
+        val before = list.size
+        pkgs.filter { it !in list }.forEach { if (list.size < MAX_PINS) list.add(it) }
+        savePins(context, list)
+        return list.size - before
+    }
+
     /** Moves a pinned package up (-1) or down (+1) in the Home order. */
     fun movePin(context: Context, pkg: String, delta: Int) {
         val list = pins(context).toMutableList()

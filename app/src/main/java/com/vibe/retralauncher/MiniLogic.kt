@@ -148,6 +148,7 @@ object UsageMath {
                 a = edge
             }
         }
+        var first = true
         for (e in events.sortedBy { it.time }) {
             when (e.type) {
                 RESUMED -> {
@@ -155,8 +156,15 @@ object UsageMath {
                     open.keys.toList().forEach { pkg -> add(pkg, open.remove(pkg)!!, e.time) }
                     open[e.pkg] = e.time
                 }
-                PAUSED -> add(e.pkg, open.remove(e.pkg) ?: start, e.time)
+                PAUSED -> {
+                    val from = open.remove(e.pkg)
+                    // A pause with no resume counts from the window start only if it is the very first
+                    // event (the app was already on screen). Later ones are leftovers of apps with several
+                    // activities and must not count, or each one adds hours since midnight.
+                    if (from != null) add(e.pkg, from, e.time) else if (first) add(e.pkg, start, e.time)
+                }
             }
+            first = false
         }
         open.forEach { (pkg, t) -> add(pkg, t, end) }
         return Tally(perApp, buckets)

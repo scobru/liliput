@@ -68,6 +68,11 @@ class SettingsActivity : LcdScreen() {
         home.addView(Lcd.row(this, p, "Apps", (if (pins == 0) "first ${ThemeManager.MAX_PINS}" else "$pins on Home") + " >") {
             startActivity(Intent(this, HomeAppsActivity::class.java))
         })
+        home.addView(Lcd.row(this, p, "Add all Liliput apps", "${MiniApps.all.size} >") {
+            val added = ThemeManager.pinAll(this, MiniApps.packages())
+            Toast.makeText(this, if (added > 0) "Added $added to Home" else "Already on Home, or Home is full", Toast.LENGTH_SHORT).show()
+            render()
+        })
         home.addView(Lcd.row(this, p, "Focus", "${Focus.guarded(this).size} with code >") {
             startActivity(Intent(this, FocusAppsActivity::class.java))
         })

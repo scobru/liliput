@@ -23,6 +23,41 @@ object Launch {
     }
 }
 
+/** Long-press menu for an app: pin, Focus code, app info, uninstall. */
+object AppMenu {
+    fun show(activity: Activity, app: AppInfo, changed: () -> Unit) {
+        val builtIn = app.pkg.startsWith("liliput.")
+        val system = !builtIn && runCatching {
+            (activity.packageManager.getApplicationInfo(app.pkg, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        }.getOrDefault(true)
+        val pinned = app.pkg in ThemeManager.pins(activity)
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += (if (pinned) "Remove from Home" else "Add to Home") to {
+            if (!ThemeManager.togglePin(activity, app.pkg) && !pinned) {
+                Toast.makeText(activity, "Home is full (${ThemeManager.MAX_PINS})", Toast.LENGTH_SHORT).show()
+            }
+            changed()
+        }
+        if (!builtIn) {
+            items += (if (Focus.isGuarded(activity, app.pkg)) "Focus: no code" else "Focus: ask a code") to {
+                Focus.toggle(activity, app.pkg); changed()
+            }
+            items += "App info" to {
+                activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + app.pkg)))
+            }
+            // System apps can only be disabled from App info, not uninstalled.
+            if (!system) items += "Uninstall" to {
+                activity.startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.pkg)))
+            }
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(app.label)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+}
+
 object Focus {
     private fun prefs(context: Context) = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
@@ -130,6 +165,11 @@ class HomeAppsActivity : LcdScreen() {
         val pins = ThemeManager.pins(this)
         add(Lcd.row(this, p, "+ Add apps", "${pins.size}/${ThemeManager.MAX_PINS} >") {
             startActivity(Intent(this, AppListActivity::class.java))
+        })
+        add(Lcd.row(this, p, "+ All Liliput apps", "${MiniApps.all.size} >") {
+            val added = ThemeManager.pinAll(this, MiniApps.packages())
+            Toast.makeText(this, if (added > 0) "Added $added" else "Already on Home, or Home is full", Toast.LENGTH_SHORT).show()
+            render()
         })
         val box = Lcd.box(this, p, if (pins.isEmpty()) "No pins: Home shows the first ${ThemeManager.MAX_PINS} apps" else "Order on Home")
         pins.forEach { pkg ->

@@ -10,7 +10,8 @@ font files required.
   TODAY box (calendar events, habits done, next Days entry) and 4-day
   WEATHER (Open-Meteo, city set in Settings); up to 20 apps; SETTINGS / APPS.
 - **Pixel glyphs, not app icons** — hand-drawn 12x12 glyphs matched by name.
-- **Apps** — search; long-press to pin to Home; reorder/remove in
+- **Apps** — search; long-press an app (list or Home) for Add to Home,
+  Focus code, App info and Uninstall; "Add all Liliput apps" in Settings; reorder/remove in
   Settings → Apps.
 - **Focus** — chosen apps ask you to type a random 4-digit code before they
   open (only when opened from this launcher).
