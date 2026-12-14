@@ -13,6 +13,9 @@ class SettingsActivity : Activity() {
 
     private lateinit var titleView: PixelTextView
     private lateinit var sectionTheme: PixelTextView
+    private lateinit var sectionStyle: PixelTextView
+    private lateinit var styleList: LinearLayout
+    private val styleRows = mutableListOf<PixelTextView>()
     private lateinit var sectionAccent: PixelTextView
     private lateinit var sectionLauncher: PixelTextView
     private lateinit var themeList: LinearLayout
@@ -30,6 +33,8 @@ class SettingsActivity : Activity() {
 
         titleView = findViewById(R.id.title)
         sectionTheme = findViewById(R.id.sectionTheme)
+        sectionStyle = findViewById(R.id.sectionStyle)
+        styleList = findViewById(R.id.styleList)
         sectionAccent = findViewById(R.id.sectionAccent)
         sectionLauncher = findViewById(R.id.sectionLauncher)
         themeList = findViewById(R.id.themeList)
@@ -40,6 +45,8 @@ class SettingsActivity : Activity() {
 
         titleView.setScale(3)
         titleView.setText("SETTINGS")
+        sectionStyle.setScale(2)
+        sectionStyle.setText("HOME STYLE")
         sectionTheme.setScale(2)
         sectionTheme.setText("THEME")
         sectionAccent.setScale(2)
@@ -59,8 +66,26 @@ class SettingsActivity : Activity() {
             startActivity(Intent.createChooser(home, "CHOOSE LAUNCHER"))
         }
 
+        buildStyleList()
         buildThemeList()
         buildAccentRow()
+    }
+
+    private fun buildStyleList() {
+        ThemeManager.styles.forEachIndexed { index, name ->
+            val label = PixelTextView(this).apply {
+                setScale(2)
+                setText(name)
+                val pad = dp(8)
+                setPadding(pad, pad, pad, pad)
+                setOnClickListener {
+                    ThemeManager.saveStyle(this@SettingsActivity, index)
+                    refreshSelection()
+                }
+            }
+            styleList.addView(label)
+            styleRows.add(label)
+        }
     }
 
     override fun onResume() {
@@ -151,6 +176,11 @@ class SettingsActivity : Activity() {
                 label.setText(ThemeManager.themes[i].name)
             }
         }
+        val style = ThemeManager.style(this)
+        styleRows.forEachIndexed { i, label ->
+            label.setPixelColor(if (i == style) p.accent else p.fg)
+            label.setText((if (i == style) ">" else "") + ThemeManager.styles[i])
+        }
         val hasAccent = getSharedPreferences("retro_prefs", MODE_PRIVATE).contains(ThemeManager.KEY_ACCENT)
         accentSwatches.forEachIndexed { i, swatch ->
             val selected = if (i == accentSwatches.lastIndex) !hasAccent else hasAccent &&
@@ -166,6 +196,7 @@ class SettingsActivity : Activity() {
         findViewById<View>(android.R.id.content).setBackgroundColor(p.bg)
         titleView.setPixelColor(p.fg)
         sectionTheme.setPixelColor(p.accent)
+        sectionStyle.setPixelColor(p.accent)
         sectionAccent.setPixelColor(p.accent)
         sectionLauncher.setPixelColor(p.accent)
         hint.setPixelColor(p.dim)

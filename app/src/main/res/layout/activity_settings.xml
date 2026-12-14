@@ -23,6 +23,19 @@
                 android:layout_marginTop="8dp" />
 
             <com.vibe.retralauncher.PixelTextView
+                android:id="@+id/sectionStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" />
+
+            <LinearLayout
+                android:id="@+id/styleList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+
+            <com.vibe.retralauncher.PixelTextView
                 android:id="@+id/sectionTheme"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
