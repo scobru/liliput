@@ -227,3 +227,22 @@ object Dither {
         }
     }
 }
+
+/** Clock helpers: typed alarm times and world-clock cities. */
+object ClockMath {
+    /** "730" or "0730" to 7:30; null unless it is a real time of day. */
+    fun parseAlarm(digits: String): Pair<Int, Int>? {
+        if (digits.length !in 3..4 || !digits.all { it.isDigit() }) return null
+        val h = digits.dropLast(2).toInt()
+        val m = digits.takeLast(2).toInt()
+        return if (h in 0..23 && m in 0..59) h to m else null
+    }
+
+    /** Time zone whose city is [query] ("new york" to America/New_York), else the first that contains it. */
+    fun findZone(query: String, ids: Array<String>): String? {
+        val q = query.trim().replace(' ', '_')
+        if (q.length < 2) return null
+        val cities = ids.filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+        return cities.firstOrNull { it.substringAfterLast('/').equals(q, true) } ?: cities.firstOrNull { it.contains(q, true) }
+    }
+}

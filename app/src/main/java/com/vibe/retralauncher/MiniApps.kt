@@ -17,6 +17,9 @@ import org.json.JSONObject
 /** Built-in mini apps, listed alongside installed apps. */
 object MiniApps {
     val all: List<Pair<String, Class<out Activity>>> = listOf(
+        "Phone" to PhoneActivity::class.java,
+        "Contacts" to ContactsActivity::class.java,
+        "Clock" to ClockActivity::class.java,
         "Notes" to NotesActivity::class.java,
         "Checklist" to ChecklistActivity::class.java,
         "Habits" to HabitsActivity::class.java,

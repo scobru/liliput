@@ -15,7 +15,9 @@ font files required.
   Settings → Apps.
 - **Focus** — chosen apps ask you to type a random 4-digit code before they
   open (only when opened from this launcher).
-- **Mini apps** (listed with your apps): Notes, Checklist, Habits,
+- **Mini apps** (listed with your apps): Phone (keypad, recent calls),
+  Contacts (search, call, text), Clock (alarms via the system clock app,
+  world clocks), Notes, Checklist, Habits,
   Calculator, Converter, Timer (rings via a system alarm), Days, Currency
   (daily rates, offline), Gallery (your photos as dithered pixel art, tap
   for full size, Colors, Share), Radio (radio-browser.info, SporeFM channels
@@ -30,7 +32,8 @@ font files required.
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos (Gallery), notifications (Timer, Radio), internet (weather, currency, radio).
+settings), photos (Gallery), contacts, call log and
+phone calls (Contacts, Phone), notifications (Timer, Radio), internet (weather, currency, radio).
 
 ## Signed releases
 

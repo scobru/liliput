@@ -120,3 +120,21 @@ class DitherTest {
     }
 }
 
+class ClockMathTest {
+    @Test fun parseAlarm() {
+        assertEquals(7 to 30, ClockMath.parseAlarm("730"))
+        assertEquals(23 to 5, ClockMath.parseAlarm("2305"))
+        assertNull(ClockMath.parseAlarm("2460"))
+        assertNull(ClockMath.parseAlarm("75"))
+    }
+
+    @Test fun findZone() {
+        val ids = arrayOf("America/New_York", "Asia/Tokyo", "Etc/GMT+1", "Europe/Rome")
+        assertEquals("America/New_York", ClockMath.findZone("new york", ids))
+        assertEquals("Europe/Rome", ClockMath.findZone("Rome", ids))
+        assertEquals("Asia/Tokyo", ClockMath.findZone("tok", ids))
+        assertNull(ClockMath.findZone("Atlantis", ids))
+        assertNull(ClockMath.findZone("GMT", ids))
+    }
+}
+
