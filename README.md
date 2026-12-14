@@ -4,75 +4,96 @@ A minimalist Android launcher with a Nokia-inspired 8-bit monochrome look.
 All text is rendered with a built-in 5x7 pixel font — no external assets or
 font files required.
 
+## Install
+
+Download `liliput-<version>.apk` from
+[Releases](https://github.com/scobru/liliput/releases), install it, then make
+Liliput the default home app (Liliput Settings, Your phone, Home app).
+Android 7.0 or newer.
+
 ## Features
 
-- **Home** — date chip, temperature and battery; TIME / STEPS / ALARM strip;
-  TODAY box (calendar events, habits done, next Days entry) and 4-day
-  WEATHER (Open-Meteo, city set in Settings); up to 20 apps; SETTINGS / APPS.
-- **Pixel glyphs, not app icons** — hand-drawn 12x12 glyphs matched by name.
-- **Apps** — search; long-press an app (list or Home) for Add to Home,
-  Focus code, App info and Uninstall; "Add all Liliput apps" in Settings; reorder/remove in
-  Settings → Apps.
-- **Focus** — chosen apps ask you to type a random 4-digit code before they
-  open (only when opened from this launcher).
-- **Mini apps** (listed with your apps): Music (songs on the phone, search,
-  shuffle, repeat, lock-screen controls), Notifications (inbox, mute apps, Do not
-  disturb; count on Home), Torch (plus quick links to Wi-Fi, data, Bluetooth,
-  volume), Phone (keypad, recent calls),
-  Contacts (search, call, text), Clock (Liliput alarms with repeat days,
-  snooze and a lock-screen ringing screen, or set in the system clock app;
-  world clocks), Notes, Checklist, Habits,
-  Calculator, Converter, Timer (rings via a system alarm), Days, Currency
-  (daily rates, offline), Gallery (your photos as dithered pixel art, tap
-  for full size, Colors, Share), Radio (radio-browser.info, SporeFM channels
-  in sync for every listener, 6 presets, sleep timer,
-  plays with the screen off), Freenet (dApps such as Radica, Orto, Viso, FreeTunes, FreePolls, River
-  and Freenet Mail from a Freenet node, opened inside Liliput; the node runs
-  in [Freenet Android Node](https://github.com/HostFat/freenet-android-node)), Insights (screen time, top apps, unlocks).
-- **Settings** — 11 palettes, colors Normal / Inverted / Follow sun,
-  contrast, hide the notification bar, pixel lock-screen wallpapers
-  (Plain, Grid, Skyline, Moon, Globe), weather city and unit.
-- **Browser shortcuts**: links and web apps added "to Home screen" from Brave,
-  Chrome or Firefox appear among your apps and on Home (Liliput must be the
-  default home app).
-- **Backup**: Settings, Backup exports everything Liliput keeps (settings,
-  Home, mini-app data, alarms, presets) to one JSON file you choose, and
-  imports it back. The file is not encrypted.
+- **Home**: date, temperature and battery; TIME / STEPS / ALARM strip;
+  TODAY box (calendar events, habits done, next Days entry, unread
+  notifications) and 4-day WEATHER (Open-Meteo, city set in Settings);
+  up to 20 apps; SETTINGS / APPS.
+- **Pixel glyphs, not app icons**: hand-drawn 12x12 glyphs matched by name.
+- **Apps**: search; long-press an app (list or Home) for Add to Home, Focus
+  code, App info and Uninstall; reorder or remove Home apps in Settings.
+- **Focus**: chosen apps ask for a random 4-digit code before they open
+  (only when opened from Liliput).
+- **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from
+  Brave, Chrome or Firefox show up among your apps and on Home.
 - VT323 pixel font everywhere; TalkBack reads all text.
+
+### Mini apps
+
+Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
+
+| App | What it does |
+| --- | --- |
+| Phone | keypad, recent calls |
+| Contacts | search, call, text |
+| Clock | Liliput alarms (repeat days, snooze, lock-screen ringing screen) or system alarms; world clocks |
+| Timer | countdown that rings through a system alarm |
+| Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
+| Radio | radio-browser.info stations, SporeFM channels, 6 presets, sleep timer, plays with the screen off |
+| Gallery | your photos as dithered pixel art; tap for full size, Colors, Share |
+| Notifications | inbox, mute apps, Do not disturb |
+| Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
+| Notes, Checklist, Habits | simple lists kept on the phone |
+| Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
+| Days | countdowns and anniversaries |
+| Insights | screen time, top apps, unlocks |
+| Freenet | dApps from a Freenet node, opened inside Liliput |
+
+**Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
+FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
+Distant Worlds, River, Freenet Mail, Delta and more; you can add your own.
+The node runs in
+[Freenet Android Node](https://github.com/HostFat/freenet-android-node)
+(default `127.0.0.1:7509`). If you saved a list before, press "Restore list"
+to get the new defaults.
+
+### Settings
+
+- 11 palettes; colors Normal / Inverted / Follow sun; contrast.
+- Hide the notification bar; pixel wallpapers (Plain, Grid, Skyline, Moon,
+  Globe) on Home and lock screen.
+- Weather city and unit.
+- **Backup**: export everything Liliput keeps (settings, Home, mini-app data,
+  alarms, presets) to one JSON file, and import it back. The file is not
+  encrypted.
+- **About**: source code, about me, donation link.
 
 ## Permissions
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos (Gallery), music (Music), notification access (Notifications), contacts, call log and
-phone calls (Contacts, Phone), notifications (Timer, Radio), internet (weather, currency, radio).
+settings), photos (Gallery), music (Music), notification access
+(Notifications), contacts, call log and phone calls (Contacts, Phone),
+notifications and exact alarms (Clock, Timer, Radio, Music), internet
+(weather, currency, radio, Freenet).
 
-## Signed releases
+## Build
 
-CI builds a signed release APK when these repository secrets exist
-(Settings → Secrets and variables → Actions), otherwise a debug APK:
+No local setup needed: GitHub Actions builds the APK and runs the unit tests
+on every push and pull request. Publishing a release attaches
+`liliput-<tag>.apk` to it.
+
+The release APK is signed when these repository secrets exist (Settings,
+Secrets and variables, Actions), otherwise CI builds a debug APK:
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-d
-
-Requires JDK 17 and Android SDK (compileSdk 34).
+Local build: JDK 17 and the Android SDK (compileSdk 34).
 
 ```bash
-# generate the wrapper jar if missing, then build
-gradle wrapper        # one time, if gradle-wrapper.jar is absent
-./gradlew assembleDebug
-```
-
-Or simply open the project in Android Studio and press Run.
-
-Install on a device/emulator:
-
-```bash
+gradle wrapper        # once, if gradle-wrapper.jar is missing
+./gradlew testDebugUnitTest assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Then set it as default launcher from Settings → `SET AS DEFAULT`, or via
-`adb shell cmd role add-role-holder android.app.role.home com.scobru.liliput`.
+Or open the project in Android Studio and press Run.
 
 ## Structure
 
@@ -80,16 +101,20 @@ Then set it as default launcher from Settings → `SET AS DEFAULT`, or via
 app/src/main/java/com/vibe/retralauncher/
 ├── MainActivity.kt      home screen (HOME intent), clock tick
 ├── LcdHome.kt           home layout: header, info strip, today box, grid
-├── Glyphs.kt            12x12 pixel glyphs + app-name matching, GlyphView
-├── Lcd.kt               shared builders: text, box, row, header
-├── LcdTextView.kt       text drawn with the VT323 font
+├── Lcd.kt, LcdTextView.kt, Glyphs.kt   UI builders, VT323 text, 12x12 glyphs
 ├── ThemeManager.kt      palettes, pins, SharedPreferences
-├── AppLoader.kt         queries launchable apps via PackageManager
-├── LcdScreen.kt         base screen for the mini apps (+ JSON storage)
-├── MiniApps.kt          Notes, Checklist, Habits, Calculator, Converter, Timer, Days
-├── MiniLogic.kt         pure logic (calculator, units, days), unit-tested
-├── AppListActivity.kt   full application list, pin/unpin
-└── SettingsActivity.kt  palette, pins, default launcher
+├── AppLoader.kt         system apps + mini apps + browser shortcuts
+├── AppListActivity.kt   app list and search
+├── Focus.kt             launch, long-press menu, Focus code
+├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
+├── MiniApps.kt          mini app registry and the small ones
+├── MiniLogic.kt         pure logic, unit-tested
+├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
+│   Gallery.kt, Notify.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
+├── Shortcuts.kt         pinned browser shortcuts and PWAs
+├── Backup.kt            JSON export / import of all data
+├── Wallpapers.kt, Weather.kt, Net.kt
+└── SettingsActivity.kt  palette, wallpapers, backup, about
 ```
 
 ## Support
