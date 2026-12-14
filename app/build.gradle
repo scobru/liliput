@@ -29,6 +29,24 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
+    // lite: everything but the notification listener, which Play Protect blocks in sideloaded APKs.
+    // full: adds the Notifications mini app (src/full/AndroidManifest.xml declares the listener).
+    flavorDimensions "edition"
+    productFlavors {
+        lite {
+            dimension "edition"
+            buildConfigField "boolean", "NOTIFICATIONS", "false"
+        }
+        full {
+            dimension "edition"
+            buildConfigField "boolean", "NOTIFICATIONS", "true"
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false

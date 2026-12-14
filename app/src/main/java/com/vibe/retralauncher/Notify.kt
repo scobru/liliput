@@ -19,7 +19,7 @@ class NotifyService : NotificationListenerService() {
         /** Called on the main thread whenever the list changes. */
         var onChange: (() -> Unit)? = null
 
-        fun enabled(c: Context): Boolean =
+        fun enabled(c: Context): Boolean = BuildConfig.NOTIFICATIONS &&
             Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners")?.contains(c.packageName) == true
 
         fun connected() = instance != null
