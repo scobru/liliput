@@ -16,7 +16,8 @@ font files required.
 - **Focus** — chosen apps ask you to type a random 4-digit code before they
   open (only when opened from this launcher).
 - **Mini apps** (listed with your apps): Phone (keypad, recent calls),
-  Contacts (search, call, text), Clock (alarms via the system clock app,
+  Contacts (search, call, text), Clock (Liliput alarms with repeat days,
+  snooze and a lock-screen ringing screen, or set in the system clock app;
   world clocks), Notes, Checklist, Habits,
   Calculator, Converter, Timer (rings via a system alarm), Days, Currency
   (daily rates, offline), Gallery (your photos as dithered pixel art, tap

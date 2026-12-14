@@ -3,16 +3,19 @@ package com.vibe.retralauncher
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.CallLog
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateFormat
@@ -238,7 +241,7 @@ class PhoneActivity : LcdScreen() {
     }
 }
 
-/** Clock: big time, next alarm, set alarms in the system clock app, world clocks. */
+/** Clock: big time, Liliput alarms (or one set in the system clock app), world clocks. */
 class ClockActivity : LcdScreen() {
     override val screenTitle = "Clock"
     private val handler = Handler(Looper.getMainLooper())
@@ -246,6 +249,7 @@ class ClockActivity : LcdScreen() {
     private var dateView: LcdTextView? = null
     private val worldViews = ArrayList<Pair<String, LcdTextView>>()
     private var digits = ""
+    private var newDays = 0
     private var alarmView: LcdTextView? = null
 
     private val ticker = object : Runnable {
@@ -266,22 +270,51 @@ class ClockActivity : LcdScreen() {
         alarms.addView(Lcd.row(this, p, "Next", next?.let {
             SimpleDateFormat("EEE", Locale.getDefault()).format(Date(it.triggerTime)) + " " + Calls.time(this, Date(it.triggerTime))
         } ?: "none") { Calls.open(this, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
+        Alarms.all(this).forEach { a ->
+            alarms.addView(Lcd.row(this, p, "%02d:%02d  %s".format(a.h, a.m, AlarmMath.label(a.days)), if (a.on) "ON" else "off") {
+                Alarms.update(this, a.copy(on = !a.on)); render()
+            }.apply {
+                setOnLongClickListener { Lcd.confirm(this@ClockActivity, "Delete this alarm?") { Alarms.delete(this@ClockActivity, a.id); render() }; true }
+                contentDescription = "Alarm %d:%02d, %s, %s. Tap to switch, long-press to delete".format(
+                    a.h, a.m, AlarmMath.label(a.days), if (a.on) "on" else "off")
+            })
+        }
+        if (Build.VERSION.SDK_INT >= 34 && !(getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()) {
+            alarms.addView(Lcd.row(this, p, "Show alarms on lock screen", "allow >") {
+                Calls.open(this, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            })
+        }
         alarmView = Lcd.text(this, "", 34f, p.fg).apply { centered = true }
         alarms.addView(alarmView)
         listOf(listOf("1", "2", "3", "4", "5"), listOf("6", "7", "8", "9", "0")).forEach { row ->
             alarms.addView(Lcd.keyRow(this, p, row, 22f) { if (digits.length < 4) { digits += it; showDigits() } })
         }
-        alarms.addView(Lcd.keyRow(this, p, listOf("Del", "Set alarm"), 18f) { key ->
+        // Repeat days for the next alarm: upper case = selected.
+        alarms.addView(Lcd.keyRow(this, p, (0..6).map { i ->
+            AlarmMath.dayName(i).let { if (newDays and (1 shl i) != 0) it.uppercase() else it.lowercase() }
+        }, 14f) { key ->
+            val i = (0..6).first { AlarmMath.dayName(it).equals(key, true) }
+            newDays = newDays xor (1 shl i); render()
+        })
+        alarms.addView(Lcd.keyRow(this, p, listOf("Del", "Add alarm", "In Clock app"), 15f) { key ->
             if (key == "Del") { digits = digits.dropLast(1); showDigits(); return@keyRow }
             val hm = ClockMath.parseAlarm(digits)
             if (hm == null) { Toast.makeText(this, "Type a time like 0730", Toast.LENGTH_SHORT).show(); return@keyRow }
-            Calls.open(this, Intent(AlarmClock.ACTION_SET_ALARM)
-                .putExtra(AlarmClock.EXTRA_HOUR, hm.first)
-                .putExtra(AlarmClock.EXTRA_MINUTES, hm.second)
-                .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-            Toast.makeText(this, "Alarm set for %d:%02d".format(hm.first, hm.second), Toast.LENGTH_SHORT).show()
-            digits = ""
-            handler.postDelayed({ render() }, 800) // the clock app updates the next alarm a moment later
+            if (key == "Add alarm") {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+                val ok = Alarms.add(this, hm.first, hm.second, newDays)
+                Toast.makeText(this, if (ok) "Alarm set for %d:%02d".format(hm.first, hm.second)
+                    else "Android blocked exact alarms for Liliput", Toast.LENGTH_SHORT).show()
+                digits = ""; newDays = 0
+                render()
+            } else {
+                Calls.open(this, Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hm.first)
+                    .putExtra(AlarmClock.EXTRA_MINUTES, hm.second)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+                digits = ""
+                handler.postDelayed({ render() }, 800) // the clock app updates the next alarm a moment later
+            }
         })
         add(alarms)
         showDigits()

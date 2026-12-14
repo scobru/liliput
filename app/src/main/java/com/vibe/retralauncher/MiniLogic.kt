@@ -246,3 +246,32 @@ object ClockMath {
         return cities.firstOrNull { it.substringAfterLast('/').equals(q, true) } ?: cities.firstOrNull { it.contains(q, true) }
     }
 }
+
+/** When an alarm rings next. [days] is a bitmask, bit 0 = Monday .. bit 6 = Sunday; 0 rings once. */
+object AlarmMath {
+    private val names = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+
+    fun next(h: Int, m: Int, days: Int, now: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+        val c = java.util.Calendar.getInstance(tz).apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        repeat(8) {
+            val day = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 // Calendar: Sunday = 1, Monday = 2
+            if (c.timeInMillis > now && (days == 0 || days and (1 shl day) != 0)) return c.timeInMillis
+            c.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        error("no day in mask $days")
+    }
+
+    fun label(days: Int): String = when (days and 0x7f) {
+        0 -> "Once"
+        0x7f -> "Every day"
+        0x1f -> "Weekdays"
+        0x60 -> "Weekends"
+        else -> names.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(" ")
+    }
+
+    fun dayName(i: Int) = names[i]
+}

@@ -138,3 +138,29 @@ class ClockMathTest {
     }
 }
 
+class AlarmMathTest {
+    private val utc = java.util.TimeZone.getTimeZone("UTC")
+    // Monday 2026-12-14 08:00 UTC
+    private val mon8 = java.util.Calendar.getInstance(utc).apply { clear(); set(2026, 11, 14, 8, 0) }.timeInMillis
+    private val h = 3_600_000L
+
+    @Test fun onceLaterTodayOrTomorrow() {
+        assertEquals(mon8 + h, AlarmMath.next(9, 0, 0, mon8, utc))
+        assertEquals(mon8 + 23 * h, AlarmMath.next(7, 0, 0, mon8, utc))
+        assertEquals(mon8 + 24 * h, AlarmMath.next(8, 0, 0, mon8, utc)) // exactly now: next day
+    }
+
+    @Test fun repeatingSkipsToSelectedDay() {
+        val weekends = 0x60
+        assertEquals(mon8 + 5 * 24 * h - h, AlarmMath.next(7, 0, weekends, mon8, utc)) // Saturday 07:00
+        val mondays = 0x01
+        assertEquals(mon8 + 7 * 24 * h - h, AlarmMath.next(7, 0, mondays, mon8, utc)) // next Monday
+    }
+
+    @Test fun labels() {
+        assertEquals("Weekdays", AlarmMath.label(0x1f))
+        assertEquals("Once", AlarmMath.label(0))
+        assertEquals("Mo We", AlarmMath.label(0x05))
+    }
+}
+
