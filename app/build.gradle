@@ -8,16 +8,31 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.vibe.retralauncher"
+        applicationId "com.scobru.liliput"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        // CI run number, so every build installs over the previous one.
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName(System.getenv("VERSION_NAME") ?: "dev")
+    }
+
+    signingConfigs {
+        release {
+            // Filled in by CI from repository secrets; absent locally.
+            def ks = System.getenv("KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.release
         }
     }
 

@@ -320,6 +320,34 @@ object Glyphs {
             "###.........",
             "............"
         ),
+        "currency" to arrayOf(
+            ".....##.....",
+            "...######...",
+            "..##.##.##..",
+            "..##.##.....",
+            "..##.##.....",
+            "...######...",
+            ".....##.##..",
+            ".....##.##..",
+            "..##.##.##..",
+            "...######...",
+            ".....##.....",
+            "............"
+        ),
+        "insights" to arrayOf(
+            "............",
+            ".###....###.",
+            "#####..#####",
+            "############",
+            "############",
+            "############",
+            ".##########.",
+            "..########..",
+            "...######...",
+            "....####....",
+            ".....##.....",
+            "............"
+        ),
         "app" to arrayOf(
             "............",
             ".####..####.",
@@ -343,6 +371,8 @@ object Glyphs {
         "converter" to listOf("liliput.converter"),
         "timer" to listOf("liliput.timer"),
         "days" to listOf("liliput.days"),
+        "currency" to listOf("liliput.currency"),
+        "insights" to listOf("liliput.insights"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
         "video" to listOf("youtube", "video", "netflix", "twitch", "vlc"),
         "phone" to listOf("dialer", "phone"),
