@@ -47,18 +47,19 @@ jobs:
           VERSION_NAME: ${{ github.event.release.tag_name || inputs.release_tag || github.ref_name }}
         run: |
           # Signed release build when the signing secrets exist, debug build otherwise.
-          if [ -n "$KEYSTORE_FILE" ]; then
-            gradle --no-daemon testDebugUnitTest assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk liliput.apk
-          else
-            gradle --no-daemon testDebugUnitTest assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk liliput.apk
-          fi
+          # liliput.apk = lite (installs past Play Protect), liliput-full.apk adds Notifications.
+          if [ -n "$KEYSTORE_FILE" ]; then T=release; else T=debug; fi
+          TT=$(echo "${T:0:1}" | tr a-z A-Z)${T:1}
+          gradle --no-daemon testLiteDebugUnitTest assembleLite$TT assembleFull$TT
+          cp app/build/outputs/apk/lite/$T/app-lite-$T.apk liliput.apk
+          cp app/build/outputs/apk/full/$T/app-full-$T.apk liliput-full.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: liliput.apk
-          path: liliput.apk
+          name: liliput
+          path: |
+            liliput.apk
+            liliput-full.apk
 
       - name: Attach APK to release
         if: github.event_name == 'release' || inputs.release_tag != ''
@@ -67,4 +68,5 @@ jobs:
           TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           cp liliput.apk "liliput-$TAG.apk"
-          gh release upload "$TAG" "liliput-$TAG.apk" --clobber
+          cp liliput-full.apk "liliput-full-$TAG.apk"
+          gh release upload "$TAG" "liliput-$TAG.apk" "liliput-full-$TAG.apk" --clobber

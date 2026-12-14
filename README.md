@@ -6,10 +6,18 @@ font files required.
 
 ## Install
 
-Download `liliput-<version>.apk` from
-[Releases](https://github.com/scobru/liliput/releases), install it, then make
-Liliput the default home app (Liliput Settings, Your phone, Home app).
-Android 7.0 or newer.
+Download from [Releases](https://github.com/scobru/liliput/releases), install
+it, then make Liliput the default home app (Liliput Settings, Your phone,
+Home app). Android 7.0 or newer.
+
+- `liliput-<version>.apk`: everything except the Notifications mini app.
+  Installs normally.
+- `liliput-full-<version>.apk`: adds Notifications (notification access).
+  Google Play Protect blocks sideloaded apps that ask for notification
+  access: install it with `adb install`, or turn off "Scan apps with Play
+  Protect" in the Play Store while you install it.
+
+Both are the same app, so one installs over the other and keeps your data.
 
 ## Features
 
@@ -39,7 +47,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
 | Radio | radio-browser.info stations, SporeFM channels, 6 presets, sleep timer, plays with the screen off |
 | Gallery | your photos as dithered pixel art; tap for full size, Colors, Share |
-| Notifications | inbox, mute apps, Do not disturb |
+| Notifications | inbox, mute apps, Do not disturb (full APK only) |
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
 | Notes, Checklist, Habits | simple lists kept on the phone |
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
@@ -79,7 +87,8 @@ notifications and exact alarms (Clock, Timer, Radio, Music), internet
 
 No local setup needed: GitHub Actions builds the APK and runs the unit tests
 on every push and pull request. Publishing a release attaches
-`liliput-<tag>.apk` to it.
+`liliput-<tag>.apk` (lite flavor) and `liliput-full-<tag>.apk` (full flavor)
+to it.
 
 The release APK is signed when these repository secrets exist (Settings,
 Secrets and variables, Actions), otherwise CI builds a debug APK:
@@ -89,8 +98,8 @@ Local build: JDK 17 and the Android SDK (compileSdk 34).
 
 ```bash
 gradle wrapper        # once, if gradle-wrapper.jar is missing
-./gradlew testDebugUnitTest assembleDebug
-adb install app/build/outputs/apk/debug/app-debug.apk
+./gradlew testLiteDebugUnitTest assembleLiteDebug assembleFullDebug
+adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 ```
 
 Or open the project in Android Studio and press Run.

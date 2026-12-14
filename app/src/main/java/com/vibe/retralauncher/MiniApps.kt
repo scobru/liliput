@@ -35,7 +35,7 @@ object MiniApps {
         "Freenet" to FreenetActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java
-    )
+    ).filter { BuildConfig.NOTIFICATIONS || it.second != NotificationsActivity::class.java }
 
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
 
