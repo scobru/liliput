@@ -2,11 +2,9 @@ package com.vibe.retralauncher
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
 
 data class AppInfo(
     val label: String,
-    val icon: Drawable,
     val launch: Intent,
     val pkg: String
 )
@@ -21,11 +19,11 @@ object AppLoader {
                     ?: return@mapNotNull null
                 AppInfo(
                     label = resolveInfo.loadLabel(pm).toString(),
-                    icon = resolveInfo.loadIcon(pm),
                     launch = launch,
                     pkg = resolveInfo.activityInfo.packageName
                 )
             }
+            .plus(MiniApps.infos(context))
             .sortedBy { it.label.lowercase() }
     }
 }
