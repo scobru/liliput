@@ -154,7 +154,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
                 }, LinearLayout.LayoutParams(dp(28), dp(28)))
                 addView(Lcd.text(activity, app.label.take(10), 13f, p.fg).apply { centered = true }, fill())
                 setOnClickListener { Launch.open(activity, app) }
-                setOnLongClickListener { open(HomeAppsActivity::class.java); true }
+                setOnLongClickListener { AppMenu.show(activity, app) { render() }; true }
             }
             grid.addView(tile)
         }

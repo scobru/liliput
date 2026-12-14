@@ -31,6 +31,8 @@ class AppListActivity : Activity() {
     override fun onResume() {
         super.onResume()
         render()
+        // Reload so uninstalled apps disappear when coming back from the system dialog.
+        Net.async({ AppLoader.load(this) }) { r -> r.getOrNull()?.let { if (it.size != apps.size) { apps = it; render() } } }
     }
 
     private fun render() {
@@ -73,14 +75,7 @@ class AppListActivity : Activity() {
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
             val app = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
-            val pinned = ThemeManager.togglePin(this, app.pkg)
-            val msg = when {
-                pinned -> { pins.add(app.pkg); "Pinned " + app.label }
-                app.pkg in pins -> { pins.remove(app.pkg); "Unpinned " + app.label }
-                else -> "Home is full (${ThemeManager.MAX_PINS})"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            adapter.notifyDataSetChanged()
+            AppMenu.show(this, app) { render() }
             true
         }
 
@@ -102,7 +97,7 @@ class AppListActivity : Activity() {
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = Lcd.dp(this@AppListActivity, 8)
         })
-        root.addView(Lcd.text(this, "Long-press: pin to Home (*)   # = Focus code", 13f, p.dim).apply {
+        root.addView(Lcd.text(this, "Long-press: Home, Focus, uninstall   * Home  # Focus", 13f, p.dim).apply {
             setPadding(0, Lcd.dp(this@AppListActivity, 8), 0, 0)
         })
     }
