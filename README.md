@@ -35,6 +35,9 @@ font files required.
 - **Browser shortcuts**: links and web apps added "to Home screen" from Brave,
   Chrome or Firefox appear among your apps and on Home (Liliput must be the
   default home app).
+- **Backup**: Settings, Backup exports everything Liliput keeps (settings,
+  Home, mini-app data, alarms, presets) to one JSON file you choose, and
+  imports it back. The file is not encrypted.
 - VT323 pixel font everywhere; TalkBack reads all text.
 
 ## Permissions
