@@ -175,3 +175,37 @@ object UsageMath {
         return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
     }
 }
+
+/** SporeFM schedule, ported from sporefm's schedule.js so every listener hears the same song at the same second. */
+object SporeFm {
+    const val BASE = "https://sporefm.scobrudot.dev"
+
+    data class Track(val key: String, val title: String, val artist: String, val license: String, val duration: Double, val src: String)
+
+    /** Same order as schedule.js `shuffle`: mulberry32 seeded from the channel id; Int overflow matches Math.imul. */
+    fun shuffle(tracks: List<Track>, seedText: String): List<Track> {
+        var seed = 0
+        for (c in seedText) seed = seed * 31 + c.code
+        fun rand(): Double {
+            seed += 0x6d2b79f5
+            var x = (seed xor (seed ushr 15)) * (1 or seed)
+            x = x xor (x + (x xor (x ushr 7)) * (61 or x))
+            return ((x xor (x ushr 14)).toLong() and 0xffffffffL) / 4294967296.0
+        }
+        val a = tracks.sortedBy { it.key }.toMutableList()
+        for (i in a.size - 1 downTo 1) {
+            val j = (rand() * (i + 1)).toInt()
+            val t = a[i]; a[i] = a[j]; a[j] = t
+        }
+        return a
+    }
+
+    /** Index of the track on air at [nowMs] and seconds into it, or null for an empty playlist. */
+    fun onAir(playlist: List<Track>, nowMs: Long): Pair<Int, Double>? {
+        val total = playlist.sumOf { it.duration }
+        if (total <= 0) return null
+        var pos = (nowMs / 1000.0) % total
+        playlist.forEachIndexed { i, t -> if (pos < t.duration) return i to pos; pos -= t.duration }
+        return 0 to 0.0
+    }
+}

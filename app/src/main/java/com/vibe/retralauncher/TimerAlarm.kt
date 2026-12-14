@@ -46,9 +46,9 @@ class TimerAlarm : BroadcastReceiver() {
         fun schedule(context: Context, atWallClock: Long) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            // Not setAlarmClock: that would make the Timer the phone's "next alarm" on Home and the status bar.
             if (exact) {
-                val show = PendingIntent.getActivity(context, 1, Intent(context, TimerActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-                am.setAlarmClock(AlarmManager.AlarmClockInfo(atWallClock, show), pending(context))
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atWallClock, pending(context))
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atWallClock, pending(context))
             }

@@ -34,6 +34,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
     private var dateChip: LcdTextView? = null
     private var headerRight: LcdTextView? = null
     private var timeValue: LcdTextView? = null
+    private var alarmValue: LcdTextView? = null
     private var stepsValue: LcdTextView? = null
 
     fun showApps(list: List<AppInfo>) {
@@ -44,7 +45,8 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
     fun render() {
         p = ThemeManager.current(activity)
         ThemeManager.applyWindow(activity, p)
-        root.setBackgroundColor(p.bg)
+        // The launcher window is opaque, so the system wallpaper never shows: draw the chosen one ourselves.
+        root.background = Wallpapers.homeBackground(activity, p)
         root.removeAllViews()
         buildHeader()
         buildInfoStrip()
@@ -63,7 +65,15 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
         stepsValue?.setText(Steps.today(activity)?.let { "%,d".format(it) } ?: "allow")
         val temp = Weather.currentTemp(activity)?.let { "$it°${Weather.unit(activity)}   " } ?: ""
         headerRight?.setText(temp + battery())
+        // Re-read every tick: alarms set or cleared in the clock app while Home is open show up at once.
+        val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
+        alarmValue?.setText(alarm?.let { alarmText(it) } ?: "--")
     }
+
+    /** Time alone within 24 hours; otherwise prefixed by the weekday, so "7:00" never means next Monday. */
+    private fun alarmText(at: Long): String =
+        if (at - System.currentTimeMillis() < 24 * 3_600_000L) shortTime(Date(at))
+        else SimpleDateFormat("EEE", Locale.getDefault()).format(Date(at)) + " " + shortTime(Date(at))
 
     private fun buildHeader() {
         val row = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -83,7 +93,6 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
             background = Lcd.border(activity, p.fg)
             setPadding(dp(2), dp(2), dp(2), dp(2))
         }
-        val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock
         fun cell(title: String, value: String, onClick: (() -> Unit)? = null): LcdTextView {
             if (strip.childCount > 0) strip.addView(View(activity).apply { setBackgroundColor(p.dim) },
                 LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -103,7 +112,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
                 activity.requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_STEPS)
             }
         }
-        cell("ALARM", alarm?.let { shortTime(Date(it.triggerTime)) } ?: "--")
+        alarmValue = cell("ALARM", "")
         root.addView(strip, margins(8))
     }
 

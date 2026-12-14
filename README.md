@@ -17,7 +17,8 @@ font files required.
   open (only when opened from this launcher).
 - **Mini apps** (listed with your apps): Notes, Checklist, Habits,
   Calculator, Converter, Timer (rings via a system alarm), Days, Currency
-  (daily rates, offline), Radio (radio-browser.info, 6 presets, sleep timer,
+  (daily rates, offline), Radio (radio-browser.info, SporeFM channels in
+  sync for every listener, 6 presets, sleep timer,
   plays with the screen off), Insights (screen time, top apps, unlocks).
 - **Settings** — 11 palettes, colors Normal / Inverted / Follow sun,
   contrast, hide the notification bar, pixel lock-screen wallpapers

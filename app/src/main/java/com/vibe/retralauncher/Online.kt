@@ -87,6 +87,7 @@ class RadioActivity : LcdScreen() {
     override fun build() {
         val now = Lcd.box(this, p, "Now playing")
         now.addView(Lcd.row(this, p, RadioService.playing ?: "Nothing", status))
+        trackView = Lcd.text(this, RadioService.track ?: "", 14f, p.dim).also { now.addView(it) }
         now.addView(Lcd.keyRow(this, p, listOf("Stop", "Sleep: " + RadioService.sleepLabel())) { key ->
             if (key == "Stop") startService(Intent(this, RadioService::class.java).setAction(RadioService.STOP))
             else startService(Intent(this, RadioService::class.java).setAction(RadioService.SLEEP))
@@ -106,6 +107,14 @@ class RadioActivity : LcdScreen() {
         }
         if (presets.length() == 0) pre.addView(Lcd.text(this, "Long-press a station below to save it", 14f, p.dim))
         add(pre)
+
+        val spore = Lcd.box(this, p, "SporeFM")
+        if (sporeChannels.isEmpty() && sporeNote.isEmpty()) loadSpore()
+        sporeChannels.forEach { (id, name) ->
+            spore.addView(Lcd.row(this, p, name.take(30), ">") { playSpore(id, "SporeFM $name") })
+        }
+        spore.addView(Lcd.text(this, if (sporeChannels.isEmpty()) sporeNote else "Creative Commons music, in sync for every listener", 14f, p.dim))
+        add(spore)
 
         val find = Lcd.box(this, p, "Find stations")
         val field = Lcd.input(this, p, "Name, e.g. jazz").apply { setText(query) }
@@ -146,13 +155,43 @@ class RadioActivity : LcdScreen() {
         }
     }
 
-    private fun play(name: String, url: String) {
+    // Follow SporeFM to the next track in place, so a half-typed search is not lost.
+    private var trackView: LcdTextView? = null
+    private val tick = object : Runnable {
+        override fun run() { trackView?.setText(RadioService.track ?: ""); root.postDelayed(this, 3000) }
+    }
+    override fun onResume() { super.onResume(); root.postDelayed(tick, 3000) }
+    override fun onPause() { root.removeCallbacks(tick); super.onPause() }
+
+    private var sporeNote = ""
+    private fun loadSpore() {
+        sporeNote = "Loading channels…"
+        Net.async({
+            val arr = JSONObject(Net.get("${SporeFm.BASE}/channels.json")).getJSONArray("channels")
+            (0 until arr.length()).map { arr.getJSONObject(it) }.map { it.getString("id") to it.optString("name", it.getString("id")) }
+        }) { r ->
+            r.getOrNull()?.let { sporeChannels = it } ?: run { sporeNote = "Offline? Reopen Radio to retry" }
+            render()
+        }
+    }
+
+    private fun play(name: String, url: String) =
+        start(Intent(this, RadioService::class.java).setAction(RadioService.PLAY).putExtra("name", name).putExtra("url", url))
+
+    private fun playSpore(id: String, name: String) =
+        start(Intent(this, RadioService::class.java).setAction(RadioService.PLAY_SPORE).putExtra("name", name).putExtra("channel", id))
+
+    private fun start(i: Intent) {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        val i = Intent(this, RadioService::class.java).setAction(RadioService.PLAY).putExtra("name", name).putExtra("url", url)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         status = "tuning…"
         root.postDelayed({ status = ""; render() }, 1500)
         render()
+    }
+
+    companion object {
+        /** SporeFM channel id to name, fetched once per process. */
+        private var sporeChannels: List<Pair<String, String>> = emptyList()
     }
 
     private fun presets(): JSONArray = runCatching { JSONArray(prefs.getString("presets", "[]")) }.getOrDefault(JSONArray())
