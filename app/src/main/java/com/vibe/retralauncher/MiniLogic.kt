@@ -1,0 +1,122 @@
+package com.vibe.retralauncher
+
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
+
+/** Pocket-calculator logic: left-to-right, no operator precedence, like a real one. */
+class Calc {
+    var display = "0"
+        private set
+    var history = ""
+        private set
+    private var acc: Double? = null
+    private var op: String? = null
+    private var fresh = true
+
+    fun press(key: String) {
+        when {
+            key.length == 1 && key[0].isDigit() -> {
+                display = if (fresh || display == "0") key else display + key
+                fresh = false
+            }
+            key == "." -> if (fresh) { display = "0."; fresh = false } else if ('.' !in display) display += "."
+            key == "C" -> { display = "0"; history = ""; acc = null; op = null; fresh = true }
+            key == "<" -> if (!fresh) display = display.dropLast(1).let { if (it.isEmpty() || it == "-") "0" else it }
+            key == "+/-" -> if (display != "0") display = if (display.startsWith("-")) display.drop(1) else "-$display"
+            key == "%" -> { display = fmt(value() / 100); fresh = true }
+            key in OPS -> {
+                val a = acc
+                val o = op
+                if (a != null && o != null && !fresh) display = fmt(apply(a, o, value()))
+                acc = value()
+                op = key
+                fresh = true
+                history = "${display} $key"
+            }
+            key == "=" -> {
+                val a = acc ?: return
+                val o = op ?: return
+                val b = value()
+                history = "${fmt(a)} $o ${fmt(b)} ="
+                display = fmt(apply(a, o, b))
+                acc = null; op = null; fresh = true
+            }
+        }
+    }
+
+    private fun value(): Double = display.toDoubleOrNull() ?: 0.0
+
+    private fun apply(a: Double, o: String, b: Double): Double = when (o) {
+        "+" -> a + b
+        "-" -> a - b
+        "×" -> a * b
+        else -> if (b == 0.0) Double.NaN else a / b
+    }
+
+    companion object {
+        val OPS = setOf("+", "-", "×", "÷")
+
+        fun fmt(d: Double): String = when {
+            d.isNaN() || d.isInfinite() -> "Error"
+            d == Math.rint(d) && Math.abs(d) < 1e15 -> d.toLong().toString()
+            else -> String.format(Locale.US, "%.10g", d).let { s ->
+                if ('e' in s || 'E' in s) s else s.trimEnd('0').trimEnd('.')
+            }
+        }
+    }
+}
+
+/** Unit conversion: every unit is a factor to its category's base unit, temperature aside. */
+object Units {
+    val categories: List<Pair<String, List<Pair<String, Double>>>> = listOf(
+        "Length" to listOf("m" to 1.0, "km" to 1000.0, "cm" to 0.01, "mm" to 0.001,
+            "mi" to 1609.344, "yd" to 0.9144, "ft" to 0.3048, "in" to 0.0254),
+        "Weight" to listOf("kg" to 1.0, "g" to 0.001, "lb" to 0.45359237, "oz" to 0.028349523125, "st" to 6.35029318),
+        "Volume" to listOf("l" to 1.0, "ml" to 0.001, "gal" to 3.785411784, "qt" to 0.946352946,
+            "cup" to 0.2365882365, "fl oz" to 0.0295735295625),
+        "Speed" to listOf("km/h" to 1.0, "m/s" to 3.6, "mph" to 1.609344, "kn" to 1.852),
+        "Temperature" to listOf("C" to 0.0, "F" to 0.0, "K" to 0.0)
+    )
+
+    fun convert(category: Int, value: Double, from: Int, to: Int): Double {
+        val (name, units) = categories[category]
+        if (name == "Temperature") {
+            val c = when (units[from].first) { "F" -> (value - 32) * 5 / 9; "K" -> value - 273.15; else -> value }
+            return when (units[to].first) { "F" -> c * 9 / 5 + 32; "K" -> c + 273.15; else -> c }
+        }
+        return value * units[from].second / units[to].second
+    }
+}
+
+/** Day counting for the Days app, in whole calendar days (UTC, so no DST drift). */
+object DaysMath {
+    /** Parses yyyy-mm-dd into (year, month, day), or null. */
+    fun parse(s: String): Triple<Int, Int, Int>? {
+        val m = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""").matchEntire(s.trim()) ?: return null
+        val (y, mo, d) = m.destructured
+        if (mo.toInt() !in 1..12 || d.toInt() !in 1..31) return null
+        return Triple(y.toInt(), mo.toInt(), d.toInt())
+    }
+
+    fun today(): Triple<Int, Int, Int> {
+        val c = Calendar.getInstance()
+        return Triple(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    }
+
+    /** Positive: days until target. Negative: days since. Yearly targets roll to the next occurrence. */
+    fun daysFrom(today: Triple<Int, Int, Int>, target: Triple<Int, Int, Int>, yearly: Boolean): Long {
+        val t = epochDay(today)
+        if (!yearly) return epochDay(target) - t
+        val thisYear = epochDay(Triple(today.first, target.second, target.third))
+        return if (thisYear >= t) thisYear - t else epochDay(Triple(today.first + 1, target.second, target.third)) - t
+    }
+
+    private fun epochDay(d: Triple<Int, Int, Int>): Long {
+        val c = GregorianCalendar(TimeZone.getTimeZone("UTC"))
+        c.clear()
+        c.set(d.first, d.second - 1, d.third)
+        return Math.floorDiv(c.timeInMillis, 86_400_000L)
+    }
+}

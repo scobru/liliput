@@ -14,6 +14,10 @@ font files required.
   calculator, store; anything else gets a generic glyph).
 - **Apps** — full list; long-press an app to pin it to Home (max 16),
   long-press a Home app to unpin. Without pins Home shows the first 16.
+- **Mini apps** (built in, offline, listed with your apps):
+  Notes, Checklist, Habits (up to 14, last 7 days), Calculator,
+  Converter (length, weight, volume, speed, temperature), Timer
+  (countdown + stopwatch), Days (days to / since a date, optionally yearly).
 - **Settings** — 11 palettes (Light, Dark, Pea green, Mint, Amber, Backlight,
   Ice, Paper, Terminal, Crash, Pocket), pins, change default launcher.
 - Everything uses the bundled VT323 pixel font.
@@ -52,6 +56,9 @@ app/src/main/java/com/vibe/retralauncher/
 ├── LcdTextView.kt       text drawn with the VT323 font
 ├── ThemeManager.kt      palettes, pins, SharedPreferences
 ├── AppLoader.kt         queries launchable apps via PackageManager
+├── LcdScreen.kt         base screen for the mini apps (+ JSON storage)
+├── MiniApps.kt          Notes, Checklist, Habits, Calculator, Converter, Timer, Days
+├── MiniLogic.kt         pure logic (calculator, units, days), unit-tested
 ├── AppListActivity.kt   full application list, pin/unpin
 └── SettingsActivity.kt  palette, pins, default launcher
 ```

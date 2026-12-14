@@ -23,6 +23,7 @@ object AppLoader {
                     pkg = resolveInfo.activityInfo.packageName
                 )
             }
+            .plus(MiniApps.infos(context))
             .sortedBy { it.label.lowercase() }
     }
 }

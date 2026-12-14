@@ -1,7 +1,11 @@
 package com.vibe.retralauncher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.text.InputType
+import android.util.TypedValue
+import android.widget.EditText
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -48,4 +52,57 @@ object Lcd {
         row(activity, p, "< $title", right) { activity.finish() }.apply {
             (getChildAt(0) as LcdTextView).setSizeSp(22f)
         }
+
+    /** Text field in the LCD font with a border. */
+    fun input(context: Context, p: ThemeManager.Palette, hint: String, multiline: Boolean = false) =
+        EditText(context).apply {
+            typeface = LcdTextView.font(context)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextColor(p.fg)
+            setHintTextColor(p.dim)
+            this.hint = hint
+            background = border(context, p.fg)
+            val pad = dp(context, 8)
+            setPadding(pad, pad, pad, pad)
+            if (multiline) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                gravity = Gravity.TOP or Gravity.START
+                minLines = 12
+            } else {
+                setSingleLine()
+            }
+        }
+
+    /** Bordered key, as on a keypad. */
+    fun key(context: Context, p: ThemeManager.Palette, label: String, sp: Float = 20f, onClick: () -> Unit) =
+        text(context, label, sp, p.fg).apply {
+            centered = true
+            background = border(context, p.fg)
+            val pad = dp(context, 10)
+            setPadding(pad, pad, pad, pad)
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    /** Equal-width keys side by side. */
+    fun keyRow(context: Context, p: ThemeManager.Palette, labels: List<String>, sp: Float = 20f, onClick: (String) -> Unit) =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(context, 6) }
+            labels.forEachIndexed { i, label ->
+                addView(key(context, p, label, sp) { onClick(label) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (i > 0) marginStart = dp(context, 6)
+                    })
+            }
+        }
+
+    fun confirm(activity: Activity, message: String, action: () -> Unit) {
+        AlertDialog.Builder(activity)
+            .setMessage(message)
+            .setPositiveButton("Delete") { _, _ -> action() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 }
