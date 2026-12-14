@@ -39,7 +39,26 @@ class FreenetActivity : LcdScreen() {
             "Delta" to "EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr",
             "Atlas" to "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9",
             "Ghostkey Vault" to "DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N",
-            "Contracts Radar" to "5cdjJ85tJ7VGrLbHEvofxtyrAowsTyXuj4UZ7ZjQ2QnL"
+            "Contracts Radar" to "5cdjJ85tJ7VGrLbHEvofxtyrAowsTyXuj4UZ7ZjQ2QnL",
+            // scobru dApps and the Radica ecosystem (radica/ui/src/ecosystem.ts, scobru.github.io/links)
+            "Orto" to "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ",
+            "Viso" to "GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac",
+            "FreeTunes" to "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev",
+            "FreePolls" to "9x8dZTsykTPC8n8LxDgwdvAocnqGaw8VVWutdjFggE2a",
+            "FreeNames" to "CDC7PTxNxfaNnJ3RJs8UrNHTScpT2NTujhvUiwirVejE",
+            "FreeHole" to "6d7GS576m4QBnsHh6fjdYYJfBZbCkR1W7Cu2xaqa78sp",
+            "Freetree" to "4SC5QCzLzKWH9BSFFybivTynfBRkPw3PtXwegjXbPm8x",
+            "Fisherman's Horizon" to "GyMDcXWozt4JNAz7mwPSpt9hjNyvijQRe4JhXzPAXPWm",
+            "Folio" to "pzYToSx8kK9xZmc1a5A4nvwy1npgcMMedA4xj7cLaqK",
+            "Aula" to "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes",
+            "FreeSwap" to "DmkoT2bcfsB5PoftnQzdCK2kehThmMVxcMfJGYLRmWye",
+            "Mecenate" to "Y5omXUzKFd3crTrq29XvRZpiQyo4faR7mNpYwzkQaJQ",
+            "Distant Worlds" to "HT5bH4jbGcJQ67zjmKFcRXiMF366FEVtvosn2498Q4BQ",
+            "Asocial Games" to "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9",
+            "Hive" to "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A",
+            "Clover Search" to "933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN",
+            "Clover Reader" to "74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us",
+            "Fedlink Portal" to "5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM"
         )
     }
 
