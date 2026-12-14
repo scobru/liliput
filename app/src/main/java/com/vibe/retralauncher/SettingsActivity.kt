@@ -109,6 +109,18 @@ class SettingsActivity : LcdScreen() {
         backup.addView(Lcd.text(this, "Settings, Home, mini-app data, alarms and presets in one file. " +
             "It is not encrypted: keep it somewhere private.", 13f, p.dim))
         add(backup)
+
+        val about = Lcd.box(this, p, "About")
+        listOf("Source code" to "https://github.com/scobru/liliput",
+            "About me" to "https://scobru.github.io/",
+            "Buy me a coffee" to "https://buymeacoffee.com/scobru").forEach { (label, url) ->
+            about.addView(Lcd.row(this, p, label, ">") {
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (e: android.content.ActivityNotFoundException) { Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
+            })
+        }
+        about.addView(Lcd.text(this, "Liliput is free and open source. Donations keep it going.", 13f, p.dim))
+        add(about)
     }
 
     @Deprecated("Activity result API needs AndroidX; the platform callback is enough here")
