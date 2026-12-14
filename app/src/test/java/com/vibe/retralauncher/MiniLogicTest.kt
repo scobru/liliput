@@ -101,3 +101,66 @@ class SporeFmTest {
     }
 }
 
+class DitherTest {
+    @Test fun blackInksWhiteDoesNot() {
+        val ink = Dither.ink(IntArray(8) { if (it < 4) 0 else 255 }, 4, 2)
+        assertEquals(listOf(true, true, true, true, false, false, false, false), ink.toList())
+    }
+
+    @Test fun midGrayInksHalf() {
+        assertEquals(8, Dither.ink(IntArray(16) { 128 }, 4, 4).count { it })
+    }
+
+    @Test fun lowContrastIsStretched() {
+        // 100..160 spans the full range after stretching: darkest all ink, brightest none.
+        val lum = IntArray(32) { if (it < 16) 100 else 160 }
+        val ink = Dither.ink(lum, 4, 8)
+        assertEquals(16, ink.take(16).count { it })
+        assertEquals(0, ink.drop(16).count { it })
+    }
+}
+
+class ClockMathTest {
+    @Test fun parseAlarm() {
+        assertEquals(7 to 30, ClockMath.parseAlarm("730"))
+        assertEquals(23 to 5, ClockMath.parseAlarm("2305"))
+        assertNull(ClockMath.parseAlarm("2460"))
+        assertNull(ClockMath.parseAlarm("75"))
+    }
+
+    @Test fun findZone() {
+        val ids = arrayOf("America/New_York", "Asia/Tokyo", "Etc/GMT+1", "Europe/Rome")
+        assertEquals("America/New_York", ClockMath.findZone("new york", ids))
+        assertEquals("Europe/Rome", ClockMath.findZone("Rome", ids))
+        assertEquals("Asia/Tokyo", ClockMath.findZone("tok", ids))
+        assertNull(ClockMath.findZone("Atlantis", ids))
+        assertNull(ClockMath.findZone("GMT", ids))
+    }
+}
+
+class AlarmMathTest {
+    private val utc = java.util.TimeZone.getTimeZone("UTC")
+    // Monday 2026-12-14 08:00 UTC
+    private val mon8 = java.util.Calendar.getInstance(utc).apply { clear(); set(2026, 11, 14, 8, 0) }.timeInMillis
+    private val h = 3_600_000L
+
+    @Test fun onceLaterTodayOrTomorrow() {
+        assertEquals(mon8 + h, AlarmMath.next(9, 0, 0, mon8, utc))
+        assertEquals(mon8 + 23 * h, AlarmMath.next(7, 0, 0, mon8, utc))
+        assertEquals(mon8 + 24 * h, AlarmMath.next(8, 0, 0, mon8, utc)) // exactly now: next day
+    }
+
+    @Test fun repeatingSkipsToSelectedDay() {
+        val weekends = 0x60
+        assertEquals(mon8 + 5 * 24 * h - h, AlarmMath.next(7, 0, weekends, mon8, utc)) // Saturday 07:00
+        val mondays = 0x01
+        assertEquals(mon8 + 7 * 24 * h - h, AlarmMath.next(7, 0, mondays, mon8, utc)) // next Monday
+    }
+
+    @Test fun labels() {
+        assertEquals("Weekdays", AlarmMath.label(0x1f))
+        assertEquals("Once", AlarmMath.label(0))
+        assertEquals("Mo We", AlarmMath.label(0x05))
+    }
+}
+

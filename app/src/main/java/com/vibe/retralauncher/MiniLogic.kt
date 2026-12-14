@@ -209,3 +209,69 @@ object SporeFm {
         return 0 to 0.0
     }
 }
+
+/** Two-tone ordered dithering for the Gallery's pixel-art photos. */
+object Dither {
+    private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+    /** True where a pixel of [lum] (0..255, row-major, [w] wide) gets dark ink. Levels are stretched to the picture's range. */
+    fun ink(lum: IntArray, w: Int, h: Int): BooleanArray {
+        require(lum.size == w * h)
+        val lo = lum.minOrNull() ?: 0
+        val hi = lum.maxOrNull() ?: 255
+        // Stretch only real pictures: a flat gray stays gray instead of turning black.
+        val stretch = hi - lo >= 32
+        return BooleanArray(lum.size) { i ->
+            val v = if (stretch) (lum[i] - lo) * 255 / (hi - lo) else lum[i]
+            v < bayer[(i / w % 4) * 4 + i % w % 4] * 16 + 8
+        }
+    }
+}
+
+/** Clock helpers: typed alarm times and world-clock cities. */
+object ClockMath {
+    /** "730" or "0730" to 7:30; null unless it is a real time of day. */
+    fun parseAlarm(digits: String): Pair<Int, Int>? {
+        if (digits.length !in 3..4 || !digits.all { it.isDigit() }) return null
+        val h = digits.dropLast(2).toInt()
+        val m = digits.takeLast(2).toInt()
+        return if (h in 0..23 && m in 0..59) h to m else null
+    }
+
+    /** Time zone whose city is [query] ("new york" to America/New_York), else the first that contains it. */
+    fun findZone(query: String, ids: Array<String>): String? {
+        val q = query.trim().replace(' ', '_')
+        if (q.length < 2) return null
+        val cities = ids.filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+        return cities.firstOrNull { it.substringAfterLast('/').equals(q, true) } ?: cities.firstOrNull { it.contains(q, true) }
+    }
+}
+
+/** When an alarm rings next. [days] is a bitmask, bit 0 = Monday .. bit 6 = Sunday; 0 rings once. */
+object AlarmMath {
+    private val names = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+
+    fun next(h: Int, m: Int, days: Int, now: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+        val c = java.util.Calendar.getInstance(tz).apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        repeat(8) {
+            val day = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 // Calendar: Sunday = 1, Monday = 2
+            if (c.timeInMillis > now && (days == 0 || days and (1 shl day) != 0)) return c.timeInMillis
+            c.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        error("no day in mask $days")
+    }
+
+    fun label(days: Int): String = when (days and 0x7f) {
+        0 -> "Once"
+        0x7f -> "Every day"
+        0x1f -> "Weekdays"
+        0x60 -> "Weekends"
+        else -> names.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(" ")
+    }
+
+    fun dayName(i: Int) = names[i]
+}
