@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import kotlin.math.hypot
 import kotlin.random.Random
 
@@ -33,6 +35,15 @@ object Wallpapers {
         return bmp
     }
 
+    /** The wallpaper last set with "Lock + home"; Liliput draws it under its own Home screen. */
+    private fun homeName(context: Context): String =
+        context.getSharedPreferences("wallpaper", Context.MODE_PRIVATE).getString("home", "Plain")!!
+
+    /** Home background: the home wallpaper with faint ink, so the text drawn over it stays readable. */
+    fun homeBackground(context: Context, p: ThemeManager.Palette): Drawable =
+        BitmapDrawable(context.resources, art(context, homeName(context), p.copy(fg = ThemeManager.blend(p.fg, p.bg, 0.8f))))
+            .apply { paint.isFilterBitmap = false }
+
     /** Sets the wallpaper (lock screen, optionally home too) off the main thread. */
     fun apply(context: Context, name: String, p: ThemeManager.Palette, alsoHome: Boolean, done: (Result<Unit>) -> Unit) {
         val app = context.applicationContext
@@ -41,6 +52,7 @@ object Wallpapers {
             val big = Bitmap.createScaledBitmap(small, small.width * PIXEL, small.height * PIXEL, false)
             val flags = WallpaperManager.FLAG_LOCK or if (alsoHome) WallpaperManager.FLAG_SYSTEM else 0
             WallpaperManager.getInstance(app).setBitmap(big, null, true, flags)
+            if (alsoHome) app.getSharedPreferences("wallpaper", Context.MODE_PRIVATE).edit().putString("home", name).apply()
             Unit
         }, done)
     }
