@@ -1,81 +1,113 @@
 package com.vibe.retralauncher
 
-import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
-import android.os.Bundle
+import android.graphics.drawable.BitmapDrawable
 import android.provider.Settings
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Toast
 
-class SettingsActivity : Activity() {
+/** Settings, rebuilt on every change so every view always uses the current palette. */
+class SettingsActivity : LcdScreen() {
+    override val screenTitle = "Settings"
+    private var wallpaper = 1
 
-    private lateinit var root: LinearLayout
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = Lcd.dp(this@SettingsActivity, 14)
-            setPadding(pad, pad + Lcd.dp(this@SettingsActivity, 4), pad, pad)
-        }
-        setContentView(ScrollView(this).apply { addView(root) })
-    }
-
-    override fun onResume() {
-        super.onResume()
-        render()
-    }
-
-    /** Rebuilt from scratch on every change so every view always uses the current palette. */
-    private fun render() {
-        val p = ThemeManager.current(this)
-        ThemeManager.applyWindow(this, p)
-        (root.parent as ScrollView).setBackgroundColor(p.bg)
-        root.removeAllViews()
-        root.addView(Lcd.header(this, p, "Settings"))
-
+    override fun build() {
         val screen = Lcd.box(this, p, "Screen")
-        screen.addView(Lcd.text(this, "Theme", 17f, p.fg).apply { setPadding(0, Lcd.dp(this@SettingsActivity, 6), 0, 0) })
-        val selected = ThemeManager.themeIndex(this)
-        ThemeManager.themes.forEachIndexed { i, theme ->
-            val row = Lcd.row(this, p, (if (i == selected) "> " else "  ") + theme.name, "") {
-                ThemeManager.saveTheme(this, i)
-                render()
+        screen.addView(Lcd.row(this, p, "Theme", ThemeManager.themes[ThemeManager.themeIndex(this)].name + " >") {
+            val names = ThemeManager.themes.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this).setSingleChoiceItems(names, ThemeManager.themeIndex(this)) { d, i ->
+                ThemeManager.saveTheme(this, i); d.dismiss(); render()
+            }.show()
+        })
+        screen.addView(Lcd.text(this, "Colors", 17f, p.fg).apply { setPadding(0, Lcd.dp(this@SettingsActivity, 6), 0, 0) })
+        val mode = ThemeManager.mode(this)
+        screen.addView(Lcd.keyRow(this, p, ThemeManager.modes.mapIndexed { i, m -> if (i == mode) "[$m]" else m }, 15f) { key ->
+            ThemeManager.saveMode(this, ThemeManager.modes.indexOf(key.trim('[', ']'))); render()
+        })
+        val c = ThemeManager.contrast(this)
+        screen.addView(Lcd.row(this, p, "Contrast", "$c"))
+        screen.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(Lcd.key(this@SettingsActivity, p, "-") { ThemeManager.saveContrast(this@SettingsActivity, c - 1); render() })
+            addView(Lcd.text(this@SettingsActivity, "#".repeat(c * 2).padEnd(10, '.'), 22f, p.fg).apply { centered = true },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Lcd.key(this@SettingsActivity, p, "+") { ThemeManager.saveContrast(this@SettingsActivity, c + 1); render() })
+        })
+        val hide = ThemeManager.hideBar(this)
+        screen.addView(Lcd.row(this, p, "Hide the notification bar", if (hide) "ON" else "OFF") {
+            ThemeManager.saveHideBar(this, !hide); render()
+        })
+        add(screen)
+
+        val lock = Lcd.box(this, p, "Lock screen")
+        lock.addView(Lcd.row(this, p, "Wallpaper", Wallpapers.names[wallpaper] + " >") {
+            wallpaper = (wallpaper + 1) % Wallpapers.names.size; render()
+        })
+        val art = Wallpapers.art(this, Wallpapers.names[wallpaper], p)
+        lock.addView(ImageView(this).apply {
+            setImageDrawable(BitmapDrawable(resources, art).apply { isFilterBitmap = false })
+            background = Lcd.border(this@SettingsActivity, p.fg)
+            contentDescription = "Wallpaper preview"
+        }, LinearLayout.LayoutParams(Lcd.dp(this, 90), Lcd.dp(this, 90) * art.height / art.width).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; topMargin = Lcd.dp(this@SettingsActivity, 4)
+        })
+        lock.addView(Lcd.keyRow(this, p, listOf("Set lock screen", "Lock + home"), 15f) { key ->
+            Toast.makeText(this, "Setting wallpaper…", Toast.LENGTH_SHORT).show()
+            Wallpapers.apply(this, Wallpapers.names[wallpaper], p, key == "Lock + home") { r ->
+                Toast.makeText(this, if (r.isSuccess) "Wallpaper set" else "Could not set wallpaper", Toast.LENGTH_SHORT).show()
             }
-            // Swatch of the palette itself: its background with its text color as border.
-            val swatch = android.view.View(this).apply {
-                background = Lcd.border(this@SettingsActivity, theme.fg).apply { setColor(theme.bg) }
-            }
-            val size = Lcd.dp(this, 18)
-            row.addView(swatch, LinearLayout.LayoutParams(size * 2, size))
-            screen.addView(row)
-        }
-        root.addView(screen)
+        })
+        add(lock)
 
         val pins = ThemeManager.pins(this).size
         val home = Lcd.box(this, p, "Home")
-        home.addView(Lcd.row(this, p, "Apps", if (pins == 0) "first ${LcdHome.MAX_TILES}" else "$pins pinned >") {
-            startActivity(Intent(this, AppListActivity::class.java))
+        home.addView(Lcd.row(this, p, "Apps", (if (pins == 0) "first ${ThemeManager.MAX_PINS}" else "$pins on Home") + " >") {
+            startActivity(Intent(this, HomeAppsActivity::class.java))
         })
-        if (pins > 0) {
-            home.addView(Lcd.row(this, p, "Clear pins", "reset >") {
-                ThemeManager.clearPins(this)
-                Toast.makeText(this, "Pins cleared", Toast.LENGTH_SHORT).show()
-                render()
-            })
-        }
-        home.addView(Lcd.row(this, p, "Your phone", "Change home app >") {
+        home.addView(Lcd.row(this, p, "Focus", "${Focus.guarded(this).size} with code >") {
+            startActivity(Intent(this, FocusAppsActivity::class.java))
+        })
+        home.addView(Lcd.row(this, p, "Weather city", (Weather.city(this) ?: "not set") + " >") { askCity() })
+        home.addView(Lcd.row(this, p, "Temperature", "°" + Weather.unit(this) + " >") {
+            Weather.setFahrenheit(this, !Weather.fahrenheit(this)); render()
+        })
+        add(home)
+
+        val phone = Lcd.box(this, p, "Your phone")
+        phone.addView(Lcd.row(this, p, "Home app", "Change >") {
             try {
                 startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
             } catch (e: Exception) {
-                val chooser = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                startActivity(Intent.createChooser(chooser, "Choose launcher"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose launcher"))
             }
         })
-        home.addView(Lcd.row(this, p, "System settings", ">") {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+        phone.addView(Lcd.row(this, p, "Insights", ">") { startActivity(Intent(this, InsightsActivity::class.java)) })
+        phone.addView(Lcd.row(this, p, "Permissions", ">") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
         })
-        root.addView(home)
+        phone.addView(Lcd.row(this, p, "System settings", ">") { startActivity(Intent(Settings.ACTION_SETTINGS)) })
+        add(phone)
+    }
+
+    private fun askCity() {
+        val field = Lcd.input(this, ThemeManager.themes[7], "City, e.g. Milan") // Paper: readable on the default dialog
+        AlertDialog.Builder(this)
+            .setTitle("Weather city")
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                Weather.setCity(this, name) { r ->
+                    Toast.makeText(this, r.getOrNull()?.let { "Weather for $it" } ?: "City not found or offline", Toast.LENGTH_SHORT).show()
+                    render()
+                }
+            }
+            .setNeutralButton("Remove") { _, _ -> Weather.clearCity(this); render() }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }

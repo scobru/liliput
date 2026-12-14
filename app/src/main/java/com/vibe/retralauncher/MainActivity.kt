@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.LinearLayout
 
 class MainActivity : Activity() {
 
@@ -19,30 +20,41 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_home_lcd)
-        home = LcdHome(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = Lcd.dp(this@MainActivity, 14)
+            setPadding(pad, Lcd.dp(this@MainActivity, 18), pad, pad)
+        }
+        setContentView(root)
+        home = LcdHome(this, root)
     }
 
     override fun onResume() {
         super.onResume()
-        home.applyTheme()
+        home.render()
         loadApps()
+        Steps.start(this)
         handler.post(clockRunnable)
     }
 
     override fun onPause() {
         super.onPause()
+        Steps.stop(this)
         handler.removeCallbacks(clockRunnable)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == LcdHome.REQ_STEPS) Steps.start(this)
+        home.render()
+    }
+
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // Home screen: ignore back so the launcher stays.
     }
 
     private fun loadApps() {
-        Thread {
-            val loaded = AppLoader.load(this)
-            runOnUiThread { home.showApps(loaded) }
-        }.start()
+        Net.async({ AppLoader.load(this) }) { r -> r.getOrNull()?.let { home.showApps(it) } }
     }
 }

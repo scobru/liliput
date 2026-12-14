@@ -3,8 +3,6 @@ package com.vibe.retralauncher
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,7 +23,10 @@ object MiniApps {
         "Calculator" to CalculatorActivity::class.java,
         "Converter" to ConverterActivity::class.java,
         "Timer" to TimerActivity::class.java,
-        "Days" to DaysActivity::class.java
+        "Days" to DaysActivity::class.java,
+        "Currency" to CurrencyActivity::class.java,
+        "Radio" to RadioActivity::class.java,
+        "Insights" to InsightsActivity::class.java
     )
 
     fun infos(context: Context): List<AppInfo> = all.map { (label, cls) ->
@@ -282,7 +283,7 @@ class TimerActivity : LcdScreen() {
     private var countdownView: LcdTextView? = null
     private var stopwatchView: LcdTextView? = null
 
-    // shortcut: state lives in memory and the alarm only sounds while this screen is open; use AlarmManager + a notification for background alerts.
+    // shortcut: countdown state lives in memory (lost if Android kills the app); the alarm itself is a system alarm and still rings.
     companion object {
         private var setMs = 5 * 60_000L
         private var endAt = 0L      // elapsedRealtime when the countdown ends; 0 = not running
@@ -313,9 +314,15 @@ class TimerActivity : LcdScreen() {
         cd.addView(Lcd.keyRow(this, p, listOf(if (endAt != 0L) "Pause" else "Start", "Reset")) { key ->
             val now = SystemClock.elapsedRealtime()
             when {
-                key == "Reset" -> { endAt = 0L; leftMs = setMs }
-                endAt != 0L -> { leftMs = (endAt - now).coerceAtLeast(0); endAt = 0L }
-                leftMs > 0 -> endAt = now + leftMs
+                key == "Reset" -> { endAt = 0L; leftMs = setMs; TimerAlarm.cancel(this) }
+                endAt != 0L -> { leftMs = (endAt - now).coerceAtLeast(0); endAt = 0L; TimerAlarm.cancel(this) }
+                leftMs > 0 -> {
+                    endAt = now + leftMs
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                    }
+                    TimerAlarm.schedule(this, System.currentTimeMillis() + leftMs)
+                }
             }
             render()
         })
@@ -342,9 +349,6 @@ class TimerActivity : LcdScreen() {
         if (endAt != 0L && now >= endAt) {
             endAt = 0L
             leftMs = 0L
-            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
-            tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1500)
-            handler.postDelayed({ tone.release() }, 2000)
             Toast.makeText(this, "Time's up", Toast.LENGTH_LONG).show()
             render()
             return

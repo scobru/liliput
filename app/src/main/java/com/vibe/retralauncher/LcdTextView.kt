@@ -40,6 +40,7 @@ class LcdTextView @JvmOverloads constructor(
     fun setText(value: String) {
         if (value == text) return
         text = value
+        contentDescription = value // read by TalkBack, since the text is drawn by hand
         invalidate()
         requestLayout()
     }

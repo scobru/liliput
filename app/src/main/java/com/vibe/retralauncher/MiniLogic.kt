@@ -120,3 +120,50 @@ object DaysMath {
         return Math.floorDiv(c.timeInMillis, 86_400_000L)
     }
 }
+
+/** Screen-time tally from usage events (resume = 1, pause = 2), split into equal buckets. */
+object UsageMath {
+    const val RESUMED = 1
+    const val PAUSED = 2
+
+    data class Ev(val pkg: String, val type: Int, val time: Long)
+
+    class Tally(val perApp: Map<String, Long>, val buckets: LongArray) {
+        val total: Long get() = buckets.sum()
+    }
+
+    fun tally(events: List<Ev>, start: Long, end: Long, bucketMs: Long, count: Int): Tally {
+        val perApp = HashMap<String, Long>()
+        val buckets = LongArray(count)
+        val open = HashMap<String, Long>()
+        fun add(pkg: String, from: Long, to: Long) {
+            var a = maxOf(from, start)
+            val b = minOf(to, end)
+            if (b <= a) return
+            perApp[pkg] = (perApp[pkg] ?: 0L) + (b - a)
+            while (a < b) {
+                val i = ((a - start) / bucketMs).toInt()
+                val edge = minOf(b, start + (i + 1) * bucketMs)
+                if (i in 0 until count) buckets[i] += edge - a
+                a = edge
+            }
+        }
+        for (e in events.sortedBy { it.time }) {
+            when (e.type) {
+                RESUMED -> {
+                    // Another app coming to the front closes whatever was open.
+                    open.keys.toList().forEach { pkg -> add(pkg, open.remove(pkg)!!, e.time) }
+                    open[e.pkg] = e.time
+                }
+                PAUSED -> add(e.pkg, open.remove(e.pkg) ?: start, e.time)
+            }
+        }
+        open.forEach { (pkg, t) -> add(pkg, t, end) }
+        return Tally(perApp, buckets)
+    }
+
+    fun format(ms: Long): String {
+        val m = ms / 60_000
+        return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
+    }
+}

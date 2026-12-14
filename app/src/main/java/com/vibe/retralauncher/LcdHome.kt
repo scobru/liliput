@@ -1,238 +1,311 @@
 package com.vibe.retralauncher
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.drawable.GradientDrawable
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.CalendarContract
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
-import android.widget.Toast
+import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** "LCD" home style: header chip, info strip, today box and a 4-column pixel-icon grid. */
-class LcdHome(private val activity: Activity) {
-
-    private val root: View = activity.findViewById(R.id.lcdRoot)
-    private val dateChip: LcdTextView = activity.findViewById(R.id.dateChip)
-    private val headerRight: LcdTextView = activity.findViewById(R.id.headerRight)
-    private val infoBox: LinearLayout = activity.findViewById(R.id.infoBox)
-    private val todayBox: LinearLayout = activity.findViewById(R.id.todayBox)
-    private val grid: GridLayout = activity.findViewById(R.id.lcdGrid)
-    private val rule: View = activity.findViewById(R.id.rule)
-    private val softLeftLabel: LcdTextView = activity.findViewById(R.id.softLeftLabel)
-    private val softRightLabel: LcdTextView = activity.findViewById(R.id.softRightLabel)
-    private val softLeftBar: View = activity.findViewById(R.id.softLeftBar)
-    private val softRightBar: View = activity.findViewById(R.id.softRightBar)
-
-    private val infoValues = mutableListOf<LcdTextView>()
-    private val infoSeparators = mutableListOf<View>()
-    private val todayRows = mutableListOf<Pair<LcdTextView, LcdTextView>>()
-    private val todayLabels = mutableListOf<LcdTextView>()
-    private var todayRule: View? = null
+/** Home screen: header, info strip, TODAY/WEATHER box, app grid and soft keys. Built in code. */
+class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private var apps: List<AppInfo> = emptyList()
-    private var palette = ThemeManager.current(activity)
-
-    init {
-        softLeftLabel.setText("SETTINGS")
-        softRightLabel.setText("APPS")
-        listOf(softLeftLabel, softRightLabel).forEach { it.setSizeSp(14f) }
-        activity.findViewById<View>(R.id.softLeft).setOnClickListener {
-            activity.startActivity(Intent(activity, SettingsActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.softRight).setOnClickListener {
-            activity.startActivity(Intent(activity, AppListActivity::class.java))
-        }
-        buildInfoBox()
-        buildTodayBox()
-    }
-
-    private fun buildInfoBox() {
-        listOf("TIME", "ALARM", "BATTERY").forEachIndexed { i, title ->
-            if (i > 0) {
-                val sep = View(activity).apply { layoutParams = LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT) }
-                infoBox.addView(sep)
-                infoSeparators.add(sep)
-            }
-            val label = LcdTextView(activity).apply { setText(title); setSizeSp(11f); centered = true }
-            val value = LcdTextView(activity).apply { setSizeSp(20f); centered = true }
-            val cell = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(3), 0, dp(3))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            infoBox.addView(cell)
-            todayLabels.add(label)
-            infoValues.add(value)
-        }
-    }
-
-    private fun buildTodayBox() {
-        fun label(text: String) = LcdTextView(activity).apply { setText(text); setSizeSp(11f) }.also {
-            todayBox.addView(it)
-            todayLabels.add(it)
-        }
-        fun row() {
-            val left = LcdTextView(activity).apply { setSizeSp(16f) }
-            val right = LcdTextView(activity).apply { setSizeSp(16f) }
-            val line = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(2), 0, dp(2))
-                addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(right)
-            }
-            todayBox.addView(line)
-            todayRows.add(left to right)
-        }
-        label("TODAY")
-        row(); row()
-        todayRule = View(activity).also {
-            todayBox.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                topMargin = dp(6); bottomMargin = dp(6)
-            })
-        }
-        label("YEAR")
-        row(); row()
-    }
-
-    fun applyTheme() {
-        palette = ThemeManager.current(activity)
-        val p = palette
-        ThemeManager.applyWindow(activity, p)
-        root.setBackgroundColor(p.bg)
-        dateChip.setBackgroundColor(p.fg)
-        dateChip.setColor(p.bg)
-        headerRight.setColor(p.fg)
-        infoBox.background = border(p.fg)
-        todayBox.background = border(p.fg)
-        infoSeparators.forEach { it.setBackgroundColor(p.dim) }
-        todayRule?.setBackgroundColor(p.dim)
-        todayLabels.forEach { it.setColor(p.dim) }
-        infoValues.forEach { it.setColor(p.fg) }
-        todayRows.forEach { (l, r) -> l.setColor(p.fg); r.setColor(p.fg) }
-        rule.setBackgroundColor(p.fg)
-        softLeftLabel.setColor(p.fg)
-        softRightLabel.setColor(p.fg)
-        softLeftBar.setBackgroundColor(p.fg)
-        softRightBar.setBackgroundColor(p.fg)
-        buildGrid()
-        tick()
-    }
-
-    fun tick() {
-        val now = Date()
-        val cal = Calendar.getInstance()
-        dateChip.setText(SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(now))
-        infoValues[0].setText(shortTime(now))
-
-        val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock
-        infoValues[1].setText(alarm?.let { shortTime(Date(it.triggerTime)) } ?: "--")
-
-        val battery = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = battery?.let {
-            val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val s = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            if (l >= 0 && s > 0) l * 100 / s else null
-        }
-        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        infoValues[2].setText(level?.let { "$it%" } ?: "--")
-        headerRight.setText((if (charging) "[+] " else "[=] ") + (level?.let { "$it%" } ?: ""))
-
-        todayRows[0].first.setText("Next alarm")
-        todayRows[0].second.setText(alarm?.let { SimpleDateFormat("EEE", Locale.getDefault()).format(Date(it.triggerTime)) + " " + shortTime(Date(it.triggerTime)) } ?: "none")
-        todayRows[1].first.setText("Battery")
-        todayRows[1].second.setText(if (charging) "charging" else "on battery")
-
-        val day = cal.get(Calendar.DAY_OF_YEAR)
-        val days = cal.getActualMaximum(Calendar.DAY_OF_YEAR)
-        val filled = day * 10 / days
-        todayRows[2].first.setText("Day $day/$days")
-        todayRows[2].second.setText("[" + "#".repeat(filled) + ".".repeat(10 - filled) + "]")
-        todayRows[3].first.setText("Week " + cal.get(Calendar.WEEK_OF_YEAR))
-        todayRows[3].second.setText("${days - day} days left")
-    }
+    private var p = ThemeManager.current(activity)
+    private var dateChip: LcdTextView? = null
+    private var headerRight: LcdTextView? = null
+    private var timeValue: LcdTextView? = null
+    private var stepsValue: LcdTextView? = null
 
     fun showApps(list: List<AppInfo>) {
         apps = list
-        buildGrid()
+        render()
     }
 
-    private fun homeApps(): List<AppInfo> {
-        val pins = ThemeManager.pins(activity)
-        if (pins.isEmpty()) return apps.take(MAX_TILES)
-        val byPkg = apps.associateBy { it.pkg }
-        return pins.mapNotNull { byPkg[it] }.take(MAX_TILES)
+    fun render() {
+        p = ThemeManager.current(activity)
+        ThemeManager.applyWindow(activity, p)
+        root.setBackgroundColor(p.bg)
+        root.removeAllViews()
+        buildHeader()
+        buildInfoStrip()
+        buildToday()
+        buildGrid()
+        buildSoftKeys()
+        tick()
+        Weather.refreshIfStale(activity) { render() }
+    }
+
+    /** Clock-driven texts only; cheap enough to run every second. */
+    fun tick() {
+        val now = Date()
+        dateChip?.setText(SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(now))
+        timeValue?.setText(shortTime(now))
+        stepsValue?.setText(Steps.today(activity)?.let { "%,d".format(it) } ?: "allow")
+        val temp = Weather.currentTemp(activity)?.let { "$it°${Weather.unit(activity)}   " } ?: ""
+        headerRight?.setText(temp + battery())
+    }
+
+    private fun buildHeader() {
+        val row = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        dateChip = Lcd.text(activity, "", 16f, p.bg).apply {
+            setBackgroundColor(p.fg)
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        row.addView(dateChip)
+        row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+        headerRight = Lcd.text(activity, "", 16f, p.fg)
+        row.addView(headerRight)
+        root.addView(row)
+    }
+
+    private fun buildInfoStrip() {
+        val strip = LinearLayout(activity).apply {
+            background = Lcd.border(activity, p.fg)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock
+        fun cell(title: String, value: String, onClick: (() -> Unit)? = null): LcdTextView {
+            if (strip.childCount > 0) strip.addView(View(activity).apply { setBackgroundColor(p.dim) },
+                LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
+            val v = Lcd.text(activity, value, 20f, p.fg).apply { centered = true }
+            strip.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(3), 0, dp(3))
+                addView(Lcd.text(activity, title, 11f, p.dim).apply { centered = true }, fill())
+                addView(v, fill())
+                onClick?.let { c -> setOnClickListener { c() } }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            return v
+        }
+        timeValue = cell("TIME", "")
+        stepsValue = cell("STEPS", "") {
+            if (!Steps.allowed(activity) && Build.VERSION.SDK_INT >= 29) {
+                activity.requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_STEPS)
+            }
+        }
+        cell("ALARM", alarm?.let { shortTime(Date(it.triggerTime)) } ?: "--")
+        root.addView(strip, margins(8))
+    }
+
+    private fun buildToday() {
+        val box = Lcd.box(activity, p, "Today")
+        events().forEach { (time, title) -> box.addView(Lcd.row(activity, p, "$time  $title", "")) }
+        if (!calendarAllowed()) {
+            box.addView(Lcd.row(activity, p, "Show calendar events", "allow >") {
+                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+            })
+        }
+        habitsSummary()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(HabitsActivity::class.java) }) }
+        nextDays()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(DaysActivity::class.java) }) }
+        if (box.childCount == 1) box.addView(Lcd.row(activity, p, "Nothing planned", ""))
+
+        box.addView(View(activity).apply { setBackgroundColor(p.dim) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        box.addView(Lcd.text(activity, "WEATHER", 11f, p.dim))
+        val days = Weather.days(activity)
+        if (days.isEmpty()) {
+            box.addView(Lcd.row(activity, p, if (Weather.city(activity) == null) "Set your city" else "Loading…", ">") {
+                open(SettingsActivity::class.java)
+            })
+        }
+        days.forEach { d ->
+            box.addView(Lcd.row(activity, p, d.label.padEnd(6) + d.text, "${d.max}° ${d.min}°"))
+        }
+        box.layoutParams = margins(8)
+        root.addView(box)
     }
 
     private fun buildGrid() {
-        grid.removeAllViews()
+        val grid = GridLayout(activity).apply { columnCount = 4 }
         homeApps().forEachIndexed { index, app ->
-            val icon = GlyphView(activity).apply {
-                set(Glyphs.forApp(app.label, app.pkg), palette.fg)
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-            }
-            val label = LcdTextView(activity).apply {
-                setText(app.label.take(10))
-                setSizeSp(13f)
-                setColor(palette.fg)
-                centered = true
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
             val tile = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(6), 0, dp(6))
+                setPadding(0, dp(5), 0, dp(5))
+                contentDescription = app.label
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
                     columnSpec = GridLayout.spec(index % 4, 1f)
                 }
-                addView(icon)
-                addView(label)
-                setOnClickListener {
-                    try {
-                        activity.startActivity(app.launch)
-                    } catch (e: Exception) {
-                        Toast.makeText(activity, "Cannot open " + app.label, Toast.LENGTH_SHORT).show()
-                    }
-                }
-                setOnLongClickListener {
-                    if (ThemeManager.pins(activity).contains(app.pkg)) {
-                        ThemeManager.togglePin(activity, app.pkg)
-                        Toast.makeText(activity, "Unpinned " + app.label, Toast.LENGTH_SHORT).show()
-                        buildGrid()
-                    } else {
-                        Toast.makeText(activity, "Long-press apps in APPS to pin", Toast.LENGTH_SHORT).show()
-                    }
-                    true
-                }
+                addView(GlyphView(activity).apply {
+                    set(Glyphs.forApp(app.label, app.pkg), p.fg)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(28), dp(28)))
+                addView(Lcd.text(activity, app.label.take(10), 13f, p.fg).apply { centered = true }, fill())
+                setOnClickListener { Launch.open(activity, app) }
+                setOnLongClickListener { open(HomeAppsActivity::class.java); true }
             }
             grid.addView(tile)
         }
+        root.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
     }
+
+    private fun buildSoftKeys() {
+        root.addView(View(activity).apply { setBackgroundColor(p.fg) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        val bar = LinearLayout(activity).apply { setPadding(0, dp(6), 0, 0) }
+        fun key(label: String, end: Boolean, target: Class<out Activity>) = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (end) Gravity.END else Gravity.START
+            setPadding(0, dp(4), 0, dp(4))
+            addView(Lcd.text(activity, label, 14f, p.fg))
+            addView(View(activity).apply { setBackgroundColor(p.fg) }, LinearLayout.LayoutParams(dp(64), dp(3)).apply { topMargin = dp(2) })
+            setOnClickListener { open(target) }
+        }
+        bar.addView(key("SETTINGS", false, SettingsActivity::class.java))
+        bar.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+        bar.addView(key("APPS", true, AppListActivity::class.java))
+        root.addView(bar)
+    }
+
+    private fun homeApps(): List<AppInfo> {
+        val pins = ThemeManager.pins(activity)
+        if (pins.isEmpty()) return apps.take(ThemeManager.MAX_PINS)
+        val byPkg = apps.associateBy { it.pkg }
+        return pins.mapNotNull { byPkg[it] }
+    }
+
+    private fun calendarAllowed() =
+        activity.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    /** Up to 3 of today's remaining events as (time, title). */
+    private fun events(): List<Pair<String, String>> {
+        if (!calendarAllowed()) return emptyList()
+        val now = System.currentTimeMillis()
+        val end = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
+        }.timeInMillis
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(now.toString()).appendPath(end.toString()).build()
+        val cols = arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.TITLE, CalendarContract.Instances.ALL_DAY)
+        return runCatching {
+            activity.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN)?.use { c ->
+                val out = mutableListOf<Pair<String, String>>()
+                while (c.moveToNext() && out.size < 3) {
+                    val time = if (c.getInt(2) == 1) "all day" else shortTime(Date(c.getLong(0)))
+                    out.add(time to (c.getString(1) ?: "(no title)").take(24))
+                }
+                out
+            } ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun miniData(key: String): JSONArray = runCatching {
+        JSONArray(activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString(key, "[]"))
+    }.getOrDefault(JSONArray())
+
+    private fun habitsSummary(): String? {
+        val habits = miniData("habits")
+        if (habits.length() == 0) return null
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val done = (0 until habits.length()).count { i ->
+            val days = habits.getJSONObject(i).optJSONArray("days") ?: return@count false
+            (0 until days.length()).any { days.getString(it) == today }
+        }
+        return "Habits  $done/${habits.length()} done"
+    }
+
+    /** The nearest upcoming Days entry. */
+    private fun nextDays(): String? {
+        val entries = miniData("days")
+        val today = DaysMath.today()
+        return (0 until entries.length()).mapNotNull { i ->
+            val e = entries.getJSONObject(i)
+            val date = DaysMath.parse(e.getString("date")) ?: return@mapNotNull null
+            val n = DaysMath.daysFrom(today, date, e.optBoolean("yearly"))
+            if (n >= 0) n to e.getString("name") else null
+        }.minByOrNull { it.first }?.let { (n, name) -> if (n == 0L) "Today: $name" else "$n days to $name" }
+    }
+
+    private fun battery(): String {
+        val b = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return ""
+        val l = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val s = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        return (if (charging) "[+]" else "[=]") + if (l >= 0 && s > 0) " ${l * 100 / s}%" else ""
+    }
+
+    private fun open(cls: Class<out Activity>) = activity.startActivity(Intent(activity, cls))
 
     private fun shortTime(date: Date): String =
         if (DateFormat.is24HourFormat(activity)) SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
         else SimpleDateFormat("h:mma", Locale.US).format(date).lowercase().dropLast(1)
 
-    private fun border(color: Int) = GradientDrawable().apply { setStroke(dp(1), color) }
+    private fun dp(v: Int) = Lcd.dp(activity, v)
 
-    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
+    private fun fill() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+    private fun margins(top: Int) = fill().apply { topMargin = dp(top) }
 
     companion object {
-        const val MAX_TILES = 16
+        const val REQ_CALENDAR = 1
+        const val REQ_STEPS = 2
     }
+}
+
+/**
+ * Daily steps from the hardware step counter, which counts since boot.
+ * shortcut: the day's baseline is taken the first time Home sees the counter that day, so steps
+ * before that are missed; a background job at midnight would fix it.
+ */
+object Steps : SensorEventListener {
+    private var appContext: Context? = null
+
+    fun allowed(context: Context) = Build.VERSION.SDK_INT < 29 ||
+        context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    fun start(context: Context) {
+        if (!allowed(context)) return
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+        appContext = context.applicationContext
+        sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    fun stop(context: Context) {
+        (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+    }
+
+    /** Steps today, or null when not allowed / no sensor reading yet. */
+    fun today(context: Context): Int? {
+        if (!allowed(context)) return null
+        val prefs = context.getSharedPreferences("steps", Context.MODE_PRIVATE)
+        return if (prefs.getString("day", "") == dayKey()) prefs.getInt("today", 0) else 0
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val ctx = appContext ?: return
+        val total = event.values[0].toInt()
+        val prefs = ctx.getSharedPreferences("steps", Context.MODE_PRIVATE)
+        var base = prefs.getInt("base", total)
+        if (prefs.getString("day", "") != dayKey()) base = total
+        if (total < base) base = -prefs.getInt("today", 0) // rebooted: counter restarted from 0, keep today's count
+        prefs.edit().putString("day", dayKey()).putInt("base", base).putInt("today", total - base).apply()
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun dayKey() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 }

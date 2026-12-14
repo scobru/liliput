@@ -36,3 +36,34 @@ class MiniLogicTest {
         assertNull(DaysMath.parse("tomorrow"))
     }
 }
+
+class UsageMathTest {
+    private val h = 3_600_000L
+
+    @Test fun tallySplitsAcrossHours() {
+        val ev = listOf(
+            UsageMath.Ev("a", UsageMath.RESUMED, h / 2),
+            UsageMath.Ev("a", UsageMath.PAUSED, h + h / 2),
+            UsageMath.Ev("b", UsageMath.PAUSED, h / 4), // opened before the window
+            UsageMath.Ev("c", UsageMath.RESUMED, 3 * h)  // still open at the end
+        )
+        val t = UsageMath.tally(ev, 0, 4 * h, h, 4)
+        assertEquals(h, t.perApp["a"])
+        assertEquals(h / 4, t.perApp["b"])
+        assertEquals(h, t.perApp["c"])
+        assertEquals(listOf(h / 4 + h / 2, h / 2, 0L, h), t.buckets.toList())
+        assertEquals(2 * h + h / 4, t.total)
+    }
+
+    @Test fun resumeClosesPreviousApp() {
+        val ev = listOf(UsageMath.Ev("a", UsageMath.RESUMED, 0), UsageMath.Ev("b", UsageMath.RESUMED, 10))
+        val t = UsageMath.tally(ev, 0, 30, 30, 1)
+        assertEquals(10L, t.perApp["a"])
+        assertEquals(20L, t.perApp["b"])
+    }
+
+    @Test fun format() {
+        assertEquals("1h 13m", UsageMath.format(73 * 60_000L))
+        assertEquals("21m", UsageMath.format(21 * 60_000L))
+    }
+}

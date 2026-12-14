@@ -3,16 +3,23 @@ package com.vibe.retralauncher
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 
 object ThemeManager {
     private const val PREFS = "retro_prefs"
     private const val KEY_THEME = "lcd_theme"
     private const val KEY_PINS = "pins"
+    private const val KEY_MODE = "color_mode"
+    private const val KEY_CONTRAST = "contrast"
+    private const val KEY_HIDE_BAR = "hide_bar"
+    const val MAX_PINS = 20
 
-    data class Palette(val name: String, val bg: Int, val fg: Int) {
-        /** Secondary text and rules: fg blended 45% toward bg. */
-        val dim: Int get() = blend(fg, bg, 0.45f)
+    data class Palette(val name: String, val bg: Int, val fg: Int, val dimT: Float = 0.45f) {
+        /** Secondary text and rules: fg blended toward bg. */
+        val dim: Int get() = blend(fg, bg, dimT)
     }
 
     val themes: List<Palette> = listOf(
@@ -29,46 +36,92 @@ object ThemeManager {
         Palette("Pocket", parse("#C9CE85"), parse("#2A2E1E"))
     )
 
+    /** Colors: as the theme, swapped, or swapped between sunset and sunrise. */
+    val modes = listOf("Normal", "Inverted", "Follow sun")
+
     fun themeIndex(context: Context): Int =
         prefs(context).getInt(KEY_THEME, 0).coerceIn(0, themes.lastIndex)
 
-    fun current(context: Context): Palette = themes[themeIndex(context)]
+    fun mode(context: Context): Int = prefs(context).getInt(KEY_MODE, 0).coerceIn(0, modes.lastIndex)
 
-    fun saveTheme(context: Context, index: Int) {
-        prefs(context).edit().putInt(KEY_THEME, index.coerceIn(0, themes.lastIndex)).apply()
+    /** 1 (soft) .. 5 (strong): how far secondary text is from the background. */
+    fun contrast(context: Context): Int = prefs(context).getInt(KEY_CONTRAST, 3).coerceIn(1, 5)
+
+    fun hideBar(context: Context): Boolean = prefs(context).getBoolean(KEY_HIDE_BAR, false)
+
+    fun current(context: Context): Palette {
+        val base = themes[themeIndex(context)]
+        val inverted = when (mode(context)) {
+            1 -> true
+            2 -> Weather.isNight(context)
+            else -> false
+        }
+        val p = if (inverted) base.copy(bg = base.fg, fg = base.bg) else base
+        return p.copy(dimT = 0.75f - contrast(context) * 0.1f)
     }
+
+    fun saveTheme(context: Context, index: Int) = put(context) { putInt(KEY_THEME, index.coerceIn(0, themes.lastIndex)) }
+    fun saveMode(context: Context, mode: Int) = put(context) { putInt(KEY_MODE, mode) }
+    fun saveContrast(context: Context, value: Int) = put(context) { putInt(KEY_CONTRAST, value.coerceIn(1, 5)) }
+    fun saveHideBar(context: Context, hide: Boolean) = put(context) { putBoolean(KEY_HIDE_BAR, hide) }
 
     /** Ordered package names pinned to the home grid. */
     fun pins(context: Context): List<String> =
         prefs(context).getString(KEY_PINS, "")!!.split('|').filter { it.isNotEmpty() }
 
-    /** Toggles a pin; returns true if the package is now pinned. */
+    private fun savePins(context: Context, list: List<String>) = put(context) { putString(KEY_PINS, list.joinToString("|")) }
+
+    /** Toggles a pin; returns true if the package is now pinned, false if unpinned or Home is full. */
     fun togglePin(context: Context, pkg: String): Boolean {
         val list = pins(context).toMutableList()
-        val pinned = if (list.remove(pkg)) false else { list.add(pkg); true }
-        prefs(context).edit().putString(KEY_PINS, list.joinToString("|")).apply()
+        val pinned = when {
+            list.remove(pkg) -> false
+            list.size >= MAX_PINS -> false
+            else -> { list.add(pkg); true }
+        }
+        savePins(context, list)
         return pinned
     }
 
-    fun clearPins(context: Context) {
-        prefs(context).edit().remove(KEY_PINS).apply()
+    /** Moves a pinned package up (-1) or down (+1) in the Home order. */
+    fun movePin(context: Context, pkg: String, delta: Int) {
+        val list = pins(context).toMutableList()
+        val i = list.indexOf(pkg)
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return
+        list[i] = list[j].also { list[j] = pkg }
+        savePins(context, list)
     }
 
-    /** Bar colors; dark status-bar icons on light backgrounds. */
+    fun clearPins(context: Context) = put(context) { remove(KEY_PINS) }
+
+    /** Bar colors; dark status-bar icons on light backgrounds; optional hidden status bar. */
     fun applyWindow(activity: Activity, p: Palette) {
-        activity.window.statusBarColor = p.bg
-        activity.window.navigationBarColor = p.bg
-        val decor = activity.window.decorView
+        val window = activity.window
+        window.statusBarColor = p.bg
+        window.navigationBarColor = p.bg
+        val decor = window.decorView
         decor.systemUiVisibility = if (luma(p.bg) > 140) {
             decor.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         } else {
             decor.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         }
+        val hide = hideBar(activity)
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { if (hide) it.hide(WindowInsets.Type.statusBars()) else it.show(WindowInsets.Type.statusBars()) }
+        } else {
+            @Suppress("DEPRECATION")
+            if (hide) window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun luma(c: Int): Int = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+    private inline fun put(context: Context, edit: android.content.SharedPreferences.Editor.() -> Unit) =
+        prefs(context).edit().apply(edit).apply()
+
+    fun luma(c: Int): Int = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
 
     private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
         (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),

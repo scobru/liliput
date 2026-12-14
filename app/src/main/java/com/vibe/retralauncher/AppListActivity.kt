@@ -2,6 +2,8 @@ package com.vibe.retralauncher
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -13,6 +15,7 @@ class AppListActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var apps: List<AppInfo> = emptyList()
+    private var query = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,10 +25,7 @@ class AppListActivity : Activity() {
             setPadding(pad, pad + Lcd.dp(this@AppListActivity, 4), pad, pad)
         }
         setContentView(root)
-        Thread {
-            val loaded = AppLoader.load(this)
-            runOnUiThread { apps = loaded; render() }
-        }.start()
+        Net.async({ AppLoader.load(this) }) { r -> apps = r.getOrDefault(emptyList()); render() }
     }
 
     override fun onResume() {
@@ -41,6 +41,7 @@ class AppListActivity : Activity() {
         root.addView(Lcd.header(this, p, "Apps", if (apps.isEmpty()) "" else apps.size.toString()))
 
         val pins = ThemeManager.pins(this).toMutableSet()
+        var shown = filtered()
         val list = ListView(this).apply {
             divider = null
             selector = android.graphics.drawable.ColorDrawable(0)
@@ -49,40 +50,65 @@ class AppListActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             clipToPadding = false
         }
-        list.adapter = object : BaseAdapter() {
-            override fun getCount() = apps.size
-            override fun getItem(position: Int) = apps[position]
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(position: Int) = shown[position]
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val app = apps[position]
-                val row = Lcd.row(this@AppListActivity, p, app.label, if (app.pkg in pins) "*" else "")
-                val glyph = GlyphView(this@AppListActivity).apply { set(Glyphs.forApp(app.label, app.pkg), p.fg) }
+                val app = shown[position]
+                val mark = (if (app.pkg in pins) "*" else "") + (if (Focus.isGuarded(this@AppListActivity, app.pkg)) " #" else "")
+                val row = Lcd.row(this@AppListActivity, p, app.label, mark)
+                val glyph = GlyphView(this@AppListActivity).apply {
+                    set(Glyphs.forApp(app.label, app.pkg), p.fg)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
                 val size = Lcd.dp(this@AppListActivity, 20)
                 row.addView(glyph, 0, LinearLayout.LayoutParams(size, size).apply { marginEnd = Lcd.dp(this@AppListActivity, 10) })
                 return row
             }
         }
+        list.adapter = adapter
         list.setOnItemClickListener { _, _, position, _ ->
-            val app = apps.getOrNull(position) ?: return@setOnItemClickListener
-            try {
-                startActivity(app.launch)
-            } catch (e: Exception) {
-                Toast.makeText(this, "Cannot open " + app.label, Toast.LENGTH_SHORT).show()
-            }
+            shown.getOrNull(position)?.let { Launch.open(this, it) }
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
-            val app = apps.getOrNull(position) ?: return@setOnItemLongClickListener false
+            val app = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
             val pinned = ThemeManager.togglePin(this, app.pkg)
-            if (pinned) pins.add(app.pkg) else pins.remove(app.pkg)
-            Toast.makeText(this, (if (pinned) "Pinned " else "Unpinned ") + app.label, Toast.LENGTH_SHORT).show()
-            (list.adapter as BaseAdapter).notifyDataSetChanged()
+            val msg = when {
+                pinned -> { pins.add(app.pkg); "Pinned " + app.label }
+                app.pkg in pins -> { pins.remove(app.pkg); "Unpinned " + app.label }
+                else -> "Home is full (${ThemeManager.MAX_PINS})"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            adapter.notifyDataSetChanged()
             true
         }
+
+        val search = Lcd.input(this, p, "Search").apply {
+            setText(query)
+            setSelection(query.length)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    query = s.toString()
+                    shown = filtered()
+                    adapter.notifyDataSetChanged()
+                }
+            })
+        }
+        root.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = Lcd.dp(this@AppListActivity, 8) })
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = Lcd.dp(this@AppListActivity, 8)
         })
-        root.addView(Lcd.text(this, "Long-press to pin to Home  (* = pinned)", 13f, p.dim).apply {
+        root.addView(Lcd.text(this, "Long-press: pin to Home (*)   # = Focus code", 13f, p.dim).apply {
             setPadding(0, Lcd.dp(this@AppListActivity, 8), 0, 0)
         })
+    }
+
+    private fun filtered(): List<AppInfo> {
+        val q = query.trim().lowercase()
+        return if (q.isEmpty()) apps else apps.filter { it.label.lowercase().contains(q) }
     }
 }
