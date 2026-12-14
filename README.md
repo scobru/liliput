@@ -23,7 +23,9 @@ font files required.
   (daily rates, offline), Gallery (your photos as dithered pixel art, tap
   for full size, Colors, Share), Radio (radio-browser.info, SporeFM channels
   in sync for every listener, 6 presets, sleep timer,
-  plays with the screen off), Insights (screen time, top apps, unlocks).
+  plays with the screen off), Freenet (dApps such as Radica, River
+  and Freenet Mail from a Freenet node, opened inside Liliput; the node runs
+  in [Freenet Android Node](https://github.com/HostFat/freenet-android-node)), Insights (screen time, top apps, unlocks).
 - **Settings** — 11 palettes, colors Normal / Inverted / Follow sun,
   contrast, hide the notification bar, pixel lock-screen wallpapers
   (Plain, Grid, Skyline, Moon, Globe), weather city and unit.

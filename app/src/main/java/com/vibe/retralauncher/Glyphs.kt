@@ -373,6 +373,7 @@ object Glyphs {
         "days" to listOf("liliput.days"),
         "currency" to listOf("liliput.currency"),
         "insights" to listOf("liliput.insights"),
+        "browser" to listOf("liliput.freenet"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
         "video" to listOf("youtube", "video", "netflix", "twitch", "vlc"),
         "phone" to listOf("dialer", "phone"),
