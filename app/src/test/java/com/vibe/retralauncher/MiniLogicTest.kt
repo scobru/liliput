@@ -179,3 +179,24 @@ class FreenetMathTest {
     }
 }
 
+
+class MusicMathTest {
+    private val songs = listOf(Song(1, "Blue in Green", "Miles Davis", "Kind of Blue", 0), Song(2, "So What", "Miles Davis", "Kind of Blue", 0),
+        Song(3, "Teardrop", "Massive Attack", "Mezzanine", 0))
+
+    @Test fun filterMatchesAllWords() {
+        assertEquals(listOf(1L, 2L), MusicMath.filter(songs, "miles blue").map { it.id })
+        assertEquals(listOf(3L), MusicMath.filter(songs, "mezz").map { it.id })
+        assertEquals(3, MusicMath.filter(songs, "  ").size)
+    }
+
+    @Test fun order() {
+        assertEquals(listOf(2, 3, 0, 1), MusicMath.order(4, 2, false))
+        val shuffled = MusicMath.order(5, 3, true, kotlin.random.Random(1))
+        assertEquals(3, shuffled.first())
+        assertEquals((0 until 5).toSet(), shuffled.toSet())
+        assertEquals(emptyList<Int>(), MusicMath.order(0, 0, true))
+    }
+
+    @Test fun time() = assertEquals("3:07", MusicMath.time(187_000))
+}

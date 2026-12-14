@@ -124,6 +124,12 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
                 activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
             })
         }
+        if (NotifyService.enabled(activity)) {
+            val n = NotifyService.list(activity).size
+            if (n > 0) box.addView(Lcd.row(activity, p, if (n == 1) "1 notification" else "$n notifications", ">") {
+                open(NotificationsActivity::class.java)
+            })
+        }
         habitsSummary()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(HabitsActivity::class.java) }) }
         nextDays()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(DaysActivity::class.java) }) }
         if (box.childCount == 1) box.addView(Lcd.row(activity, p, "Nothing planned", ""))

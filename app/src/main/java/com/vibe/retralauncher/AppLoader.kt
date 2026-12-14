@@ -24,6 +24,7 @@ object AppLoader {
                 )
             }
             .plus(MiniApps.infos(context))
+            .plus(Shortcuts.infos(context))
             .sortedBy { it.label.lowercase() }
     }
 }

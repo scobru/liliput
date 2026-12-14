@@ -1,0 +1,140 @@
+package com.vibe.retralauncher
+
+import android.app.AlertDialog
+import android.app.Notification
+import android.content.Context
+import android.content.Intent
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.provider.Settings
+import java.util.Date
+
+/**
+ * Reads the phone's notifications for Liliput's Notifications screen and Home, removes those of
+ * muted apps as they arrive, and switches Do not disturb.
+ */
+class NotifyService : NotificationListenerService() {
+    companion object {
+        private var instance: NotifyService? = null
+        /** Called on the main thread whenever the list changes. */
+        var onChange: (() -> Unit)? = null
+
+        fun enabled(c: Context): Boolean =
+            Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners")?.contains(c.packageName) == true
+
+        fun connected() = instance != null
+
+        private fun prefs(c: Context) = c.getSharedPreferences("notify", Context.MODE_PRIVATE)
+        fun muted(c: Context): Set<String> = prefs(c).getStringSet("muted", emptySet())!!
+        fun toggleMute(c: Context, pkg: String) {
+            val set = muted(c).toMutableSet()
+            if (!set.remove(pkg)) set.add(pkg)
+            prefs(c).edit().putStringSet("muted", set).apply()
+            instance?.dropMuted()
+        }
+
+        /** Notifications worth showing: newest first, without ongoing ones, group summaries or Liliput's own. */
+        fun list(c: Context): List<StatusBarNotification> = runCatching {
+            instance?.activeNotifications.orEmpty()
+                .filter { it.isClearable && it.packageName != c.packageName && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+                .sortedByDescending { it.postTime }
+        }.getOrDefault(emptyList())
+
+        fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
+        fun clearAll() { runCatching { instance?.cancelAllNotifications() } }
+
+        fun dndOn(): Boolean = (instance?.currentInterruptionFilter ?: INTERRUPTION_FILTER_ALL) > INTERRUPTION_FILTER_ALL
+
+        /** Priority-only Do not disturb, through the listener (no extra permission). False when not connected. */
+        fun setDnd(on: Boolean): Boolean {
+            val s = instance ?: return false
+            s.requestInterruptionFilter(if (on) INTERRUPTION_FILTER_PRIORITY else INTERRUPTION_FILTER_ALL)
+            return true
+        }
+    }
+
+    override fun onListenerConnected() { instance = this; dropMuted(); onChange?.invoke() }
+    override fun onListenerDisconnected() { instance = null; onChange?.invoke() }
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) { onChange?.invoke() }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.isClearable && sbn.packageName in muted(this)) cancelNotification(sbn.key)
+        onChange?.invoke()
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) { onChange?.invoke() }
+
+    private fun dropMuted() {
+        val m = muted(this)
+        runCatching { activeNotifications.filter { it.isClearable && it.packageName in m }.forEach { cancelNotification(it.key) } }
+    }
+}
+
+/** Notifications: the phone's notifications in LCD, tap to open, mute noisy apps, Do not disturb. */
+class NotificationsActivity : LcdScreen() {
+    override val screenTitle = "Notifications"
+
+    override fun onResume() { NotifyService.onChange = { render() }; super.onResume() }
+    override fun onPause() { NotifyService.onChange = null; super.onPause() }
+
+    override fun headerRight() = if (NotifyService.connected()) "${NotifyService.list(this).size}" else ""
+
+    override fun build() {
+        if (!NotifyService.enabled(this)) {
+            add(Lcd.text(this, "Liliput needs notification access to show your notifications here, mute noisy apps " +
+                "and switch Do not disturb. Nothing leaves the phone.", 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf("Allow notification access"), 16f) {
+                Calls.open(this, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            })
+            return
+        }
+        val list = NotifyService.list(this)
+        add(Lcd.keyRow(this, p, listOf("Clear all", "Do not disturb: " + if (NotifyService.dndOn()) "on" else "off"), 15f) { key ->
+            if (key == "Clear all") NotifyService.clearAll() else NotifyService.setDnd(!NotifyService.dndOn())
+            root.postDelayed({ render() }, 300)
+        })
+        val box = Lcd.box(this, p, "Inbox")
+        list.forEach { sbn ->
+            val extras = sbn.notification.extras
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+            val app = label(sbn.packageName)
+            box.addView(Lcd.row(this, p, app.take(20), Calls.time(this, Date(sbn.postTime))) { open(sbn) }.apply {
+                setOnLongClickListener { menu(sbn, app); true }
+                contentDescription = "$app: $title. $text"
+            })
+            if (title.isNotEmpty()) box.addView(Lcd.text(this, title.take(60), 16f, p.fg))
+            if (text.isNotEmpty()) box.addView(Lcd.text(this, text.take(120), 14f, p.dim))
+        }
+        if (list.isEmpty()) box.addView(Lcd.text(this, if (NotifyService.connected()) "All clear" else "Connecting…", 16f, p.dim))
+        else box.addView(Lcd.text(this, "Tap to open, long-press to dismiss or mute the app", 13f, p.dim))
+        add(box)
+
+        val muted = NotifyService.muted(this)
+        if (muted.isNotEmpty()) {
+            val m = Lcd.box(this, p, "Muted apps")
+            muted.sortedBy { label(it).lowercase() }.forEach { pkg ->
+                m.addView(Lcd.row(this, p, label(pkg).take(24), "unmute >") { NotifyService.toggleMute(this, pkg); render() })
+            }
+            m.addView(Lcd.text(this, "Their notifications are removed as they arrive", 13f, p.dim))
+            add(m)
+        }
+    }
+
+    private fun open(sbn: StatusBarNotification) {
+        val ok = runCatching { sbn.notification.contentIntent?.send() != null }.getOrDefault(false)
+        if (!ok) packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { Calls.open(this, it) }
+        if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) NotifyService.dismiss(sbn.key)
+    }
+
+    private fun menu(sbn: StatusBarNotification, app: String) {
+        AlertDialog.Builder(this).setTitle(app)
+            .setItems(arrayOf("Dismiss", "Mute $app")) { _, i ->
+                if (i == 0) NotifyService.dismiss(sbn.key) else NotifyService.toggleMute(this, sbn.packageName)
+                root.postDelayed({ render() }, 300)
+            }.show()
+    }
+
+    private fun label(pkg: String): String =
+        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+}

@@ -96,6 +96,46 @@ class SettingsActivity : LcdScreen() {
         })
         phone.addView(Lcd.row(this, p, "System settings", ">") { startActivity(Intent(Settings.ACTION_SETTINGS)) })
         add(phone)
+
+        val backup = Lcd.box(this, p, "Backup")
+        backup.addView(Lcd.row(this, p, "Export data", ">") {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json").putExtra(Intent.EXTRA_TITLE, Backup.fileName()), REQ_EXPORT)
+        })
+        backup.addView(Lcd.row(this, p, "Import data", ">") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"), REQ_IMPORT)
+        })
+        backup.addView(Lcd.text(this, "Settings, Home, mini-app data, alarms and presets in one file. " +
+            "It is not encrypted: keep it somewhere private.", 13f, p.dim))
+        add(backup)
+    }
+
+    @Deprecated("Activity result API needs AndroidX; the platform callback is enough here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            REQ_EXPORT -> Net.async({ Backup.export(this, uri) }) { r ->
+                Toast.makeText(this, if (r.isSuccess) "Exported" else "Export failed: ${r.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+            }
+            REQ_IMPORT -> AlertDialog.Builder(this)
+                .setMessage("Replace Liliput's settings and data with this backup?")
+                .setPositiveButton("Import") { _, _ ->
+                    Net.async({ Backup.import(this, uri) }) { r ->
+                        Toast.makeText(this, if (r.isSuccess) "Imported" else "Import failed: ${r.exceptionOrNull()?.message}",
+                            Toast.LENGTH_LONG).show()
+                        render()
+                    }
+                }
+                .setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    companion object {
+        private const val REQ_EXPORT = 41
+        private const val REQ_IMPORT = 42
     }
 
     private fun askCity() {
