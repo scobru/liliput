@@ -7,7 +7,8 @@ import android.graphics.drawable.Drawable
 data class AppInfo(
     val label: String,
     val icon: Drawable,
-    val launch: Intent
+    val launch: Intent,
+    val pkg: String
 )
 
 object AppLoader {
@@ -21,7 +22,8 @@ object AppLoader {
                 AppInfo(
                     label = resolveInfo.loadLabel(pm).toString(),
                     icon = resolveInfo.loadIcon(pm),
-                    launch = launch
+                    launch = launch,
+                    pkg = resolveInfo.activityInfo.packageName
                 )
             }
             .sortedBy { it.label.lowercase() }

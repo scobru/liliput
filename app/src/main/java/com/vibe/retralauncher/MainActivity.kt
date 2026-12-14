@@ -33,16 +33,24 @@ class MainActivity : Activity() {
     private val tileTexts = mutableListOf<String>()
     private var selected = 0
     private var apps: List<AppInfo> = emptyList()
+    private var style = ThemeManager.STYLE_CLASSIC
+    private var lcd: LcdHome? = null
 
     private val clockRunnable = object : Runnable {
         override fun run() {
-            updateClock()
+            lcd?.tick() ?: updateClock()
             handler.postDelayed(this, 1000)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        style = ThemeManager.style(this)
+        if (style == ThemeManager.STYLE_LCD) {
+            setContentView(R.layout.activity_home_lcd)
+            lcd = LcdHome(this)
+            return
+        }
         setContentView(R.layout.activity_main)
 
         clockView = findViewById(R.id.clock)
@@ -66,7 +74,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        applyTheme()
+        if (ThemeManager.style(this) != style) {
+            recreate()
+            return
+        }
+        lcd?.let {
+            it.applyTheme()
+            loadApps()
+        } ?: applyTheme()
         handler.post(clockRunnable)
     }
 
@@ -103,7 +118,7 @@ class MainActivity : Activity() {
     private fun loadApps() {
         Thread {
             val loaded = AppLoader.load(this)
-            runOnUiThread { showApps(loaded) }
+            runOnUiThread { lcd?.showApps(loaded) ?: showApps(loaded) }
         }.start()
     }
 
@@ -190,6 +205,7 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (lcd != null || tiles.isEmpty()) return super.onKeyDown(keyCode, event)
         val cols = 3
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {

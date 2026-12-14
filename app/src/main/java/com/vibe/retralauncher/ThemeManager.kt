@@ -1,12 +1,16 @@
 package com.vibe.retralauncher
 
+import android.app.Activity
 import android.content.Context
+import android.view.View
 import android.graphics.Color
 
 object ThemeManager {
     private const val PREFS = "retro_prefs"
     const val KEY_THEME = "theme_index"
     const val KEY_ACCENT = "accent_color"
+    private const val KEY_STYLE = "style"
+    private const val KEY_PINS = "pins"
 
     data class Palette(
         val name: String,
@@ -23,7 +27,11 @@ object ThemeManager {
         Palette("AMBER", parse("#140A00"), parse("#2A1500"), parse("#FFB000"), parse("#FFD060"), parse("#7A4A00")),
         Palette("ICE BLUE", parse("#081420"), parse("#0F2438"), parse("#8FD8FF"), parse("#C8ECFF"), parse("#2E6A8A")),
         Palette("MONO", parse("#000000"), parse("#161616"), parse("#F2F2F2"), parse("#FFFFFF"), parse("#666666")),
-        Palette("SUNSET", parse("#20081A"), parse("#38102C"), parse("#FF9E6D"), parse("#FFC49B"), parse("#8A3A5E"))
+        Palette("SUNSET", parse("#20081A"), parse("#38102C"), parse("#FF9E6D"), parse("#FFC49B"), parse("#8A3A5E")),
+        Palette("LIGHT", parse("#AEB592"), parse("#A2AA85"), parse("#1D2419"), parse("#1D2419"), parse("#5A6250")),
+        Palette("DARK", parse("#1C2119"), parse("#2A3126"), parse("#B4BE97"), parse("#D2DBB4"), parse("#6B7560")),
+        Palette("PEA GREEN", parse("#9EB46B"), parse("#91A85F"), parse("#1A2610"), parse("#1A2610"), parse("#4E6236")),
+        Palette("MINT", parse("#6FE08B"), parse("#5FCF7B"), parse("#0B2A12"), parse("#0B2A12"), parse("#2F7A43"))
     )
 
     val accentChoices: List<Int> = listOf(
@@ -53,6 +61,44 @@ object ThemeManager {
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (color == null) editor.remove(KEY_ACCENT) else editor.putInt(KEY_ACCENT, color)
         editor.apply()
+    }
+
+    const val STYLE_CLASSIC = 0
+    const val STYLE_LCD = 1
+    val styles = listOf("CLASSIC", "LCD")
+
+    fun style(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, STYLE_CLASSIC)
+
+    fun saveStyle(context: Context, style: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_STYLE, style).apply()
+    }
+
+    /** Ordered package names pinned to the LCD home grid. */
+    fun pins(context: Context): List<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PINS, "")!!
+            .split('|').filter { it.isNotEmpty() }
+
+    /** Toggles a pin; returns true if the package is now pinned. */
+    fun togglePin(context: Context, pkg: String): Boolean {
+        val list = pins(context).toMutableList()
+        val pinned = if (list.remove(pkg)) false else { list.add(pkg); true }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PINS, list.joinToString("|")).apply()
+        return pinned
+    }
+
+    /** Bar colors; dark status-bar icons on light backgrounds. */
+    fun applyWindow(activity: Activity, p: Palette) {
+        activity.window.statusBarColor = p.bg
+        activity.window.navigationBarColor = p.bg
+        val light = (Color.red(p.bg) * 299 + Color.green(p.bg) * 587 + Color.blue(p.bg) * 114) / 1000 > 140
+        val decor = activity.window.decorView
+        decor.systemUiVisibility = if (light) {
+            decor.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        } else {
+            decor.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        }
     }
 
     private fun parse(hex: String): Int = Color.parseColor(hex)

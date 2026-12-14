@@ -70,6 +70,13 @@ class AppListActivity : Activity() {
             }
         }
 
+        listView.setOnItemLongClickListener { _, _, position, _ ->
+            val app = apps.getOrNull(position) ?: return@setOnItemLongClickListener false
+            val pinned = ThemeManager.togglePin(this, app.pkg)
+            Toast.makeText(this, (if (pinned) "PINNED " else "UNPINNED ") + app.label, Toast.LENGTH_SHORT).show()
+            true
+        }
+
         loadApps()
     }
 
