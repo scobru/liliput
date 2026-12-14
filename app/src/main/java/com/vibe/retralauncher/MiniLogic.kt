@@ -292,3 +292,23 @@ object FreenetMath {
 
     fun siteUrl(key: String, node: String) = "http://$node/v1/contract/web/$key/"
 }
+
+/** Music helpers: search, play order, times. */
+object MusicMath {
+    /** Songs whose title, artist or album contains every word of [query]. */
+    fun filter(songs: List<Song>, query: String): List<Song> {
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return songs
+        return songs.filter { s -> val hay = "${s.title} ${s.artist} ${s.album}".lowercase(); words.all { it in hay } }
+    }
+
+    /** Play order over [size] songs starting at [start]; shuffled ones still begin with the chosen song. */
+    fun order(size: Int, start: Int, shuffle: Boolean, random: kotlin.random.Random = kotlin.random.Random): List<Int> {
+        if (size == 0) return emptyList()
+        val s = start.coerceIn(0, size - 1)
+        return if (shuffle) listOf(s) + (0 until size).filter { it != s }.shuffled(random)
+        else (s until size).toList() + (0 until s).toList()
+    }
+
+    fun time(ms: Long): String { val t = ms / 1000; return "%d:%02d".format(t / 60, t % 60) }
+}

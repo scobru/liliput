@@ -15,7 +15,10 @@ font files required.
   Settings → Apps.
 - **Focus** — chosen apps ask you to type a random 4-digit code before they
   open (only when opened from this launcher).
-- **Mini apps** (listed with your apps): Phone (keypad, recent calls),
+- **Mini apps** (listed with your apps): Music (songs on the phone, search,
+  shuffle, repeat, lock-screen controls), Notifications (inbox, mute apps, Do not
+  disturb; count on Home), Torch (plus quick links to Wi-Fi, data, Bluetooth,
+  volume), Phone (keypad, recent calls),
   Contacts (search, call, text), Clock (Liliput alarms with repeat days,
   snooze and a lock-screen ringing screen, or set in the system clock app;
   world clocks), Notes, Checklist, Habits,
@@ -29,13 +32,16 @@ font files required.
 - **Settings** — 11 palettes, colors Normal / Inverted / Follow sun,
   contrast, hide the notification bar, pixel lock-screen wallpapers
   (Plain, Grid, Skyline, Moon, Globe), weather city and unit.
+- **Browser shortcuts**: links and web apps added "to Home screen" from Brave,
+  Chrome or Firefox appear among your apps and on Home (Liliput must be the
+  default home app).
 - VT323 pixel font everywhere; TalkBack reads all text.
 
 ## Permissions
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos (Gallery), contacts, call log and
+settings), photos (Gallery), music (Music), notification access (Notifications), contacts, call log and
 phone calls (Contacts, Phone), notifications (Timer, Radio), internet (weather, currency, radio).
 
 ## Signed releases

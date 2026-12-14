@@ -12,6 +12,34 @@ object Glyphs {
     const val SIZE = 12
 
     private val art: Map<String, Array<String>> = mapOf(
+        "torch" to arrayOf(
+            "...######...",
+            "..########..",
+            "..#......#..",
+            "...#....#...",
+            "....#..#....",
+            "....####....",
+            "....#..#....",
+            "....#..#....",
+            "....####....",
+            "....####....",
+            "....####....",
+            "............"
+        ),
+        "bell" to arrayOf(
+            ".....##.....",
+            "....####....",
+            "...######...",
+            "..########..",
+            "..########..",
+            "..########..",
+            "..########..",
+            ".##########.",
+            "############",
+            "............",
+            ".....##.....",
+            "............"
+        ),
         "phone" to arrayOf(
             "............",
             ".##########.",
@@ -374,6 +402,8 @@ object Glyphs {
         "currency" to listOf("liliput.currency"),
         "insights" to listOf("liliput.insights"),
         "browser" to listOf("liliput.freenet"),
+        "torch" to listOf("liliput.torch", "flashlight", "torch"),
+        "bell" to listOf("liliput.notifications"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
         "video" to listOf("youtube", "video", "netflix", "twitch", "vlc"),
         "phone" to listOf("dialer", "phone"),
