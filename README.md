@@ -4,7 +4,7 @@ A minimalist Android launcher with a Nokia-inspired 8-bit monochrome look.
 All text is rendered with a built-in 5x7 pixel font — no external assets or
 font files required.
 
-## Feat## Features
+## Features
 
 - **Home** — date chip, temperature and battery; TIME / STEPS / ALARM strip;
   TODAY box (calendar events, habits done, next Days entry) and 4-day
@@ -91,6 +91,10 @@ app/src/main/java/com/vibe/retralauncher/
 ├── AppListActivity.kt   full application list, pin/unpin
 └── SettingsActivity.kt  palette, pins, default launcher
 ```
+
+## Support
+
+Liliput is free. If it is useful to you, [buy me a coffee](https://buymeacoffee.com/scobru). More about me: [scobru.github.io](https://scobru.github.io/).
 
 ## Credits
 
