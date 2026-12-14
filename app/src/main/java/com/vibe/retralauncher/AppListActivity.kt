@@ -79,7 +79,7 @@ class AppListActivity : Activity() {
             true
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            topMargin = Lcd.dp(this, 8)
+            topMargin = Lcd.dp(this@AppListActivity, 8)
         })
         root.addView(Lcd.text(this, "Long-press to pin to Home  (* = pinned)", 13f, p.dim).apply {
             setPadding(0, Lcd.dp(this@AppListActivity, 8), 0, 0)
