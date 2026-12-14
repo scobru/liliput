@@ -64,7 +64,7 @@ class GalleryActivity : LcdScreen() {
         }
         if (photos.isEmpty()) { add(Lcd.text(this, "No photos yet", 16f, p.dim)); return }
         viewing?.let { viewer(it); return }
-        add(GridView(this).apply {
+        root.addView(GridView(this).apply {
             numColumns = 3
             val gap = Lcd.dp(this@GalleryActivity, 4)
             horizontalSpacing = gap; verticalSpacing = gap
@@ -72,7 +72,7 @@ class GalleryActivity : LcdScreen() {
             selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             adapter = Tiles()
             setOnItemClickListener { _, _, pos, _ -> viewing = pos; render() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this, 8) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this@GalleryActivity, 8) })
     }
 
     private fun viewer(i: Int) {
@@ -81,7 +81,7 @@ class GalleryActivity : LcdScreen() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Photo ${i + 1} of ${photos.size}"
         }
-        add(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this, 8) })
+        root.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this@GalleryActivity, 8) })
         add(Lcd.text(this, "${i + 1} / ${photos.size}", 14f, p.dim).apply { centered = true })
         add(Lcd.keyRow(this, p, listOf("<", if (colors) "LCD" else "Colors", ">")) { key ->
             when (key) {
