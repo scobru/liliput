@@ -81,3 +81,23 @@ class UsageMathTest {
         assertEquals("21m", UsageMath.format(21 * 60_000L))
     }
 }
+
+class SporeFmTest {
+    private fun t(key: String, d: Double = 10.0) = SporeFm.Track(key, key, "", "cc0", d, "")
+
+    // Expected orders come from running sporefm's schedule.js with the same input.
+    @Test fun shuffleMatchesWebPlayer() {
+        val tracks = "dacbjeifhg".map { t(it.toString()) }
+        assertEquals("igejbdfhac", SporeFm.shuffle(tracks, "ambient").joinToString("") { it.key })
+        assertEquals("ajifbgehdc", SporeFm.shuffle(tracks, "jazz").joinToString("") { it.key })
+        assertEquals("cfdgbjihea", SporeFm.shuffle(tracks, "Lo-Fi \u00e9").joinToString("") { it.key })
+    }
+
+    @Test fun onAirFollowsClock() {
+        val p = listOf(t("a", 100.0), t("b", 50.0))
+        assertEquals(1 to 20.0, SporeFm.onAir(p, 120_000))
+        assertEquals(0 to 20.5, SporeFm.onAir(p, (150 * 3 + 20.5).times(1000).toLong()))
+        assertEquals(null, SporeFm.onAir(emptyList(), 5))
+    }
+}
+

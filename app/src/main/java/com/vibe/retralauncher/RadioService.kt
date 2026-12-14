@@ -16,19 +16,27 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.widget.Toast
+import org.json.JSONObject
 
-/** Plays one stream in the foreground so it keeps going with the screen off. */
+/** Plays one stream, or a SporeFM channel track after track, in the foreground so it keeps going with the screen off. */
 class RadioService : Service() {
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private val sleep = Runnable { stopAll() }
+    private var spore: List<SporeFm.Track> = emptyList()
+    private var sporeIndex = 0
+    private var errors = 0
 
     companion object {
         const val PLAY = "play"
         const val STOP = "stop"
         const val SLEEP = "sleep"
+        const val PLAY_SPORE = "spore"
         private val sleepSteps = listOf(0, 15, 30, 60)
         var playing: String? = null
+            private set
+        /** SporeFM attribution: title, artist and licence of the track on air. */
+        var track: String? = null
             private set
         private var sleepMinutes = 0
 
@@ -39,7 +47,11 @@ class RadioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            PLAY -> play(intent.getStringExtra("name") ?: "Radio", intent.getStringExtra("url") ?: return START_NOT_STICKY)
+            PLAY -> {
+                spore = emptyList(); track = null
+                play(intent.getStringExtra("name") ?: "Radio", intent.getStringExtra("url") ?: return START_NOT_STICKY, 0)
+            }
+            PLAY_SPORE -> tuneSpore(intent.getStringExtra("name") ?: "SporeFM", intent.getStringExtra("channel") ?: return START_NOT_STICKY)
             SLEEP -> {
                 sleepMinutes = sleepSteps[(sleepSteps.indexOf(sleepMinutes) + 1) % sleepSteps.size]
                 handler.removeCallbacks(sleep)
@@ -50,7 +62,45 @@ class RadioService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun play(name: String, url: String) {
+    /** Loads the channel's playlist and joins it where the shared clock says it is now. */
+    private fun tuneSpore(name: String, channel: String) {
+        goForeground(name)
+        player?.release(); player = null
+        handler.removeCallbacks(next)
+        spore = emptyList()
+        playing = name
+        track = "tuning…"
+        Net.async({
+            val arr = JSONObject(Net.get("${SporeFm.BASE}/playlists/${Net.enc(channel)}.json")).getJSONArray("tracks")
+            val tracks = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+                SporeFm.Track(it.optString("key"), it.optString("title", "Untitled"), it.optString("artist"),
+                    it.optString("license"), it.optDouble("duration", 0.0), it.optString("src"))
+            }
+            SporeFm.shuffle(tracks, channel)
+        }) { r ->
+            if (playing != name) return@async // stopped or switched while loading
+            val list = r.getOrNull().orEmpty()
+            val slot = SporeFm.onAir(list, System.currentTimeMillis())
+            if (slot == null) {
+                Toast.makeText(applicationContext, "$name: off air", Toast.LENGTH_SHORT).show()
+                stopAll(); return@async
+            }
+            spore = list; errors = 0
+            playTrack(slot.first, slot.second)
+        }
+    }
+
+    private val next = Runnable { playTrack(sporeIndex + 1, 0.0) }
+
+    private fun playTrack(i: Int, offset: Double) {
+        if (spore.isEmpty()) return
+        sporeIndex = i % spore.size
+        val t = spore[sporeIndex]
+        track = "${t.title} - ${t.artist} (${t.license.uppercase()})"
+        play(playing ?: "SporeFM", t.src, (offset * 1000).toInt())
+    }
+
+    private fun play(name: String, url: String, seekMs: Int) {
         goForeground(name)
         player?.release()
         playing = name
@@ -58,20 +108,25 @@ class RadioService : Service() {
             setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-            setOnPreparedListener { it.start() }
-            setOnErrorListener { _, _, _ ->
-                Toast.makeText(applicationContext, "Cannot play $name", Toast.LENGTH_SHORT).show()
-                stopAll(); true
-            }
+            setOnPreparedListener { errors = 0; if (seekMs > 0) it.seekTo(seekMs); it.start() }
+            // SporeFM: after a track, play the next one; a plain stream ending means it dropped.
+            setOnCompletionListener { if (spore.isNotEmpty()) playTrack(sporeIndex + 1, 0.0) else stopAll() }
+            setOnErrorListener { _, _, _ -> failed(name); true }
             try {
                 setDataSource(url)
                 prepareAsync()
             } catch (e: Exception) {
-                Toast.makeText(applicationContext, "Cannot play $name", Toast.LENGTH_SHORT).show()
-                stopAll()
+                failed(name)
             }
         }
         if (sleepMinutes > 0) { handler.removeCallbacks(sleep); handler.postDelayed(sleep, sleepMinutes * 60_000L) }
+    }
+
+    /** A dead SporeFM source skips to the next track; a broken stream, or five dead tracks in a row, stops. */
+    private fun failed(name: String) {
+        if (spore.isNotEmpty() && ++errors < 5) { handler.postDelayed(next, 2000); return }
+        Toast.makeText(applicationContext, "Cannot play $name", Toast.LENGTH_SHORT).show()
+        stopAll()
     }
 
     private fun goForeground(name: String) {
@@ -86,7 +141,7 @@ class RadioService : Service() {
             PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, RadioActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = builder.setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(name).setContentText("Radio")
+            .setContentTitle(name).setContentText(track ?: "Radio")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true).build()
@@ -96,6 +151,9 @@ class RadioService : Service() {
 
     private fun stopAll() {
         handler.removeCallbacks(sleep)
+        handler.removeCallbacks(next)
+        spore = emptyList()
+        track = null
         player?.release()
         player = null
         playing = null
@@ -108,6 +166,8 @@ class RadioService : Service() {
         player?.release()
         player = null
         playing = null
+        track = null
+        handler.removeCallbacks(next)
         super.onDestroy()
     }
 }
