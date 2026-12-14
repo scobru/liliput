@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -181,9 +180,8 @@ class LcdHome(private val activity: Activity) {
     private fun buildGrid() {
         grid.removeAllViews()
         homeApps().forEachIndexed { index, app ->
-            val icon = ImageView(activity).apply {
-                setImageDrawable(PixelIcon.make(app.icon, palette.fg, activity.resources))
-                scaleType = ImageView.ScaleType.FIT_CENTER
+            val icon = GlyphView(activity).apply {
+                set(Glyphs.forApp(app.label, app.pkg), palette.fg)
                 layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
             }
             val label = LcdTextView(activity).apply {

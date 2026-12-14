@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="lcd_bg">#9BBC0F</color>
-    <color name="lcd_panel">#8BAC0F</color>
-    <color name="lcd_fg">#0F380F</color>
-    <color name="lcd_accent">#306230</color>
-    <color name="lcd_dim">#306230</color>
+    <color name="lcd_bg">#AEB592</color>
 </resources>
