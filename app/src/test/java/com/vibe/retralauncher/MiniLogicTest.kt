@@ -199,4 +199,16 @@ class MusicMathTest {
     }
 
     @Test fun time() = assertEquals("3:07", MusicMath.time(187_000))
+
+    @Test fun webUrl() {
+        assertEquals("https://example.com", WebMath.url(" example.com "))
+        assertEquals("http://192.168.1.5:8080/app", WebMath.url("http://192.168.1.5:8080/app"))
+        assertEquals("https://m.example.org/a?b=1", WebMath.url("https://m.example.org/a?b=1"))
+        assertNull(WebMath.url(""))
+        assertNull(WebMath.url("not a site"))
+        assertNull(WebMath.url("localhost"))
+        assertNull(WebMath.url("javascript:alert(1)"))
+        assertNull(WebMath.url("file:///sdcard/x.html"))
+        assertEquals("example.com", WebMath.name("https://www.example.com/x"))
+    }
 }
