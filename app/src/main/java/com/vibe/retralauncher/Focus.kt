@@ -38,7 +38,9 @@ object AppMenu {
             }
             changed()
         }
-        if (app.pkg.startsWith(Shortcuts.PREFIX)) {
+        if (app.pkg.startsWith(WebApps.PREFIX)) {
+            items += "Remove web app" to { WebApps.remove(activity, app.pkg); changed() }
+        } else if (app.pkg.startsWith(Shortcuts.PREFIX)) {
             items += "Remove shortcut" to { Shortcuts.remove(activity, app.pkg); changed() }
         } else if (!builtIn) {
             items += (if (Focus.isGuarded(activity, app.pkg)) "Focus: no code" else "Focus: ask a code") to {

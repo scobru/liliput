@@ -401,7 +401,7 @@ object Glyphs {
         "days" to listOf("liliput.days"),
         "currency" to listOf("liliput.currency"),
         "insights" to listOf("liliput.insights"),
-        "browser" to listOf("liliput.freenet"),
+        "browser" to listOf("liliput.freenet", "liliput.web"),
         "torch" to listOf("liliput.torch", "flashlight", "torch"),
         "bell" to listOf("liliput.notifications"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
@@ -420,7 +420,8 @@ object Glyphs {
         "notes" to listOf("notes", "keep", "note"),
         "settings" to listOf("settings"),
         "calculator" to listOf("calculator"),
-        "store" to listOf("vending", "store", "market", "shop")
+        "store" to listOf("vending", "store", "market", "shop"),
+        "browser" to listOf(WebApps.PREFIX) // other saved sites
     )
 
     init {

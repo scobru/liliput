@@ -293,6 +293,22 @@ object FreenetMath {
     fun siteUrl(key: String, node: String) = "http://$node/v1/contract/web/$key/"
 }
 
+/** Web apps: turn what the user typed into a URL Liliput can open. */
+object WebMath {
+    private val ok = Regex("^https?://[^\\s/?#]+\\.[^\\s/?#]+(\\S*)$", RegexOption.IGNORE_CASE)
+
+    /** "example.com" becomes "https://example.com"; anything that is not an http(s) site is null. */
+    fun url(input: String): String? {
+        val t = input.trim()
+        if (t.isEmpty() || t.contains(' ')) return null
+        val u = if (Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE).containsMatchIn(t)) t else "https://$t"
+        return if (ok.matches(u)) u else null
+    }
+
+    /** A name from the address when the user gave none: "www.example.com/x" becomes "example.com". */
+    fun name(url: String): String = url.substringAfter("://").substringBefore('/').removePrefix("www.")
+}
+
 /** Music helpers: search, play order, times. */
 object MusicMath {
     /** Songs whose title, artist or album contains every word of [query]. */

@@ -54,6 +54,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput |
+| Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
 FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
