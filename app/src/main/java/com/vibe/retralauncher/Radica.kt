@@ -95,7 +95,7 @@ class RadicaActivity : LcdScreen() {
             key in errors -> {
                 add(wrapped(errors.getValue(key), p.dim))
                 add(Lcd.keyRow(this, p, listOf("Retry", "Open Freenet"), 15f) {
-                    if (it == "Retry") load(key) else startActivity(android.content.Intent(this, FreenetActivity::class.java))
+                    if (it == "Retry") fetch(key) else startActivity(android.content.Intent(this, FreenetActivity::class.java))
                 })
             }
             key in loading || !feeds.containsKey(key) -> add(Lcd.text(this, "Loading from Freenet…", 16f, p.dim))
@@ -134,7 +134,7 @@ class RadicaActivity : LcdScreen() {
         profile?.optString("bio")?.takeIf { it.isNotBlank() }?.let { head.addView(wrapped(it, p.fg)) }
         head.addView(Lcd.keyRow(this, p, listOf(if (saved >= 0) "Forget" else "Save", "Reload", "Follows ${following.length()}"), 14f) {
             when {
-                it == "Reload" -> load(key)
+                it == "Reload" -> fetch(key)
                 it.startsWith("Follows") -> { showFollowing = !showFollowing; render() }
                 saved >= 0 -> { people().apply { remove(saved) }.let(::savePeople); render() }
                 else -> { savePeople(people().put(JSONObject().put("key", key).put("name", name))); render() }
@@ -172,10 +172,10 @@ class RadicaActivity : LcdScreen() {
     private fun open(key: String) {
         stack += key
         showFollowing = false
-        if (feeds.containsKey(key) || key in loading) render() else load(key)
+        if (feeds.containsKey(key) || key in loading) render() else fetch(key)
     }
 
-    private fun load(key: String) {
+    private fun fetch(key: String) {
         loading += key
         errors.remove(key)
         engine.feed(key) { r ->
