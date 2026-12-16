@@ -16,3 +16,11 @@ test("rejects anything but a 64-hex key before touching the network", async () =
   await assert.rejects(getFeed("not-a-key"), /not a Radica key/);
   await assert.rejects(getFeed("AB".repeat(32)), /not a Radica key/);
 });
+
+test("handles: first claim wins, the second claimant gets nothing", async () => {
+  const { foldHandles } = await import("./handles.js");
+  const a = "a".repeat(64), b = "b".repeat(64);
+  const claim = (author, ts) => ({ author, id: `h${ts}`, ts, sig: "", body: JSON.stringify({ type: "handle_claim", handle: "alice" }) });
+  const { byHandle } = foldHandles([claim(b, 2), claim(a, 1)]);
+  assert.equal(byHandle.get("alice"), a);
+});

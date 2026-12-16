@@ -34,11 +34,16 @@ class RadicaActivity : LcdScreen() {
 
     private fun home() {
         val box = Lcd.box(this, p, "Open a persona")
-        val field = Lcd.input(this, p, "Radica key or profile link")
+        val field = Lcd.input(this, p, "@handle, Radica key or profile link")
         box.addView(field)
         box.addView(Lcd.keyRow(this, p, listOf("Open"), 15f) {
-            val key = RadicaMath.ownerKey(field.text.toString())
-            if (key == null) Toast.makeText(this, "Paste a 64-character Radica key", Toast.LENGTH_SHORT).show() else open(key)
+            val text = field.text.toString().trim()
+            val key = RadicaMath.ownerKey(text)
+            when {
+                key != null -> open(key)
+                text.isNotEmpty() -> resolve(text)
+                else -> Toast.makeText(this, "Type an @handle or paste a Radica key", Toast.LENGTH_SHORT).show()
+            }
         })
         add(box)
         val people = people()
@@ -102,6 +107,18 @@ class RadicaActivity : LcdScreen() {
         stack += key
         showFollowing = false
         if (feeds.containsKey(key) || key in loading) render() else fetch(key)
+    }
+
+    /** Looks an @handle up in Radica's shared handles log, then opens its owner. */
+    private fun resolve(handle: String) {
+        Toast.makeText(this, "Looking up $handle…", Toast.LENGTH_SHORT).show()
+        engine.call("resolveHandle", JSONArray().put(handle)) { r ->
+            if (isDestroyed) return@call
+            r.onSuccess {
+                val key = JSONArray("[$it]").optString(0)
+                if (key.length == 64) open(key) else Toast.makeText(this, "No one has $handle on Radica", Toast.LENGTH_LONG).show()
+            }.onFailure { Toast.makeText(this, "${it.message}", Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun fetch(key: String) {

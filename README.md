@@ -55,7 +55,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet: your number is a key made on the phone (see below) |
-| Radica | read Radica profiles, posts and who they follow, as plain text; save people to come back to (read only) |
+| Radica | read Radica profiles, posts and who they follow, as plain text; open someone by @handle or key; save people to come back to (read only) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
