@@ -291,6 +291,19 @@ object FreenetMath {
     }
 
     fun siteUrl(key: String, node: String) = "http://$node/v1/contract/web/$key/"
+
+    /** Which release asset to install: an APK for this phone's first ABI, else a universal one, else any APK. */
+    fun pickApk(names: List<String>, abis: List<String>): Int? {
+        val apks = names.indices.filter { names[it].endsWith(".apk", ignoreCase = true) }
+        val abiTags = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "arm64", "armv7", "aarch64")
+        val forAbi = abis.firstOrNull()?.let { abi ->
+            val aliases = when (abi) { "arm64-v8a" -> listOf("arm64-v8a", "arm64", "aarch64"); "armeabi-v7a" -> listOf("armeabi-v7a", "armv7"); else -> listOf(abi) }
+            apks.firstOrNull { i -> aliases.any { names[i].contains(it, ignoreCase = true) } && !(abi == "x86" && names[i].contains("x86_64")) }
+        }
+        return forAbi ?: apks.firstOrNull { i -> names[i].contains("universal", ignoreCase = true) }
+            ?: apks.firstOrNull { i -> abiTags.none { names[i].contains(it, ignoreCase = true) } }
+            ?: apks.firstOrNull()
+    }
 }
 
 /** Web apps: turn what the user typed into a URL Liliput can open. */

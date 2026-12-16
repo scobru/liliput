@@ -24,10 +24,10 @@ class FreenetActivity : LcdScreen() {
     override val screenTitle = "Freenet"
     private val prefs by lazy { getSharedPreferences("freenet", MODE_PRIVATE) }
     private var status = "checking…"
+    private var installing: String? = null
 
     companion object {
         const val NODE_APP = "org.freenet.androidnode"
-        const val NODE_RELEASES = "https://github.com/HostFat/freenet-android-node/releases/latest"
 
         /** Starter list: Radica, plus the dApps Freenet Android Node lists. */
         val defaults = listOf(
@@ -91,11 +91,12 @@ class FreenetActivity : LcdScreen() {
             nodeBox.addView(Lcd.text(this, if (installed != null) "Not running. Start it in Freenet Node."
                 else "Freenet runs in the Freenet Android Node app. Install it, then start the node.", 15f, p.dim))
         }
-        nodeBox.addView(Lcd.keyRow(this, p, listOf(if (installed != null) "Open Freenet Node" else "Get Freenet Node", "Check"), 15f) { key ->
-            when {
-                key == "Check" -> { status = "checking…"; render(); probe() }
-                installed != null -> startActivity(installed)
-                else -> Calls.open(this, Intent(Intent.ACTION_VIEW, Uri.parse(NODE_RELEASES)))
+        installing?.let { nodeBox.addView(Lcd.text(this, it, 15f, p.dim)) }
+        nodeBox.addView(Lcd.keyRow(this, p, if (installed != null) listOf("Open Node", "Update", "Check") else listOf("Install Node", "Check"), 15f) { key ->
+            when (key) {
+                "Check" -> { status = "checking…"; render(); probe() }
+                "Open Node" -> installed?.let { startActivity(it) }
+                else -> installNode()
             }
         })
         nodeBox.addView(Lcd.row(this, p, "Address", node() + " >") {
@@ -142,6 +143,30 @@ class FreenetActivity : LcdScreen() {
             saveSites(sites); render()
         })
         add(addBox)
+    }
+
+    /** Latest Freenet Android Node from GitHub, downloaded here and handed to Android's installer. */
+    private fun installNode() {
+        if (installing != null) return
+        if (!NodeInstaller.allowed(this)) {
+            android.app.AlertDialog.Builder(this)
+                .setMessage("To install Freenet Node, allow Liliput to install apps (once). Then come back and press Install again.")
+                .setPositiveButton("Allow") { _, _ -> NodeInstaller.openPermission(this) }
+                .setNegativeButton("Cancel", null).show()
+            return
+        }
+        installing = "Looking for the latest release…"; render()
+        Net.async({
+            val apk = NodeInstaller.latest()
+            NodeInstaller.download(this, apk) { pct ->
+                if (pct % 5 == 0) runOnUiThread { installing = "Downloading ${apk.tag}… " + (if (pct >= 0) "$pct%" else ""); render() }
+            }
+        }) { r ->
+            installing = null
+            r.mapCatching { NodeInstaller.install(this, it) }
+                .onFailure { Toast.makeText(this, "Could not install Freenet Node: ${it.message}", Toast.LENGTH_LONG).show() }
+            render()
+        }
     }
 
     private fun sites(): JSONArray = prefs.getString("sites", null)?.let { runCatching { JSONArray(it) }.getOrNull() }

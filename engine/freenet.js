@@ -1,0 +1,57 @@
+// The Freenet node's WebSocket API, from a page whose base URL is the node (same-origin).
+import {
+  ContractContainer, ContractType, DeltaUpdate, FreenetWsApi, GetRequest, PutRequest,
+  UpdateData, UpdateDataType, UpdateRequest, WasmContractV1,
+} from "@freenetorg/freenet-stdlib";
+import { ContractCodeT } from "@freenetorg/freenet-stdlib/common";
+import { RelatedContractsT } from "@freenetorg/freenet-stdlib/client-request";
+
+const TIMEOUT_MS = 15000;
+const asBytes = (b) => Array.from(b);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+export const withTimeout = (p, ms = TIMEOUT_MS) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("Freenet request timeout")), ms); })])
+    .finally(() => clearTimeout(t));
+};
+
+let apiP;
+export function api() {
+  return (apiP ??= new Promise((resolve, reject) => {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    let a;
+    const fail = (e) => { apiP = undefined; reject(e); };
+    const t = setTimeout(() => fail(new Error("Freenet node did not answer")), 8000);
+    a = new FreenetWsApi(new URL(`${proto}://${location.host}/v1/contract/command`), {
+      onContractPut() {}, onContractGet() {}, onContractUpdate() {}, onContractUpdateNotification() {},
+      onContractNotFound() {}, onDelegateResponse() {}, onErr() {},
+      onOpen() { clearTimeout(t); resolve(a); },
+      onClose() { clearTimeout(t); fail(new Error("Freenet connection closed")); },
+    });
+  }));
+}
+
+/** A contract's state as JSON, or null when the network has none. */
+export async function getJson(key) {
+  try {
+    const r = await withTimeout((await api()).get(new GetRequest(key, false, false)));
+    return r.state.length ? JSON.parse(dec.decode(Uint8Array.from(r.state))) : null;
+  } catch (e) {
+    if (/not found/i.test(String(e))) return null;
+    throw e;
+  }
+}
+
+/** Put a new contract with `value` as its first state. */
+export async function putJson(key, code, params, value) {
+  const contract = new WasmContractV1(new ContractCodeT(asBytes(code), asBytes(key.codePart())), asBytes(params), key);
+  const bytes = asBytes(enc.encode(JSON.stringify(value)));
+  await withTimeout((await api()).put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), bytes, new RelatedContractsT(), true)));
+}
+
+/** Send `value` as a delta; the contract merges it and refuses it whole if anything in it is forged. */
+export async function updateJson(key, value) {
+  const bytes = asBytes(enc.encode(JSON.stringify(value)));
+  await withTimeout((await api()).update(new UpdateRequest(key, new UpdateData(UpdateDataType.DeltaUpdate, new DeltaUpdate(bytes)))));
+}

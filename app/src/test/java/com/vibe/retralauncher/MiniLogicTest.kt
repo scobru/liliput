@@ -230,3 +230,14 @@ class RadicaMathTest {
         assertEquals("ab12ab12…", RadicaMath.short(key))
     }
 }
+
+class NodeApkTest {
+    @Test fun pickApk() {
+        val split = listOf("SHA256SUMS", "node-arm64-v8a.apk", "node-armeabi-v7a.apk", "node-x86_64.apk", "node-universal.apk")
+        assertEquals(1, FreenetMath.pickApk(split, listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals(2, FreenetMath.pickApk(split, listOf("armeabi-v7a")))
+        assertEquals(4, FreenetMath.pickApk(split, listOf("mips")))
+        assertEquals(1, FreenetMath.pickApk(listOf("notes.txt", "freenet-node.apk"), listOf("arm64-v8a")))
+        assertNull(FreenetMath.pickApk(listOf("source.zip"), listOf("arm64-v8a")))
+    }
+}

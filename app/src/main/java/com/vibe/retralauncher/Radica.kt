@@ -1,86 +1,15 @@
 package com.vibe.retralauncher
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.os.Handler
-import android.os.Looper
-import android.util.TypedValue
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
-
-/**
- * Runs engine/radica.js (bundled as assets/radica-engine.js) in a WebView that is never shown. Its base URL is the
- * Freenet node, so the engine's WebSocket to the node is same-origin, and the screen itself stays native.
- */
-class RadicaEngine(private val activity: Activity, node: String) {
-    private val main = Handler(Looper.getMainLooper())
-    private val pending = HashMap<Int, (Result<String>) -> Unit>()
-    private val queued = mutableListOf<String>()
-    private var nextId = 0
-    private var ready = false
-
-    private inner class Bridge {
-        @JavascriptInterface
-        fun done(id: Int, json: String, err: String) = main.post {
-            pending.remove(id)?.invoke(if (err.isEmpty()) Result.success(json) else Result.failure(Exception(err)))
-        }
-    }
-
-    // The only page this WebView loads is the one below: it exposes the bridge to our own script and nothing else.
-    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private val web = WebView(activity).apply {
-        settings.javaScriptEnabled = true
-        settings.allowFileAccess = false
-        addJavascriptInterface(Bridge(), "LiliputBridge")
-        webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                if (request.url.path == ENGINE_PATH)
-                    WebResourceResponse("application/javascript", "utf-8", activity.assets.open("radica-engine.js"))
-                else null
-
-            override fun onPageFinished(view: WebView, url: String) {
-                ready = true
-                queued.forEach { view.evaluateJavascript(it, null) }
-                queued.clear()
-            }
-        }
-        loadDataWithBaseURL("http://$node/", "<!doctype html><script src=\"$ENGINE_PATH\"></script>", "text/html", "utf-8", null)
-    }
-
-    /** The feed JSON of [owner] ("null" when never published), on the main thread. */
-    fun feed(owner: String, done: (Result<String>) -> Unit) {
-        val id = ++nextId
-        pending[id] = done
-        val js = "LiliputEngine.feed($id, ${JSONObject.quote(owner)})"
-        if (ready) web.evaluateJavascript(js, null) else queued += js
-    }
-
-    fun destroy() {
-        pending.clear()
-        web.destroy()
-    }
-
-    companion object {
-        private const val ENGINE_PATH = "/liliput-engine/radica.js"
-    }
-}
 
 /** Radica reader: a persona's profile and posts, and the people they follow, read from Freenet. Text only. */
 class RadicaActivity : LcdScreen() {
     override val screenTitle = "Radica"
     private val prefs by lazy { getSharedPreferences("radica", MODE_PRIVATE) }
     private val engineLazy = lazy {
-        RadicaEngine(this, getSharedPreferences("freenet", MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)!!)
+        LiliputEngine(this)
     }
     private val engine by engineLazy
     private val stack = mutableListOf<String>() // personas opened, the one shown last
@@ -178,9 +107,9 @@ class RadicaActivity : LcdScreen() {
     private fun fetch(key: String) {
         loading += key
         errors.remove(key)
-        engine.feed(key) { r ->
+        engine.call("feed", JSONArray().put(key)) { r ->
             loading -= key
-            if (isDestroyed) return@feed
+            if (isDestroyed) return@call
             r.onSuccess { feeds[key] = if (it == "null") null else JSONObject(it) }
                 .onFailure { errors[key] = "Could not read the feed: ${it.message}. Is the Freenet node running?" }
             if (stack.lastOrNull() == key) render()
@@ -188,14 +117,7 @@ class RadicaActivity : LcdScreen() {
         if (stack.lastOrNull() == key) render()
     }
 
-    /** Multi-line text in the LCD font (LcdTextView is one line only). */
-    private fun wrapped(value: String, color: Int) = TextView(this).apply {
-        text = value
-        typeface = LcdTextView.font(this@RadicaActivity)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-        setTextColor(color)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-    }
+    private fun wrapped(value: String, color: Int) = Lcd.wrapped(this, value, color)
 
     private fun people(): JSONArray = runCatching { JSONArray(prefs.getString("people", "[]")) }.getOrDefault(JSONArray())
     private fun savePeople(a: JSONArray) = prefs.edit().putString("people", a.toString()).apply()

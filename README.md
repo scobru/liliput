@@ -54,6 +54,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput |
+| Messages | encrypted messages to other Liliputs and Radica users, over Freenet: your number is a key made on the phone (see below) |
 | Radica | read Radica profiles, posts and who they follow, as plain text; save people to come back to (read only) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
@@ -62,8 +63,26 @@ FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
 Distant Worlds, River, Freenet Mail, Delta and more; you can add your own.
 The node runs in
 [Freenet Android Node](https://github.com/HostFat/freenet-android-node)
-(default `127.0.0.1:7509`). If you saved a list before, press "Restore list"
+(default `127.0.0.1:7509`). **Install Node** in Freenet downloads its latest
+release from GitHub and hands it to Android's installer (Android asks you to
+allow Liliput to install apps once, then to confirm the install; **Update**
+does the same over an installed node). If you saved a list before, press "Restore list"
 to get the new defaults.
+
+### Messages
+
+Your number is an Ed25519 key made on the phone the first time (or the key of
+a Radica identity you import). Share it with **Share**; write to someone with
+their number. Messages use Radica's direct messages as they are: a Freenet log
+per conversation, each message sealed with AES-GCM under the X25519 secret of
+the two keys, so Liliput and Radica Messenger users write to each other.
+Not yet: Secret Chats, copies for your other devices, read marks, background
+notifications (new messages show when you open Messages or press Refresh).
+
+**Your key is your number.** Whoever has it reads your messages and writes as
+you. It is not in Liliput's backup file nor in Android's backups: **Key**,
+**Copy key** puts it on the clipboard to keep somewhere safe; lose the phone
+without it and the number is gone.
 
 ### Settings
 
@@ -83,7 +102,8 @@ physical activity (steps), usage access (Insights, granted in system
 settings), photos (Gallery), music (Music), notification access
 (Notifications), contacts, call log and phone calls (Contacts, Phone),
 notifications and exact alarms (Clock, Timer, Radio, Music), internet
-(weather, currency, radio, Freenet, Radica).
+(weather, currency, radio, Freenet, Radica, Messages), install apps (Freenet
+Node install, allowed by you in system settings).
 
 ## Build
 
@@ -106,10 +126,12 @@ adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 
 Or open the project in Android Studio and press Run.
 
-`engine/` holds the JavaScript the native Radica screen runs in a hidden
-WebView to talk to the Freenet node (`engine/radica.js`, Freenet's own client
-library). Its bundle, `app/src/main/assets/radica-engine.js`, is committed, so
-the APK build needs no Node. After changing the engine:
+`engine/` holds the JavaScript the native Radica and Messages screens run in
+a hidden WebView to talk to the Freenet node (Freenet's own client library;
+`messages.js` follows Radica's direct-message format and is tested against
+it). Its bundle, `app/src/main/assets/liliput-engine.js`, is committed, so
+the APK build needs no Node. `app/src/main/assets/log.wasm` is Radica's log
+contract (`ui/src/wasm/log.wasm`); the engine refuses any other build. After changing the engine:
 
 ```bash
 cd engine && npm install && npm test && npm run build
@@ -131,7 +153,9 @@ app/src/main/java/com/vibe/retralauncher/
 ├── MiniLogic.kt         pure logic, unit-tested
 ├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
 │   Gallery.kt, Notify.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
-├── Radica.kt            Radica reader + the hidden WebView engine bridge
+├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
+├── Engine.kt            hidden WebView that runs engine/ against the node
+├── NodeInstaller.kt     Freenet Android Node install from its GitHub release
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt
