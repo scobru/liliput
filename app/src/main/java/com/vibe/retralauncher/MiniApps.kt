@@ -33,6 +33,7 @@ object MiniApps {
         "Music" to MusicActivity::class.java,
         "Radio" to RadioActivity::class.java,
         "Freenet" to FreenetActivity::class.java,
+        "Radica" to RadicaActivity::class.java,
         "Web" to WebActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java

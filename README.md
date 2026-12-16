@@ -54,6 +54,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput |
+| Radica | read Radica profiles, posts and who they follow, as plain text; save people to come back to (read only) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
@@ -82,7 +83,7 @@ physical activity (steps), usage access (Insights, granted in system
 settings), photos (Gallery), music (Music), notification access
 (Notifications), contacts, call log and phone calls (Contacts, Phone),
 notifications and exact alarms (Clock, Timer, Radio, Music), internet
-(weather, currency, radio, Freenet).
+(weather, currency, radio, Freenet, Radica).
 
 ## Build
 
@@ -105,6 +106,15 @@ adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 
 Or open the project in Android Studio and press Run.
 
+`engine/` holds the JavaScript the native Radica screen runs in a hidden
+WebView to talk to the Freenet node (`engine/radica.js`, Freenet's own client
+library). Its bundle, `app/src/main/assets/radica-engine.js`, is committed, so
+the APK build needs no Node. After changing the engine:
+
+```bash
+cd engine && npm install && npm test && npm run build
+```
+
 ## Structure
 
 ```
@@ -121,6 +131,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── MiniLogic.kt         pure logic, unit-tested
 ├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
 │   Gallery.kt, Notify.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
+├── Radica.kt            Radica reader + the hidden WebView engine bridge
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt

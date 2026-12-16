@@ -402,6 +402,7 @@ object Glyphs {
         "currency" to listOf("liliput.currency"),
         "insights" to listOf("liliput.insights"),
         "browser" to listOf("liliput.freenet", "liliput.web"),
+        "message" to listOf("liliput.radica"),
         "torch" to listOf("liliput.torch", "flashlight", "torch"),
         "bell" to listOf("liliput.notifications"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
