@@ -130,6 +130,11 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
                 open(NotificationsActivity::class.java)
             })
         }
+        if (Focus.guarded(activity).isNotEmpty()) {
+            val ms = Focus.streak(activity)
+            box.addView(Lcd.row(activity, p, "Focus Lv${FocusMath.level(ms)} " + FocusMath.bar(FocusMath.progress(ms)),
+                FocusMath.duration(ms) + " >") { open(FocusAppsActivity::class.java) })
+        }
         habitsSummary()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(HabitsActivity::class.java) }) }
         nextDays()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(DaysActivity::class.java) }) }
         if (box.childCount == 1) box.addView(Lcd.row(activity, p, "Nothing planned", ""))

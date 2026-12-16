@@ -118,6 +118,7 @@ class SettingsActivity : LcdScreen() {
         add(backup)
 
         val about = Lcd.box(this, p, "About")
+        about.addView(Lcd.row(this, p, "Welcome guide", ">") { startActivity(Intent(this, WelcomeActivity::class.java)) })
         listOf("Source code" to "https://github.com/scobru/liliput",
             "About me" to "https://scobru.github.io/",
             "Buy me a coffee" to "https://buymeacoffee.com/scobru").forEach { (label, url) ->

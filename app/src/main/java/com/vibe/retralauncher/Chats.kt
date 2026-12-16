@@ -196,7 +196,7 @@ class ChatsActivity : LcdScreen() {
     }
 
     private fun openInApp(pkg: String, title: String) {
-        val ok = runCatching { live(pkg, title)?.notification?.contentIntent?.send() != null }.getOrDefault(false)
+        val ok = NotifyService.launch(this, live(pkg, title)?.notification?.contentIntent)
         if (!ok) packageManager.getLaunchIntentForPackage(pkg)?.let { Calls.open(this, it) }
     }
 

@@ -27,6 +27,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         home = LcdHome(this, root)
+        WelcomeActivity.once(this)
     }
 
     override fun onResume() {

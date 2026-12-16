@@ -300,3 +300,31 @@ class ToneMathTest {
         assertEquals(0, pcm.last().toInt())
     }
 }
+
+class SporeFmUrlTest {
+    @Test fun relativeSourcesResolveOnSporeFm() {
+        assertEquals("https://sporefm.scobrudot.dev/freetunes/Abc/0.mp3", SporeFm.url("/freetunes/Abc/0.mp3"))
+        assertEquals("https://example.org/a.mp3", SporeFm.url("https://example.org/a.mp3"))
+    }
+}
+
+class FocusMathTest {
+    private val h = 3_600_000L
+
+    @Test fun levelsAndProgress() {
+        assertEquals(0, FocusMath.level(30 * 60_000L))
+        assertEquals(0.5, FocusMath.progress(30 * 60_000L), 1e-9)
+        assertEquals(2, FocusMath.level(4 * h))
+        assertEquals(1.0 / 3, FocusMath.progress(4 * h), 1e-9) // 3h..6h
+        assertEquals(8, FocusMath.level(200 * h))
+        assertEquals(1.0, FocusMath.progress(200 * h), 0.0)
+    }
+
+    @Test fun barAndDuration() {
+        assertEquals("#####.....", FocusMath.bar(0.5))
+        assertEquals("##########", FocusMath.bar(2.0))
+        assertEquals("45m", FocusMath.duration(45 * 60_000L))
+        assertEquals("5h", FocusMath.duration(5 * h))
+        assertEquals("2d 3h", FocusMath.duration(51 * h))
+    }
+}

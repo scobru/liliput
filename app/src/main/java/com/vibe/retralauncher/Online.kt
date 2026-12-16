@@ -114,6 +114,7 @@ class RadioActivity : LcdScreen() {
             spore.addView(Lcd.row(this, p, name.take(30), ">") { playSpore(id, "SporeFM $name") })
         }
         spore.addView(Lcd.text(this, if (sporeChannels.isEmpty()) sporeNote else "Creative Commons music, in sync for every listener", 14f, p.dim))
+        spore.addView(Lcd.text(this, "Provided by sporefm.scobrudot.dev", 14f, p.dim))
         add(spore)
 
         val find = Lcd.box(this, p, "Find stations")

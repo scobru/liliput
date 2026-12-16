@@ -31,8 +31,12 @@ Both are the same app, so one installs over the other and keeps your data.
   every mini app has its own (Radica, Orto and Freenet after their logos).
 - **Apps**: search; long-press an app (list or Home) for Add to Home, Focus
   code, App info and Uninstall; reorder or remove Home apps in Settings.
+- **Welcome guide** on first start: what Liliput and Freenet are, and the first
+  steps (home app, Freenet node, identity, Focus), each marked done; again in
+  Settings, About.
 - **Focus**: chosen apps ask for a random 4-digit code before they open
-  (only when opened from Liliput).
+  (only when opened from Liliput). A Focus bar on Home fills while you keep
+  them closed, in levels from 1 hour to 1 week; opening one starts it again.
 - **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from
   Brave, Chrome or Firefox show up among your apps and on Home.
 - VT323 pixel font everywhere; TalkBack reads all text.
@@ -48,9 +52,9 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Clock | Liliput alarms (repeat days, snooze, lock-screen ringing screen) or system alarms; world clocks |
 | Timer | countdown that rings through a system alarm |
 | Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
-| Radio | radio-browser.info stations, SporeFM channels, 6 presets, sleep timer, plays with the screen off |
+| Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
 | Gallery | your photos and videos as dithered pixel art; tap for full size, Colors, Play, Share |
-| Notifications | inbox, mute apps, Do not disturb (full APK only) |
+| Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
 | Notes, Checklist, Habits | simple lists kept on the phone |

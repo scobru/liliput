@@ -1,7 +1,10 @@
 package com.vibe.retralauncher
 
 import android.app.AlertDialog
+import android.app.ActivityOptions
 import android.app.Notification
+import android.app.PendingIntent
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.service.notification.NotificationListenerService
@@ -32,6 +35,14 @@ class NotifyService : NotificationListenerService() {
             prefs(c).edit().putStringSet("muted", set).apply()
             instance?.dropMuted()
         }
+
+        /** Opens what a notification points to. From Android 14 the sender has to allow the other app's screen to start. */
+        fun launch(c: Context, pi: PendingIntent?): Boolean = pi != null && runCatching {
+            val opts = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+            pi.send(c, 0, null, null, null, null, opts)
+            true
+        }.getOrDefault(false)
 
         /** Notifications worth showing: newest first, without ongoing ones, group summaries or Liliput's own. */
         fun list(c: Context): List<StatusBarNotification> = runCatching {
@@ -107,8 +118,8 @@ class NotificationsActivity : LcdScreen() {
                 setOnLongClickListener { menu(sbn, app); true }
                 contentDescription = "$app: $title. $text"
             })
-            if (title.isNotEmpty()) box.addView(Lcd.text(this, title.take(60), 16f, p.fg))
-            if (text.isNotEmpty()) box.addView(Lcd.text(this, text.take(120), 14f, p.dim))
+            if (title.isNotEmpty()) box.addView(Lcd.text(this, title.take(60), 16f, p.fg).apply { setOnClickListener { open(sbn) } })
+            if (text.isNotEmpty()) box.addView(Lcd.text(this, text.take(120), 14f, p.dim).apply { setOnClickListener { open(sbn) } })
         }
         if (list.isEmpty()) box.addView(Lcd.text(this, if (NotifyService.connected()) "All clear" else "Connecting…", 16f, p.dim))
         else box.addView(Lcd.text(this, "Tap to open, long-press to dismiss or mute the app", 13f, p.dim))
@@ -126,7 +137,7 @@ class NotificationsActivity : LcdScreen() {
     }
 
     private fun open(sbn: StatusBarNotification) {
-        val ok = runCatching { sbn.notification.contentIntent?.send() != null }.getOrDefault(false)
+        val ok = NotifyService.launch(this, sbn.notification.contentIntent)
         if (!ok) packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { Calls.open(this, it) }
         if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) NotifyService.dismiss(sbn.key)
     }
