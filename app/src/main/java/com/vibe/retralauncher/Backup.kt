@@ -16,12 +16,14 @@ import java.util.Locale
  */
 object Backup {
     private const val FORMAT = 1
+    /** Keys (Messages, Orto): never in a backup, nor restored from one. */
+    private val PRIVATE = setOf(MessagesKey.PREFS, OrtoKey.PREFS)
 
     fun fileName(): String = "liliput-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
 
     private fun prefFiles(c: Context): List<String> =
         File(c.applicationInfo.dataDir, "shared_prefs").list().orEmpty()
-            .filter { it.endsWith(".xml") }.map { it.removeSuffix(".xml") }.filter { it != MessagesKey.PREFS }.sorted()
+            .filter { it.endsWith(".xml") }.map { it.removeSuffix(".xml") }.filter { it !in PRIVATE }.sorted()
 
     /** Writes the backup to [uri]; returns how many preference files went in. */
     fun export(c: Context, uri: Uri): Int {
@@ -70,7 +72,7 @@ object Backup {
         val files = doc.getJSONObject("prefs")
         // Check every value first, so a damaged file changes nothing.
         val plan = files.keys().asSequence().toList().map { name ->
-            require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name != MessagesKey.PREFS) { "Bad file name in backup" }
+            require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name !in PRIVATE) { "Bad file name in backup" }
             val values = files.getJSONObject(name)
             name to values.keys().asSequence().toList().map { k ->
                 val a = values.getJSONArray(k)

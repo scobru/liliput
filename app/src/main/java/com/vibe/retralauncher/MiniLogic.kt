@@ -355,3 +355,26 @@ object RadicaMath {
     fun date(ms: Long, zone: TimeZone = TimeZone.getDefault()): String =
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = zone }.format(java.util.Date(ms))
 }
+
+/** Orto calendar dates: what the event editor types (yyyy-mm-dd, hh:mm) to and from Orto's milliseconds. */
+object OrtoMath {
+    private fun fmt(p: String, tz: TimeZone) = java.text.SimpleDateFormat(p, Locale.US).apply { timeZone = tz; isLenient = false }
+
+    /** Start of an event: [date] yyyy-mm-dd and [time] hh:mm, or midnight when [time] is blank; null when malformed. */
+    fun start(date: String, time: String, tz: TimeZone = TimeZone.getDefault()): Long? {
+        val d = date.trim(); val t = time.trim()
+        if (!d.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || (t.isNotEmpty() && !t.matches(Regex("\\d{1,2}:\\d{2}")))) return null
+        return runCatching { fmt("yyyy-MM-dd HH:mm", tz).parse("$d ${t.ifEmpty { "00:00" }}")!!.time }.getOrNull()
+    }
+
+    fun date(ms: Long, tz: TimeZone = TimeZone.getDefault()): String = fmt("yyyy-MM-dd", tz).format(java.util.Date(ms))
+    fun time(ms: Long, tz: TimeZone = TimeZone.getDefault()): String = fmt("HH:mm", tz).format(java.util.Date(ms))
+
+    /** "Tue 16 Dec 14:00", or without the time for an all-day event. */
+    fun label(ms: Long, allDay: Boolean, tz: TimeZone = TimeZone.getDefault()): String =
+        fmt(if (allDay) "EEE d MMM" else "EEE d MMM HH:mm", tz).format(java.util.Date(ms))
+
+    /** Midnight today, where the calendar list starts. */
+    fun today(now: Long = System.currentTimeMillis(), tz: TimeZone = TimeZone.getDefault()): Long =
+        GregorianCalendar(tz).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+}

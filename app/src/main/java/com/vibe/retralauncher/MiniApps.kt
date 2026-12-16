@@ -35,6 +35,7 @@ object MiniApps {
         "Freenet" to FreenetActivity::class.java,
         "Radica" to RadicaActivity::class.java,
         "Messages" to MessagesActivity::class.java,
+        "Orto" to OrtoActivity::class.java,
         "Web" to WebActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java

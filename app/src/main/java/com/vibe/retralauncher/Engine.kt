@@ -44,6 +44,7 @@ class LiliputEngine(private val activity: Activity) {
                     "$DIR/engine.js" -> WebResourceResponse("application/javascript", "utf-8", activity.assets.open("liliput-engine.js"))
                     "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("log.wasm"))
                     "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("feed.wasm"))
+                    "$DIR/orto_vault.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("orto_vault.wasm"))
                     else -> null
                 }
 

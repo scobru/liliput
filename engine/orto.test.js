@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { context, fromPersona, recordMsg, recordsOf, seal, signedDelta, unseal, ORTO_PATH } from "./orto.js";
+import { publicOf } from "./identity.js";
+
+// Checked once against Orto's own web/orto.js (deriveKeys, encrypt/decrypt, login + _vaultStart + _vaultFlush).
+const secret = "11".repeat(32);
+
+test("orto: local key — params are the vault key's pubkey and salt; records verify and open", () => {
+  const ctx = context({ secret });
+  assert.equal(ctx.params.length, 96);
+  assert.equal(ctx.params.slice(0, 64), publicOf(ctx.signer));
+  const { delta, souls } = signedDelta(ctx, "vault", [{ value: { title: "t", body: "b", soul: "x", updatedAt: 1 } }], 1765000000000);
+  const [k, r] = Object.entries(delta.records)[0];
+  assert.equal(k, `vault:${souls[0]}`);
+  assert.ok(souls[0].startsWith("vault-"));
+  assert.ok(ed25519.verify(hexToBytes(r.sig), new TextEncoder().encode(recordMsg(ctx.params, k, r)), hexToBytes(ctx.params.slice(0, 64))));
+  assert.deepEqual(unseal(ctx.key, r.data), { title: "t", body: "b" }); // soul and updatedAt stay out of the record
+  const listed = recordsOf(ctx, delta, "vault");
+  assert.equal(listed[0].title, "t");
+  assert.equal(listed[0].soul, souls[0]);
+});
+
+test("orto: a Viso persona owns the vault, with Orto's app path; the persona's own key signs without a certificate", () => {
+  const personaSk = "22".repeat(32);
+  const id = fromPersona(personaSk);
+  const ctx = context(id);
+  assert.equal(ctx.params.slice(0, 64), publicOf(personaSk));
+  assert.equal(Buffer.from(ctx.params.slice(96), "hex").toString(), ORTO_PATH);
+  assert.equal(ctx.signer, personaSk);
+  assert.equal(ctx.cert, null);
+});
+
+test("orto: records of other collections, deleted ones and foreign ciphertext are skipped", () => {
+  const ctx = context({ secret });
+  const other = context({ secret: "33".repeat(32) });
+  const state = { records: {
+    "vault:a": { data: seal(ctx.key, { title: "mine" }), updated_at: 2, deleted: false },
+    "vault:b": { data: seal(other.key, { title: "theirs" }), updated_at: 2, deleted: false },
+    "vault:c": { data: "", updated_at: 3, deleted: true },
+    "calendar:d": { data: seal(ctx.key, { title: "event" }), updated_at: 2, deleted: false },
+  } };
+  assert.deepEqual(recordsOf(ctx, state, "vault").map((r) => r.title), ["mine"]);
+  assert.deepEqual(recordsOf(ctx, state, "calendar").map((r) => r.title), ["event"]);
+});

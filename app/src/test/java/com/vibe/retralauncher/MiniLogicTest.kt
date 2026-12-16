@@ -241,3 +241,24 @@ class NodeApkTest {
         assertNull(FreenetMath.pickApk(listOf("source.zip"), listOf("arm64-v8a")))
     }
 }
+
+class OrtoMathTest {
+    private val rome = java.util.TimeZone.getTimeZone("Europe/Rome")
+
+    @Test fun startAndBack() {
+        val ms = OrtoMath.start("2026-12-16", "14:30", rome)!!
+        assertEquals(1797427800000L, ms) // 13:30 UTC
+        assertEquals("2026-12-16", OrtoMath.date(ms, rome))
+        assertEquals("14:30", OrtoMath.time(ms, rome))
+        assertEquals("Wed 16 Dec 14:30", OrtoMath.label(ms, false, rome))
+        assertEquals("Wed 16 Dec", OrtoMath.label(ms, true, rome))
+        assertEquals(OrtoMath.start("2026-12-16", "", rome), OrtoMath.today(ms, rome))
+    }
+
+    @Test fun malformed() {
+        assertNull(OrtoMath.start("16/12/2026", "", rome))
+        assertNull(OrtoMath.start("2026-13-01", "", rome))
+        assertNull(OrtoMath.start("2026-12-16", "25:00", rome))
+        assertNull(OrtoMath.start("2026-12-16", "noon", rome))
+    }
+}

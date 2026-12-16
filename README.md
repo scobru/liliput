@@ -55,6 +55,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet: your number is a key made on the phone (see below) |
+| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet (see below) |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Messages number |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
@@ -98,6 +99,18 @@ is never in it.
 you. It is not in Liliput's backup file nor in Android's backups: **Key**,
 **Copy key** puts it on the clipboard to keep somewhere safe; lose the phone
 without it and the number is gone.
+
+### Orto
+
+Your Orto notes and calendar events, the same here and in Orto: Liliput
+opens Orto's encrypted vault on Freenet with the same keys, encryption and
+signed records as Orto. Connect with your Viso persona (if Messages holds it,
+from Import Viso seed), **Sign in with Viso**, or Orto's own Freenet key
+(Orto, Settings, Copy secret key). Write and edit notes, add and edit events
+(date, time or all day, notes); deleting moves them to Orto's trash. **Copy
+Liliput's notes to Orto** copies the Notes mini app's notes in. The key stays
+on the phone and out of every backup. Changes made in Orto show after
+**Refresh**.
 
 ### Settings
 
@@ -169,6 +182,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
 │   Gallery.kt, Notify.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
+├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeInstaller.kt     Freenet Android Node install from its GitHub release
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs

@@ -1,0 +1,283 @@
+package com.vibe.retralauncher
+
+import android.app.AlertDialog
+import android.content.Context
+import android.widget.EditText
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** How this phone opens the Orto vault: its own preferences file, left out of every backup, like the Messages key. */
+object OrtoKey {
+    const val PREFS = "orto_key"
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun id(c: Context): JSONObject? = prefs(c).getString("id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    fun save(c: Context, id: JSONObject?) = prefs(c).edit().apply { if (id == null) clear() else putString("id", id.toString()) }.commit()
+}
+
+/**
+ * Orto: the notes and calendar of an Orto account, read from and written to its encrypted vault on Freenet, so they
+ * are the same here and in Orto. Text only.
+ */
+class OrtoActivity : LcdScreen() {
+    override val screenTitle = "Orto"
+    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engine by engineLazy
+    private var tab = "Notes"
+    private var notes: JSONArray? = null
+    private var events: JSONArray? = null
+    private var editing: JSONObject? = null // the note or event open in the editor; no "soul" when new
+    private val fields = HashMap<String, EditText>()
+    private var showPast = false
+    private var busy: String? = null
+    private var error: String? = null
+
+    override fun headerRight() = tab
+
+    override fun build() {
+        val id = OrtoKey.id(this) ?: return setup()
+        val open = editing
+        if (open != null) {
+            if (tab == "Notes") noteEditor(id, open) else eventEditor(id, open)
+            status()
+            return
+        }
+        add(Lcd.keyRow(this, p, listOf("Notes", "Calendar", "Refresh"), 15f) {
+            when (it) {
+                "Refresh" -> reload(id)
+                else -> { tab = it; render() }
+            }
+        })
+        status()
+        if (tab == "Notes") notesList(id) else calendarList(id)
+        add(Lcd.row(this, p, "Orto account", ">") { accountMenu() })
+    }
+
+    private fun setup() {
+        val box = Lcd.box(this, p, "Connect Orto")
+        box.addView(Lcd.wrapped(this, "Your Orto notes and calendar, the same here and in Orto. Liliput opens your Orto " +
+            "vault on Freenet with the same identity as Orto: your Viso persona, or Orto's own Freenet key.", p.fg))
+        val who = MessagesKey.who(this)
+        val seed = who != null && who.has("rk") && who.has("persona") // a Viso persona whose key this phone holds
+        val keys = (if (seed) listOf("My Viso persona") else emptyList()) + listOf("Sign in with Viso", "Orto key")
+        keys.forEach { k ->
+            box.addView(Lcd.row(this, p, k, ">") {
+                when (k) {
+                    "My Viso persona" -> ask("Opening your Orto vault…", "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
+                    "Sign in with Viso" -> {
+                        error = null
+                        VisoSignIn.start(this, engine, ORTO, { busy = it; render() }) { r -> r.onSuccess(::connect).onFailure(::fail) }
+                    }
+                    else -> pasteKey()
+                }
+            })
+        }
+        box.addView(Lcd.text(this, "The key stays on this phone and is never in Liliput's backup.", 13f, p.dim))
+        add(box)
+        status()
+    }
+
+    private fun pasteKey() {
+        val f = Lcd.input(this, p, "64 hex characters")
+        AlertDialog.Builder(this).setTitle("Orto key")
+            .setMessage("In Orto on Freenet: Settings, Copy secret key. Anyone who has it can read and change your Orto data.")
+            .setView(f)
+            .setPositiveButton("Connect") { _, _ ->
+                val s = f.text.toString().trim().lowercase()
+                if (!s.matches(Regex("[0-9a-f]{64}"))) toast("An Orto key is 64 hex characters") else connect(JSONObject().put("secret", s))
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun connect(id: JSONObject) {
+        OrtoKey.save(this, id)
+        notes = null; events = null; error = null
+        render()
+    }
+
+    private fun accountMenu() {
+        AlertDialog.Builder(this).setItems(arrayOf("Disconnect Orto on this phone")) { _, _ ->
+            Lcd.confirm(this, "Disconnect? Your Orto data stays on Freenet; connect again to see it here.") {
+                OrtoKey.save(this, null); notes = null; events = null; render()
+            }
+        }.show()
+    }
+
+    // ---- notes ----
+
+    private fun notesList(id: JSONObject) {
+        add(Lcd.row(this, p, "+ New note", "") { edit(JSONObject()) })
+        val list = notes
+        if (list == null && busy == null && error == null) root.post { if (busy == null && notes == null) reload(id) } // not inside this render
+        if (list != null) {
+            val shown = list.objects().filter { !it.optBoolean("trash") }
+                .sortedWith(compareByDescending<JSONObject> { it.optBoolean("pinned") }.thenByDescending { it.optLong("timestamp") })
+            val box = Lcd.box(this, p, "${shown.size} notes")
+            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, "No notes in Orto yet.", p.dim))
+            shown.forEach { n ->
+                val title = n.optString("title").ifBlank { n.optString("body").lineSequence().first() }.ifBlank { "(empty)" }
+                box.addView(Lcd.row(this, p, (if (n.optBoolean("pinned")) "* " else "") + title.take(30), ">") { edit(n) })
+            }
+            add(box)
+            add(Lcd.row(this, p, "Copy Liliput's notes to Orto", ">") { copyLocalNotes(id) })
+        }
+    }
+
+    private fun noteEditor(id: JSONObject, n: JSONObject) {
+        val title = field("title", "Title", n.optString("title"))
+        val body = field("body", "Write a note…", n.optString("body"), multiline = true)
+        add(title); add(body)
+        add(Lcd.keyRow(this, p, if (n.has("soul")) listOf("Save", "Delete", "Cancel") else listOf("Save", "Cancel"), 15f) { k ->
+            when (k) {
+                "Cancel" -> close()
+                "Delete" -> Lcd.confirm(this, "Move this note to Orto's trash?") { saveNote(id, n, n.optString("title"), n.optString("body"), trash = true) }
+                else -> if (title.text.isBlank() && body.text.isBlank()) toast("Write something first")
+                    else saveNote(id, n, title.text.toString(), body.text.toString(), trash = false)
+            }
+        })
+    }
+
+    private fun saveNote(id: JSONObject, n: JSONObject, title: String, body: String, trash: Boolean) {
+        val v = JSONObject(n.toString()) // keeps Orto's other fields (category, project, links)
+            .put("title", title).put("body", body).put("trash", trash).put("timestamp", System.currentTimeMillis())
+        if (!v.has("cat")) v.put("cat", "general")
+        if (!v.has("pinned")) v.put("pinned", false)
+        if (!v.has("projectId")) v.put("projectId", "")
+        write(id, "vault", JSONArray().put(item(n, v)), if (trash) "Moved to trash" else "Saved in Orto")
+    }
+
+    /** Liliput's own Notes become Orto notes (first line as title); the Liliput copies stay. */
+    private fun copyLocalNotes(id: JSONObject) {
+        val local = load("notes")
+        if (local.length() == 0) return toast("Liliput's Notes is empty")
+        Lcd.confirm(this, "Copy ${local.length()} notes from Liliput's Notes into Orto?") {
+            val now = System.currentTimeMillis()
+            val items = JSONArray()
+            for (i in 0 until local.length()) {
+                val lines = local.getString(i).lines()
+                items.put(JSONObject().put("value", JSONObject().put("title", lines.first().take(120))
+                    .put("body", lines.drop(1).joinToString("\n").trim()).put("cat", "general").put("pinned", false)
+                    .put("trash", false).put("projectId", "").put("timestamp", now + i)))
+            }
+            write(id, "vault", items, "Copied to Orto")
+        }
+    }
+
+    // ---- calendar ----
+
+    private fun calendarList(id: JSONObject) {
+        add(Lcd.row(this, p, "+ New event", "") { edit(JSONObject()) })
+        val list = events
+        if (list == null && busy == null && error == null) root.post { if (busy == null && events == null) reload(id) } // not inside this render
+        if (list != null) {
+            val from = OrtoMath.today()
+            val shown = list.objects().filter { !it.optBoolean("trash") && (showPast || it.optLong("end", it.optLong("start")) >= from) }
+                .sortedBy { it.optLong("start") }
+            val box = Lcd.box(this, p, if (showPast) "All events" else "From today")
+            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, "Nothing on the calendar.", p.dim))
+            shown.forEach { e ->
+                box.addView(Lcd.text(this, OrtoMath.label(e.optLong("start"), e.optBoolean("allDay")), 13f, p.dim)
+                    .apply { setPadding(0, Lcd.dp(this@OrtoActivity, 8), 0, 0) })
+                box.addView(Lcd.row(this, p, e.optString("title").take(30), ">") { edit(e) })
+            }
+            add(box)
+            add(Lcd.row(this, p, if (showPast) "Hide past events" else "Show past events", "") { showPast = !showPast; render() })
+        }
+    }
+
+    private fun eventEditor(id: JSONObject, e: JSONObject) {
+        val start = e.optLong("start", OrtoMath.today())
+        val title = field("title", "Title", e.optString("title"))
+        val date = field("date", "Date: yyyy-mm-dd", OrtoMath.date(start))
+        val time = field("time", "Time: hh:mm (empty: all day)", if (e.has("start") && !e.optBoolean("allDay")) OrtoMath.time(start) else "")
+        val notesField = field("notes", "Notes", e.optString("notes"), multiline = true)
+        listOf(title, date, time, notesField).forEach(::add)
+        add(Lcd.keyRow(this, p, if (e.has("soul")) listOf("Save", "Delete", "Cancel") else listOf("Save", "Cancel"), 15f) { k ->
+            when (k) {
+                "Cancel" -> close()
+                "Delete" -> Lcd.confirm(this, "Move this event to Orto's trash?") {
+                    write(id, "calendar", JSONArray().put(item(e, JSONObject(e.toString()).put("trash", true))), "Moved to trash")
+                }
+                else -> {
+                    val s = OrtoMath.start(date.text.toString(), time.text.toString())
+                    when {
+                        title.text.isBlank() -> toast("Give the event a title")
+                        s == null -> toast("Date as 2026-12-31, time as 14:30")
+                        else -> {
+                            val allDay = time.text.isBlank()
+                            val length = if (e.has("start")) e.optLong("end", start) - start else if (allDay) 0L else 3_600_000L
+                            val v = JSONObject(e.toString()).put("title", title.text.toString().trim()).put("start", s)
+                                .put("end", s + maxOf(0L, length)).put("allDay", allDay).put("notes", notesField.text.toString()).put("trash", false)
+                            write(id, "calendar", JSONArray().put(item(e, v)), "Saved in Orto")
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    // ---- shared ----
+
+    private fun field(key: String, hint: String, value: String, multiline: Boolean = false): EditText {
+        val old = fields[key]?.text?.toString() // a redraw must not drop what is being typed
+        return Lcd.input(this, p, hint, multiline).apply { setText(old ?: value) }.also { fields[key] = it }
+    }
+
+    private fun edit(record: JSONObject) { editing = record; fields.clear(); error = null; render() }
+    private fun close() { editing = null; fields.clear(); render() }
+
+    private fun item(old: JSONObject, value: JSONObject) = JSONObject().put("value", value).apply { old.optString("soul").takeIf { it.isNotEmpty() }?.let { put("soul", it) } }
+
+    private fun reload(id: JSONObject) {
+        val coll = if (tab == "Notes") "vault" else "calendar"
+        val label = if (notes == null && events == null) "Opening your Orto vault… (the first time takes a few seconds)" else "Reading Orto…"
+        ask(label, "ortoList", JSONArray().put(id).put(coll)) { if (coll == "vault") notes = JSONArray(it) else events = JSONArray(it) }
+    }
+
+    private fun write(id: JSONObject, coll: String, items: JSONArray, done: String) =
+        ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put(coll).put(items)) {
+            toast(done)
+            editing = null; fields.clear()
+            if (coll == "vault") notes = null else events = null // read again, with Orto's other changes
+        }
+
+    private fun status() {
+        busy?.let { add(Lcd.text(this, it, 15f, p.dim)) }
+        error?.let { add(Lcd.wrapped(this, it, p.dim)) }
+    }
+
+    /** One engine call with a status line; [ok] gets the JSON answer. */
+    private fun ask(label: String, method: String, args: JSONArray, ok: (String) -> Unit) {
+        busy = label; error = null; render()
+        engine.call(method, args) { r ->
+            if (isDestroyed) return@call
+            busy = null
+            r.onSuccess(ok).onFailure(::fail)
+            render()
+        }
+    }
+
+    private fun fail(e: Throwable) {
+        busy = null
+        error = "${e.message}. Is the Freenet node running? (Freenet app, Node)"
+        render()
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (editing != null) close() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (engineLazy.isInitialized()) engine.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ORTO = "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ" // Orto's web contract on Freenet
+    }
+}
