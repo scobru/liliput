@@ -199,6 +199,8 @@ class FreenetWebActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
+            // dApps like FreeTunes start playback after fetching audio from the network, past the tap's gesture window.
+            settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : WebViewClient() {
                 // Pages of the node stay here; anything else opens in the browser.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
