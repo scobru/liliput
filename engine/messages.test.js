@@ -6,7 +6,9 @@ import { webcrypto } from "node:crypto";
 import { ed25519, x25519 } from "@noble/curves/ed25519.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { checkNumber, entryMsg2, newSecret, open, powBits, publicOf, roomOf, seal, signEntry, POW_BITS } from "./messages.js";
+import { checkNumber, newSecret, publicOf } from "./identity.js";
+import { entryMsg2, powBits, signEntry, POW_BITS } from "./log.js";
+import { fold, open, roomOf, seal } from "./messages.js";
 import { RADICA_PATH } from "./radica.js";
 
 const enc = new TextEncoder();
@@ -28,10 +30,10 @@ test("entry message matches Radica's logEntryMessage2", () => {
 
 test("entries are signed, with proof of work except in my own log", () => {
   const room = roomOf(A, B);
-  const e = signEntry(alice, `dm/${room}`, { type: "chat" });
+  const e = signEntry({ sk: alice }, `dm/${room}`, { type: "chat" });
   assert.ok(powBits(entryMsg2(`dm/${room}`, e)) >= POW_BITS);
   assert.ok(ed25519.verify(hexToBytes(e.sig), enc.encode(entryMsg2(`dm/${room}`, e)), hexToBytes(A)));
-  const own = signEntry(alice, `inbox/${A}`, { type: "dm_ref", room });
+  const own = signEntry({ sk: alice }, `inbox/${A}`, { type: "dm_ref", room });
   assert.equal(own.nonce, 0);
   assert.equal(roomOf(A, B), roomOf(B, A));
 });
@@ -59,4 +61,25 @@ test("numbers must be real keys", () => {
   checkNumber(A);
   assert.throws(() => checkNumber("ab".repeat(32)), /not a valid number/);
   assert.throws(() => checkNumber(A.toUpperCase()), /not a Radica key/);
+});
+
+const chat = (who, peer, id, text, ts) => {
+  const me = publicOf(who.sk);
+  const m = { id, room_id: roomOf(me, peer), sender: me, recipient: peer, text: seal(who.sk, peer, text), timestamp: ts, enc_pub: me, to_enc_pub: peer };
+  return signEntry(who, `dm/${m.room_id}`, { type: "chat", message: m }, { now: ts });
+};
+const act = (who, peer, body, ts) => signEntry(who, `dm/${roomOf(publicOf(who.sk), peer)}`, body, { now: ts });
+
+test("fold: edits by the sender, deletes for both or for me, clears", () => {
+  const a = { sk: alice }, b = { sk: bob }, room = roomOf(A, B);
+  const log = [
+    chat(a, B, "m1", "uno", 1000), chat(b, A, "m2", "due", 2000), chat(a, B, "m3", "tre", 3000),
+    act(a, B, { type: "chat_edit", roomId: room, messageId: "m1", text: seal(alice, B, "UNO") }, 4000),
+    act(b, A, { type: "chat_edit", roomId: room, messageId: "m1", text: seal(bob, A, "forged") }, 5000), // not the sender
+    act(a, B, { type: "chat_delete", roomId: room, messageId: "m3" }, 6000), // mine: gone for both
+    act(a, B, { type: "chat_delete", roomId: room, messageId: "m2" }, 7000), // theirs: gone for me only
+  ];
+  assert.deepEqual(fold(a, B, log).map((m) => [m.id, m.text, m.edited]), [["m1", "UNO", true]]);
+  assert.deepEqual(fold(b, A, log).map((m) => [m.id, m.text]), [["m1", "UNO"], ["m2", "due"]]);
+  assert.deepEqual(fold(b, A, log, 1500).map((m) => m.id), ["m2"]);
 });

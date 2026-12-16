@@ -79,6 +79,21 @@ the two keys, so Liliput and Radica Messenger users write to each other.
 Not yet: Secret Chats, copies for your other devices, read marks, background
 notifications (new messages show when you open Messages or press Refresh).
 
+**Viso.** A Radica identity made with Viso works too, with the same number
+as in Radica: **Viso**, **Sign in with Viso** opens Viso on your node and
+brings back the persona and Radica's key (the seed never leaves Viso), or
+**Import Viso seed** derives one persona from the seed and keeps only its
+keys.
+
+**Edit and delete.** Tap the line above a message: your own can be edited or
+deleted for both, the other person's deleted for you. **More** clears a
+conversation or takes it off the list (it comes back with a new message).
+
+**Backup on Freenet.** **Save** puts the same data as Settings, Export data,
+encrypted with your key, in a Freenet log only your number writes to;
+**Restore** brings it back on any phone with the same number. The key itself
+is never in it.
+
 **Your key is your number.** Whoever has it reads your messages and writes as
 you. It is not in Liliput's backup file nor in Android's backups: **Key**,
 **Copy key** puts it on the clipboard to keep somewhere safe; lose the phone
@@ -92,7 +107,7 @@ without it and the number is gone.
 - Weather city and unit.
 - **Backup**: export everything Liliput keeps (settings, Home, mini-app data,
   alarms, presets) to one JSON file, and import it back. The file is not
-  encrypted.
+  encrypted. Messages can also keep an encrypted copy on Freenet.
 - **About**: source code, about me, donation link.
 
 ## Permissions
