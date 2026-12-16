@@ -15,7 +15,9 @@ Home app). Android 7.0 or newer.
 - `liliput-full-<version>.apk`: adds Notifications and Chats (notification access).
   Google Play Protect blocks sideloaded apps that ask for notification
   access: install it with `adb install`, or turn off "Scan apps with Play
-  Protect" in the Play Store while you install it.
+  Protect" in the Play Store while you install it (turn it back on after).
+  If Android then greys out notification access as a restricted setting:
+  Settings, Apps, Liliput, menu, **Allow restricted settings**.
 
 Both are the same app, so one installs over the other and keeps your data.
 
@@ -25,7 +27,8 @@ Both are the same app, so one installs over the other and keeps your data.
   TODAY box (calendar events, habits done, next Days entry, unread
   notifications) and 4-day WEATHER (Open-Meteo, city set in Settings);
   up to 20 apps; SETTINGS / APPS.
-- **Pixel glyphs, not app icons**: hand-drawn 12x12 glyphs matched by name.
+- **Pixel glyphs, not app icons**: hand-drawn 12x12 glyphs matched by name;
+  every mini app has its own (Radica, Orto and Freenet after their logos).
 - **Apps**: search; long-press an app (list or Home) for Add to Home, Focus
   code, App info and Uninstall; reorder or remove Home apps in Settings.
 - **Focus**: chosen apps ask for a random 4-digit code before they open
@@ -54,10 +57,10 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
-| Freenet | dApps from a Freenet node, opened inside Liliput |
-| Messages | encrypted messages to other Liliputs and Radica users, over Freenet: your number is a key made on the phone (see below) |
+| Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
+| Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet (see below) |
-| Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Messages number |
+| Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
@@ -105,7 +108,7 @@ notifications (new messages show when you open Messages or press Refresh).
 deleted for both, the other person's deleted for you. **More** clears a
 conversation or takes it off the list (it comes back with a new message).
 
-**Backup on Freenet.** **Save** puts the same data as Settings, Export data,
+**Backup on Freenet** (Identity). **Save** puts the same data as Settings, Export data,
 encrypted with your key, in a Freenet log only your number writes to;
 **Restore** brings it back on any phone with the same number. The key itself
 is never in it.
@@ -119,7 +122,7 @@ without it and the number is gone.
 
 Your Orto notes and calendar events, the same here and in Orto: Liliput
 opens Orto's encrypted vault on Freenet with the same keys, encryption and
-signed records as Orto. Connect with your Viso persona (if Messages holds it,
+signed records as Orto. Connect with your Viso persona (if Identity holds it,
 from Import Viso seed), **Sign in with Viso**, or Orto's own Freenet key
 (Orto, Settings, Copy secret key). Write and edit notes, add and edit events
 (date, time or all day, notes); deleting moves them to Orto's trash. **Copy
@@ -170,12 +173,13 @@ adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 
 Or open the project in Android Studio and press Run.
 
-`engine/` holds the JavaScript the native Radica and Messages screens run in
+`engine/` holds the JavaScript the native Radica, Messages, Identity and Orto screens run in
 a hidden WebView to talk to the Freenet node (Freenet's own client library;
 `messages.js` follows Radica's direct-message format and is tested against
 it). Its bundle, `app/src/main/assets/liliput-engine.js`, is committed, so
 the APK build needs no Node. `app/src/main/assets/log.wasm` is Radica's log
-contract (`ui/src/wasm/log.wasm`); the engine refuses any other build. After changing the engine:
+contract (`ui/src/wasm/log.wasm`), next to Radica's feed contract (`feed.wasm`)
+and Orto's vault contract (`orto_vault.wasm`); the engine refuses any other build. After changing the engine:
 
 ```bash
 cd engine && npm install && npm test && npm run build
@@ -205,7 +209,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt
-└── SettingsActivity.kt  palette, wallpapers, backup, about
+└── SettingsActivity.kt  palette, key sounds, wallpapers, Identity, backup, about
 ```
 
 ## Support
