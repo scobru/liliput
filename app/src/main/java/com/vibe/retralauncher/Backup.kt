@@ -25,6 +25,13 @@ object Backup {
 
     /** Writes the backup to [uri]; returns how many preference files went in. */
     fun export(c: Context, uri: Uri): Int {
+        val doc = JSONObject(toJson(c))
+        c.contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(doc.toString(1)) }
+        return doc.getJSONObject("prefs").length()
+    }
+
+    /** Every preference file but the Messages key, as one JSON document (also what Messages saves on Freenet). */
+    fun toJson(c: Context): String {
         val files = JSONObject()
         prefFiles(c).forEach { name ->
             val values = JSONObject()
@@ -45,16 +52,18 @@ object Backup {
         val doc = JSONObject().put("app", "liliput").put("format", FORMAT)
             .put("exported", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
             .put("prefs", files)
-        c.contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(doc.toString(1)) }
-        return files.length()
+        return doc.toString()
     }
 
     /**
      * Replaces the preference files found in the backup at [uri] with its content, then reschedules alarms.
      * Fails without touching anything when the file is not a Liliput backup.
      */
-    fun import(c: Context, uri: Uri): Int {
-        val text = c.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+    fun import(c: Context, uri: Uri): Int =
+        fromJson(c, c.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
+
+    /** Same as [import], from the backup's text. */
+    fun fromJson(c: Context, text: String): Int {
         val doc = JSONObject(text)
         require(doc.optString("app") == "liliput") { "Not a Liliput backup" }
         require(doc.optInt("format") in 1..FORMAT) { "Backup from a newer Liliput" }
