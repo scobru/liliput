@@ -44,7 +44,7 @@ object Lcd {
             setPadding(0, dp(context, 6), 0, dp(context, 6))
             addView(text(context, left, 17f, p.fg), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(text(context, right, 15f, p.dim))
-            onClick?.let { action -> setOnClickListener { action() } }
+            onClick?.let { action -> setOnClickListener { Sounds.key(context); action() } }
         }
 
     /** "< Title" bar that closes the activity, with an optional value on the right. */
@@ -91,7 +91,7 @@ object Lcd {
             val pad = dp(context, 10)
             setPadding(pad, pad, pad, pad)
             isClickable = true
-            setOnClickListener { onClick() }
+            setOnClickListener { Sounds.key(context); onClick() }
         }
 
     /** Equal-width keys side by side. */

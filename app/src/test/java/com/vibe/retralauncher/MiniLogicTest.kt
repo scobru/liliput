@@ -2,6 +2,7 @@ package com.vibe.retralauncher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MiniLogicTest {
@@ -260,5 +261,62 @@ class OrtoMathTest {
         assertNull(OrtoMath.start("2026-13-01", "", rome))
         assertNull(OrtoMath.start("2026-12-16", "25:00", rome))
         assertNull(OrtoMath.start("2026-12-16", "noon", rome))
+    }
+}
+
+class ChatMathTest {
+    @Test fun repostsAndEchoesMergeOnce() {
+        val a = ChatMsg(1_000, "Ann", "hi")
+        val b = ChatMsg(2_000, "Ann", "there?")
+        var h = ChatMath.merge(emptyList(), listOf(a))
+        h = ChatMath.merge(h, listOf(a, b)) // the app reposts the whole conversation
+        assertEquals(listOf(a, b), h)
+        h = ChatMath.merge(h, listOf(ChatMsg(3_000, "me", "yes")))
+        h = ChatMath.merge(h, listOf(a, b, ChatMsg(3_500, "me", "yes"))) // my reply, echoed back with the app's time
+        assertEquals(3, h.size)
+        h = ChatMath.merge(h, listOf(ChatMsg(900_000, "Ann", "hi"))) // the same words later are a new message
+        assertEquals(4, h.size)
+    }
+
+    @Test fun capAndBlank() {
+        val many = (1..250).map { ChatMsg(it * 1_000_000L, "Ann", "m$it") }
+        val h = ChatMath.merge(emptyList(), many + ChatMsg(1, "Ann", " "))
+        assertEquals(ChatMath.CAP, h.size)
+        assertEquals("m250", h.last().text)
+    }
+
+    @Test fun chats() {
+        assertEquals(true, ChatMath.isChat("com.whatsapp", null, false))
+        assertEquals(true, ChatMath.isChat("x.y", "msg", false))
+        assertEquals(false, ChatMath.isChat("com.google.android.gm", "email", false))
+    }
+}
+
+class ToneMathTest {
+    @Test fun parsesRtttl() {
+        val n = ToneMath.parse("t:d=4,o=5,b=60:a,8c#6.,p,x")
+        assertEquals(3, n.size)
+        assertEquals(440.0, n[0].hz, 0.01)
+        assertEquals(1000, n[0].ms)
+        assertEquals(1108.73, n[1].hz, 0.01)
+        assertEquals(750, n[1].ms)
+        assertEquals(0.0, n[2].hz, 0.0)
+    }
+
+    @Test fun everyTuneRendersToWav() {
+        for (t in ToneMath.tunes) {
+            val notes = ToneMath.parse(t)
+            assertTrue(t, notes.size > 4 && notes.all { it.ms > 0 })
+            val wav = ToneMath.wav(ToneMath.pcm(notes))
+            assertEquals("RIFF", String(wav, 0, 4))
+            assertTrue(wav.size > 44 + ToneMath.RATE / 2)
+        }
+    }
+
+    @Test fun squareWaveAndGap() {
+        val pcm = ToneMath.pcm(listOf(Note(1000.0, 100)))
+        assertEquals(2205, pcm.size)
+        assertTrue(pcm[0] > 0 && pcm[15] < 0) // half period is ~11 samples
+        assertEquals(0, pcm.last().toInt())
     }
 }

@@ -10,9 +10,9 @@ Download from [Releases](https://github.com/scobru/liliput/releases), install
 it, then make Liliput the default home app (Liliput Settings, Your phone,
 Home app). Android 7.0 or newer.
 
-- `liliput-<version>.apk`: everything except the Notifications mini app.
+- `liliput-<version>.apk`: everything except the Notifications and Chats mini apps.
   Installs normally.
-- `liliput-full-<version>.apk`: adds Notifications (notification access).
+- `liliput-full-<version>.apk`: adds Notifications and Chats (notification access).
   Google Play Protect blocks sideloaded apps that ask for notification
   access: install it with `adb install`, or turn off "Scan apps with Play
   Protect" in the Play Store while you install it.
@@ -46,9 +46,11 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Timer | countdown that rings through a system alarm |
 | Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
 | Radio | radio-browser.info stations, SporeFM channels, 6 presets, sleep timer, plays with the screen off |
-| Gallery | your photos as dithered pixel art; tap for full size, Colors, Share |
+| Gallery | your photos and videos as dithered pixel art; tap for full size, Colors, Play, Share |
 | Notifications | inbox, mute apps, Do not disturb (full APK only) |
+| Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
+| Ringtones | Liliput's own monophonic tunes, square wave like the old keypad phones; set one for calls, notifications or alarms; key clicks on or off |
 | Notes, Checklist, Habits | simple lists kept on the phone |
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Days | countdowns and anniversaries |
@@ -70,21 +72,35 @@ allow Liliput to install apps once, then to confirm the install; **Update**
 does the same over an installed node). If you saved a list before, press "Restore list"
 to get the new defaults.
 
+### Chats
+
+Chats keeps the messages your chat apps show in notifications, grouped by app
+and conversation, so you can read them in one place and answer where the app
+offers a reply in its notification. Kept only on the phone (not in backups),
+200 messages per chat; delete a chat with a long press or **Clear all chats**.
+It cannot see messages from before, media, chats muted in the app, or what
+you write in the app itself.
+
+### Identity
+
+Settings, **Identity** holds your Freenet number for Messages, Radica posts,
+the Freenet backup and Orto. Your number is an Ed25519 key made on the phone
+(or the key of a Radica identity you import).
+
+**Viso.** A Radica identity made with Viso works too, with the same number
+as in Radica: **Use a Viso persona**, **Sign in with Viso** opens Viso on your node and
+brings back the persona and Radica's key (the seed never leaves Viso), or
+**Import Viso seed** derives one persona from the seed and keeps only its
+keys.
+
 ### Messages
 
-Your number is an Ed25519 key made on the phone the first time (or the key of
-a Radica identity you import). Share it with **Share**; write to someone with
-their number. Messages use Radica's direct messages as they are: a Freenet log
+Share your number from Messages or Identity; write to someone with their
+number. Messages use Radica's direct messages as they are: a Freenet log
 per conversation, each message sealed with AES-GCM under the X25519 secret of
 the two keys, so Liliput and Radica Messenger users write to each other.
 Not yet: Secret Chats, copies for your other devices, read marks, background
 notifications (new messages show when you open Messages or press Refresh).
-
-**Viso.** A Radica identity made with Viso works too, with the same number
-as in Radica: **Viso**, **Sign in with Viso** opens Viso on your node and
-brings back the persona and Radica's key (the seed never leaves Viso), or
-**Import Viso seed** derives one persona from the seed and keeps only its
-keys.
 
 **Edit and delete.** Tap the line above a message: your own can be edited or
 deleted for both, the other person's deleted for you. **More** clears a
@@ -96,7 +112,7 @@ encrypted with your key, in a Freenet log only your number writes to;
 is never in it.
 
 **Your key is your number.** Whoever has it reads your messages and writes as
-you. It is not in Liliput's backup file nor in Android's backups: **Key**,
+you. It is not in Liliput's backup file nor in Android's backups: Identity,
 **Copy key** puts it on the clipboard to keep somewhere safe; lose the phone
 without it and the number is gone.
 
@@ -120,14 +136,15 @@ on the phone and out of every backup. Changes made in Orto show after
 - Weather city and unit.
 - **Backup**: export everything Liliput keeps (settings, Home, mini-app data,
   alarms, presets) to one JSON file, and import it back. The file is not
-  encrypted. Messages can also keep an encrypted copy on Freenet.
+  encrypted. Identity can also keep an encrypted copy on Freenet.
+- **Identity**: your Freenet number, its key, the Freenet backup, Orto.
 - **About**: source code, about me, donation link.
 
 ## Permissions
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos (Gallery), music (Music), notification access
+settings), photos and videos (Gallery), change system settings (Ringtones, to set the default tune), music (Music), notification access
 (Notifications), contacts, call log and phone calls (Contacts, Phone),
 notifications and exact alarms (Clock, Timer, Radio, Music), internet
 (weather, currency, radio, Freenet, Radica, Messages), install apps (Freenet
@@ -180,8 +197,9 @@ app/src/main/java/com/vibe/retralauncher/
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested
 ├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
-│   Gallery.kt, Notify.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
+│   Gallery.kt, Notify.kt, Chats.kt, Sounds.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
+├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeInstaller.kt     Freenet Android Node install from its GitHub release

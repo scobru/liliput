@@ -406,6 +406,8 @@ object Glyphs {
         "calendar" to listOf("liliput.orto"),
         "torch" to listOf("liliput.torch", "flashlight", "torch"),
         "bell" to listOf("liliput.notifications"),
+        "message" to listOf("liliput.chats"),
+        "music" to listOf("liliput.ringtones"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
         "video" to listOf("youtube", "video", "netflix", "twitch", "vlc"),
         "phone" to listOf("dialer", "phone"),
