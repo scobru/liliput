@@ -1,12 +1,13 @@
 // Liliput's engine: what the native mini apps ask the Freenet node for, run in a hidden WebView whose base URL is the
 // node. Kotlin calls LiliputEngine.call(id, method, argsJson); the answer comes back through LiliputBridge.done.
 import { getFeed } from "./radica.js";
+import { resolveHandle } from "./handles.js";
 import { newSecret, publicOf, fromVisoSeed, visoStart, visoFinish } from "./identity.js";
 import { conversations, messages, send, edit, remove, clear, forget } from "./messages.js";
 import { saveBackup, loadBackup } from "./backup.js";
 
 const methods = {
-  feed: getFeed, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
+  feed: getFeed, resolveHandle, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
   conversations, messages, send, edit, remove, clear, forget, saveBackup, loadBackup,
 };
 
