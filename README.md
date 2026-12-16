@@ -50,7 +50,6 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Notifications | inbox, mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
-| Ringtones | Liliput's own monophonic tunes, square wave like the old keypad phones; set one for calls, notifications or alarms; key clicks on or off |
 | Notes, Checklist, Habits | simple lists kept on the phone |
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Days | countdowns and anniversaries |
@@ -131,7 +130,7 @@ on the phone and out of every backup. Changes made in Orto show after
 ### Settings
 
 - 11 palettes; colors Normal / Inverted / Follow sun; contrast.
-- Hide the notification bar; pixel wallpapers (Plain, Grid, Skyline, Moon,
+- Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon,
   Globe) on Home and lock screen.
 - Weather city and unit.
 - **Backup**: export everything Liliput keeps (settings, Home, mini-app data,
@@ -144,7 +143,7 @@ on the phone and out of every backup. Changes made in Orto show after
 
 All optional, asked when you use the feature: calendar (TODAY events),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos and videos (Gallery), change system settings (Ringtones, to set the default tune), music (Music), notification access
+settings), photos and videos (Gallery), music (Music), notification access
 (Notifications), contacts, call log and phone calls (Contacts, Phone),
 notifications and exact alarms (Clock, Timer, Radio, Music), internet
 (weather, currency, radio, Freenet, Radica, Messages), install apps (Freenet

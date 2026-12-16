@@ -405,48 +405,9 @@ object ChatMath {
 /** One note of a monophonic tune: [hz] 0 is a rest. */
 data class Note(val hz: Double, val ms: Int)
 
-/**
- * Monophonic phone tunes in RTTTL ("name:d=4,o=5,b=120:8c6,8e6,4g6"), rendered as a square wave like the old
- * keypad phones. The tunes are written for Liliput.
- */
+/** Square-wave sound, like the old keypad phones. */
 object ToneMath {
     const val RATE = 22050
-
-    /** Liliput's own tunes (original melodies). */
-    val tunes = listOf(
-        "Pixel:d=8,o=5,b=160:e6,g6,c7,g6,e6,4p,d6,f6,b6,f6,d6,4p,e6,g6,c7,e7,4d7,4c7",
-        "Tram:d=8,o=5,b=140:c6,c6,p,g5,a5,p,c6,p,e6,d6,c6,4a5,p,g5,a5,c6,d6,4c6",
-        "Lime:d=16,o=6,b=125:c,e,g,c7,8p,b,g,e,c,8p,d,f,a,d7,8p,c7,a,f,d,4c",
-        "Ticket:d=8,o=5,b=180:a5,p,a5,c6,e6,p,d6,c6,a5,p,4g5,p,f5,g5,a5,c6,4d6,4p,e6,d6,c6,4a5",
-        "Ping:d=16,o=7,b=200:c,p,g6,p,c,8p,c,p,g6,p,e,4p",
-        "Wake:d=8,o=6,b=150:c,e,c,e,c,e,4g,4p,c,e,c,e,c,e,4a,4p,g,a,b,c7,4p",
-    )
-
-    private val semis = mapOf('c' to 0, 'd' to 2, 'e' to 4, 'f' to 5, 'g' to 7, 'a' to 9, 'b' to 11)
-
-    fun name(tune: String) = tune.substringBefore(':')
-
-    /** Parses RTTTL; bad notes are skipped. */
-    fun parse(tune: String): List<Note> {
-        val parts = tune.split(':')
-        if (parts.size != 3) return emptyList()
-        val defs = parts[1].split(',').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
-        val d = defs["d"]?.toIntOrNull() ?: 4
-        val o = defs["o"]?.toIntOrNull() ?: 5
-        val whole = 240_000.0 / (defs["b"]?.toIntOrNull() ?: 63)
-        val re = Regex("""^(\d*)([a-gp])(#?)(\.?)(\d?)(\.?)$""")
-        return parts[2].split(',').mapNotNull { raw ->
-            val m = re.find(raw.trim().lowercase()) ?: return@mapNotNull null
-            val (len, n, sharp, dot1, oct, dot2) = m.destructured
-            var ms = whole / (len.toIntOrNull() ?: d)
-            if (dot1.isNotEmpty() || dot2.isNotEmpty()) ms *= 1.5
-            val hz = if (n == "p") 0.0 else {
-                val key = (oct.toIntOrNull() ?: o) * 12 + semis.getValue(n[0]) + (if (sharp.isEmpty()) 0 else 1)
-                440.0 * Math.pow(2.0, (key - 57) / 12.0) // a4 = key 57
-            }
-            Note(hz, ms.toInt())
-        }
-    }
 
     /** Square wave, with a short gap after each note so repeats are heard. */
     fun pcm(notes: List<Note>, volume: Double = 0.3): ShortArray {
@@ -461,16 +422,5 @@ object ToneMath {
             }
         }
         return out.toShortArray()
-    }
-
-    /** 16-bit mono PCM WAV file. */
-    fun wav(pcm: ShortArray): ByteArray {
-        val data = pcm.size * 2
-        val b = java.nio.ByteBuffer.allocate(44 + data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.put("RIFF".toByteArray()).putInt(36 + data).put("WAVE".toByteArray())
-        b.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2).putShort(2).putShort(16)
-        b.put("data".toByteArray()).putInt(data)
-        pcm.forEach { b.putShort(it) }
-        return b.array()
     }
 }
