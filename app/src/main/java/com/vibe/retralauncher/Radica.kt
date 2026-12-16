@@ -4,7 +4,10 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Radica reader: a persona's profile and posts, and the people they follow, read from Freenet. Text only. */
+/**
+ * Radica: the global feed, personas' profiles and posts and the people they follow, read from Freenet; posting
+ * thoughts with the Messages number. Text only.
+ */
 class RadicaActivity : LcdScreen() {
     override val screenTitle = "Radica"
     private val prefs by lazy { getSharedPreferences("radica", MODE_PRIVATE) }
@@ -17,6 +20,10 @@ class RadicaActivity : LcdScreen() {
     private val errors = HashMap<String, String>()
     private val loading = HashSet<String>()
     private var showFollowing = false
+    private var global: JSONArray? = null // newest posts of people seen on Radica
+    private var globalNote: String? = null // loading or error line for the global feed
+    private var posting = false
+    private var draft: android.widget.EditText? = null
 
     override fun build() {
         val key = stack.lastOrNull() ?: return home()
@@ -33,6 +40,7 @@ class RadicaActivity : LcdScreen() {
     }
 
     private fun home() {
+        postBox()
         val box = Lcd.box(this, p, "Open a persona")
         val field = Lcd.input(this, p, "@handle, Radica key or profile link")
         box.addView(field)
@@ -54,6 +62,84 @@ class RadicaActivity : LcdScreen() {
             list.addView(Lcd.row(this, p, o.getString("name").take(26), ">") { open(o.getString("key")) })
         }
         add(list)
+        globalBox()
+    }
+
+    private fun postBox() {
+        val box = Lcd.box(this, p, "Post")
+        val who = MessagesKey.who(this)
+        if (who == null) {
+            box.addView(wrapped("To post, make your number in Messages: it is your Radica identity too.", p.dim))
+            box.addView(Lcd.keyRow(this, p, listOf("Open Messages"), 15f) { startActivity(android.content.Intent(this, MessagesActivity::class.java)) })
+        } else {
+            val old = draft?.text?.toString().orEmpty() // a redraw must not drop what is being typed
+            val field = Lcd.input(this, p, "What are you thinking?").apply { setText(old) }
+            draft = field
+            box.addView(field)
+            box.addView(Lcd.keyRow(this, p, listOf(if (posting) "Posting…" else "Post"), 15f) {
+                val text = field.text.toString()
+                if (!posting && text.isNotBlank()) publish(who, text)
+            })
+        }
+        add(box)
+    }
+
+    private fun publish(who: JSONObject, text: String) {
+        posting = true; render()
+        engine.call("publish", JSONArray().put(who).put(text)) { r ->
+            posting = false
+            if (isDestroyed) return@call
+            r.onSuccess {
+                draft?.setText("")
+                val post = JSONObject(it)
+                MessagesKey.number(this)?.let { me -> feeds.remove(me) } // read again when opened
+                global = (global ?: JSONArray()).let { g ->
+                    JSONArray().put(JSONObject().put("id", post.getString("id")).put("author", post.getString("author"))
+                        .put("caption", post.getString("caption")).put("timestamp", post.getLong("timestamp"))).also { n ->
+                        for (i in 0 until g.length()) n.put(g.get(i))
+                    }
+                }
+                Toast.makeText(this, "Posted on Radica", Toast.LENGTH_SHORT).show()
+            }.onFailure { Toast.makeText(this, "Could not post: ${it.message}", Toast.LENGTH_LONG).show() }
+            render()
+        }
+    }
+
+    private fun globalBox() {
+        val box = Lcd.box(this, p, "Global")
+        val posts = global
+        if (posts == null && globalNote == null) root.post { if (global == null && globalNote == null) loadGlobal() } // not inside this render
+        globalNote?.let { box.addView(wrapped(it, p.dim)) }
+        if (posts != null) {
+            if (posts.length() == 0) box.addView(wrapped("No posts found yet.", p.dim))
+            for (i in 0 until posts.length()) {
+                val post = posts.getJSONObject(i)
+                val author = post.getString("author")
+                val name = post.optString("name").takeIf { it.isNotBlank() } ?: RadicaMath.short(author)
+                val comments = post.optInt("comments").takeIf { it > 0 }?.let { " · $it comments" } ?: ""
+                box.addView(Lcd.text(this, "${name.take(24)} · ${RadicaMath.date(post.optLong("timestamp"))}$comments  >", 13f, p.dim).apply {
+                    setPadding(0, Lcd.dp(this@RadicaActivity, 8), 0, 0)
+                    setOnClickListener { open(author) }
+                })
+                box.addView(wrapped(post.optString("caption"), p.fg))
+            }
+        }
+        box.addView(Lcd.keyRow(this, p, listOf("Refresh"), 15f) { loadGlobal() })
+        add(box)
+    }
+
+    private fun loadGlobal() {
+        globalNote = "Reading who is on Radica, then their posts…"; render()
+        val extra = JSONArray()
+        MessagesKey.number(this)?.let { extra.put(it) }
+        val people = people()
+        for (i in 0 until people.length()) extra.put(people.getJSONObject(i).getString("key"))
+        engine.call("globalFeed", JSONArray().put(extra)) { r ->
+            if (isDestroyed) return@call
+            r.onSuccess { global = JSONArray(it); globalNote = null }
+                .onFailure { globalNote = "Could not read the global feed: ${it.message}. Is the Freenet node running?" }
+            if (stack.isEmpty()) render()
+        }
     }
 
     private fun persona(key: String, feed: JSONObject) {

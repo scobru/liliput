@@ -5,6 +5,8 @@ import {
 } from "@freenetorg/freenet-stdlib";
 import { ContractCodeT } from "@freenetorg/freenet-stdlib/common";
 import { RelatedContractsT } from "@freenetorg/freenet-stdlib/client-request";
+import { blake3 } from "@noble/hashes/blake3.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 const TIMEOUT_MS = 15000;
 const asBytes = (b) => Array.from(b);
@@ -54,4 +56,17 @@ export async function putJson(key, code, params, value) {
 export async function updateJson(key, value) {
   const bytes = asBytes(enc.encode(JSON.stringify(value)));
   await withTimeout((await api()).update(new UpdateRequest(key, new UpdateData(UpdateDataType.DeltaUpdate, new DeltaUpdate(bytes)))));
+}
+
+const assets = new Map();
+/** A contract's code, served from the app's assets (Engine.kt), checked against the code hash its key names. */
+export function asset(file, hashHex) {
+  if (!assets.has(file))
+    assets.set(file, fetch(`/liliput-engine/${file}`).then(async (r) => {
+      if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (bytesToHex(blake3(b)) !== hashHex) throw new Error(`${file} is not the contract it should be`);
+      return b;
+    }).catch((e) => { assets.delete(file); throw e; }));
+  return assets.get(file);
 }

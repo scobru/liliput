@@ -43,6 +43,7 @@ class LiliputEngine(private val activity: Activity) {
                 when (request.url.path) {
                     "$DIR/engine.js" -> WebResourceResponse("application/javascript", "utf-8", activity.assets.open("liliput-engine.js"))
                     "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("log.wasm"))
+                    "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("feed.wasm"))
                     else -> null
                 }
 
