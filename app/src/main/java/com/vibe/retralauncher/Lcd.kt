@@ -73,6 +73,16 @@ object Lcd {
             }
         }
 
+    /** Multi-line text in the LCD font (LcdTextView draws one line only). */
+    fun wrapped(context: Context, value: String, color: Int, sp: Float = 17f) = android.widget.TextView(context).apply {
+        text = value
+        typeface = LcdTextView.font(context)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextColor(color)
+        setTextIsSelectable(true)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     /** Bordered key, as on a keypad. */
     fun key(context: Context, p: ThemeManager.Palette, label: String, sp: Float = 20f, onClick: () -> Unit) =
         text(context, label, sp, p.fg).apply {
