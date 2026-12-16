@@ -59,14 +59,17 @@ export function fromVisoSeed(seedHex, index) {
 export const CANONICAL_BASE = `http://127.0.0.1:7509${RADICA_PATH}`;
 
 /** Start "Sign in with Viso": the URL to open in Viso and what finishing needs (kept by the caller, single use). */
-export function visoStart(node, visoKey) {
+export function visoStart(node, visoKey, appKey = null) {
   const xPriv = x25519.utils.randomSecretKey();
   const epk = bytesToHex(x25519.getPublicKey(xPriv));
-  const returnUrl = `http://${node}${RADICA_PATH}`; // on the same node as Viso, so Viso derives Radica's app key
+  // on the same node as Viso, so Viso derives the app's key. Radica certificates name its canonical address; other
+  // apps (Orto) sign for the address they return to.
+  const returnUrl = `http://${node}${appKey ? `/v1/contract/web/${appKey}/` : RADICA_PATH}`;
+  const base = appKey ? returnUrl : CANONICAL_BASE;
   const challenge = `wd1.${publicOf(newSecret())}.${epk}`; // key=v1: Viso swaps in the app key it derives
   const url = `http://${node}/v1/contract/web/${visoKey}/?connect=v1&challenge=${challenge}` +
-    `&return=${encodeURIComponent(returnUrl)}&base=${encodeURIComponent(CANONICAL_BASE)}&key=v1&epk=${epk}`;
-  return { url, returnUrl, pending: { xPriv: bytesToHex(xPriv), epk } };
+    `&return=${encodeURIComponent(returnUrl)}&base=${encodeURIComponent(base)}&key=v1&epk=${epk}`;
+  return { url, returnUrl, pending: { xPriv: bytesToHex(xPriv), epk, base } };
 }
 
 /** Viso's `connect_message`: "whoiam-connect-v1" || pk || u32le len || base || u32le len || challenge || u64le ts. */
@@ -105,11 +108,11 @@ export function visoFinish(callbackUrl, pending) {
   checkNumber(persona);
   if (!/^wd1\.[0-9a-f]{64}\.[0-9a-f]+$/.test(challenge) || challenge.split(".")[2] !== pending.epk) throw new Error("This sign-in is not the one Liliput asked for. Try again.");
   if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 10 * 60 * 1000) throw new Error("The sign-in expired or the phone's clock is off. Try again.");
-  if (!ed25519.verify(hexToBytes(sig), connectMessage(hexToBytes(persona), CANONICAL_BASE, challenge, ts), hexToBytes(persona)))
+  if (!ed25519.verify(hexToBytes(sig), connectMessage(hexToBytes(persona), pending.base ?? CANONICAL_BASE, challenge, ts), hexToBytes(persona)))
     throw new Error("Viso's signature does not check out.");
   const esk = new URLSearchParams(u.hash.slice(1)).get("esk");
   if (!esk) throw new Error("Viso did not hand over Radica's key (an old Viso?).");
   const sk = openEsk(esk, pending.xPriv, challenge);
   if (publicOf(sk) !== challenge.split(".")[1]) throw new Error("The key Viso handed over does not match its signature.");
-  return { sk, persona, cert: { base: CANONICAL_BASE, challenge, ts, sig } };
+  return { sk, persona, cert: { base: pending.base ?? CANONICAL_BASE, challenge, ts, sig } };
 }

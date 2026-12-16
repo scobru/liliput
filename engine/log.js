@@ -3,7 +3,7 @@ import { ContractKey } from "@freenetorg/freenet-stdlib";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { getJson, putJson, updateJson } from "./freenet.js";
+import { asset, getJson, putJson, updateJson } from "./freenet.js";
 import { authorOf, signWith } from "./identity.js";
 import { RADICA_PATH } from "./radica.js";
 
@@ -13,7 +13,7 @@ export const LOG_CODE_HASH = "8fcda219199793fe05925782cd973175af513834eb5b7d18f3
 export const POW_BITS = 12;
 const enc = new TextEncoder();
 
-const lp = (tag, fields) => `${tag}|` + fields.map((f) => `${enc.encode(String(f)).length}:${f}`).join("");
+export const lp = (tag, fields) => `${tag}|` + fields.map((f) => `${enc.encode(String(f)).length}:${f}`).join("");
 const paramsOf = (name) => enc.encode(`radica/${name}|${RADICA_PATH}`);
 
 export function logKey(name) {
@@ -56,16 +56,7 @@ export function signEntry(who, name, body, { now = Date.now(), id, beat } = {}) 
   }
 }
 
-let logCode;
-async function code() {
-  logCode ??= fetch("/liliput-engine/log.wasm").then(async (r) => {
-    if (!r.ok) throw new Error(`log.wasm: HTTP ${r.status}`);
-    const b = new Uint8Array(await r.arrayBuffer());
-    if (bytesToHex(blake3(b)) !== LOG_CODE_HASH) throw new Error("log.wasm is not Radica's log contract");
-    return b;
-  });
-  return logCode;
-}
+const code = () => asset("log.wasm", LOG_CODE_HASH);
 
 export const entriesOf = async (name) => Object.values((await getJson(logKey(name)))?.entries ?? {});
 

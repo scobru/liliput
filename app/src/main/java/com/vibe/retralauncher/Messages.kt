@@ -1,15 +1,10 @@
 package com.vibe.retralauncher
 
 import android.app.AlertDialog
-import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -286,38 +281,8 @@ class MessagesActivity : LcdScreen() {
 
     /** Opens Viso on the node; it sends the user back to Radica's address with the persona and Radica's key. */
     private fun visoSignIn() {
-        val node = getSharedPreferences("freenet", MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
-        busy = "Opening Viso…"; error = null; render()
-        engine.call("visoStart", JSONArray().put(node).put(VISO)) { r ->
-            busy = null; render()
-            r.onSuccess { s -> showViso(JSONObject(s)) }.onFailure(::fail)
-        }
-    }
-
-    private fun showViso(start: JSONObject) {
-        val back = start.getString("returnUrl")
-        val pending = start.getJSONObject("pending")
-        val dialog = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
-        val web = WebView(this)
-        var caught = false
-        fun catch(url: String): Boolean {
-            if (caught || !url.startsWith(back) || !url.contains("viso=")) return false
-            caught = true
-            dialog.dismiss()
-            busy = "Checking Viso's answer…"; render()
-            engine.call("visoFinish", JSONArray().put(url).put(pending)) { r -> r.onSuccess { s -> keep(JSONObject(s)) }.onFailure(::fail) }
-            return true
-        }
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = catch(request.url.toString())
-            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { if (catch(url)) view.stopLoading() }
-        }
-        dialog.setContentView(web)
-        dialog.setOnDismissListener { web.destroy() }
-        web.loadUrl(start.getString("url"))
-        dialog.show()
+        error = null
+        VisoSignIn.start(this, engine, null, { busy = it; render() }) { r -> r.onSuccess(::keep).onFailure(::fail) }
     }
 
     /** Keeps an identity from Viso: the persona is the number. */
@@ -410,10 +375,6 @@ class MessagesActivity : LcdScreen() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (peer != null) { peer = null; field = null; error = null; render() } else super.onBackPressed()
-    }
-
-    companion object {
-        const val VISO = "GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac"
     }
 
     override fun onDestroy() {

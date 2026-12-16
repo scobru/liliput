@@ -2,4 +2,5 @@
 <!-- The Messages key (your Liliput number) never leaves the phone in a backup: export it by hand in Messages. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="liliput_key.xml" />
+    <exclude domain="sharedpref" path="orto_key.xml" />
 </full-backup-content>

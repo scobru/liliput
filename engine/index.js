@@ -2,12 +2,14 @@
 // node. Kotlin calls LiliputEngine.call(id, method, argsJson); the answer comes back through LiliputBridge.done.
 import { getFeed } from "./radica.js";
 import { resolveHandle } from "./handles.js";
+import { publish, globalFeed } from "./posts.js";
+import { list as ortoList, put as ortoPut, fromPersona as ortoFromPersona } from "./orto.js";
 import { newSecret, publicOf, fromVisoSeed, visoStart, visoFinish } from "./identity.js";
 import { conversations, messages, send, edit, remove, clear, forget } from "./messages.js";
 import { saveBackup, loadBackup } from "./backup.js";
 
 const methods = {
-  feed: getFeed, resolveHandle, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
+  feed: getFeed, resolveHandle, publish, globalFeed, ortoList, ortoPut, ortoFromPersona, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
   conversations, messages, send, edit, remove, clear, forget, saveBackup, loadBackup,
 };
 
