@@ -40,6 +40,9 @@ class NotifyService : NotificationListenerService() {
                 .sortedByDescending { it.postTime }
         }.getOrDefault(emptyList())
 
+        /** Every active notification, for Chats' reply and open. */
+        fun all(): List<StatusBarNotification> = runCatching { instance?.activeNotifications.orEmpty().toList() }.getOrDefault(emptyList())
+
         fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
         fun clearAll() { runCatching { instance?.cancelAllNotifications() } }
 
@@ -58,6 +61,7 @@ class NotifyService : NotificationListenerService() {
     override fun onInterruptionFilterChanged(interruptionFilter: Int) { onChange?.invoke() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        ChatStore.record(this, sbn) // before muting: a muted app's messages still reach Chats
         if (sbn.isClearable && sbn.packageName in muted(this)) cancelNotification(sbn.key)
         onChange?.invoke()
     }

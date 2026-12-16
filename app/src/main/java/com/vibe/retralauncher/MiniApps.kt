@@ -21,7 +21,9 @@ object MiniApps {
         "Contacts" to ContactsActivity::class.java,
         "Clock" to ClockActivity::class.java,
         "Notifications" to NotificationsActivity::class.java,
+        "Chats" to ChatsActivity::class.java,
         "Torch" to TorchActivity::class.java,
+        "Ringtones" to RingtonesActivity::class.java,
         "Notes" to NotesActivity::class.java,
         "Checklist" to ChecklistActivity::class.java,
         "Habits" to HabitsActivity::class.java,
@@ -39,7 +41,7 @@ object MiniApps {
         "Web" to WebActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java
-    ).filter { BuildConfig.NOTIFICATIONS || it.second != NotificationsActivity::class.java }
+    ).filter { BuildConfig.NOTIFICATIONS || (it.second != NotificationsActivity::class.java && it.second != ChatsActivity::class.java) }
 
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
 

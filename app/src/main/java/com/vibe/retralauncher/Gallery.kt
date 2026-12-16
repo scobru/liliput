@@ -25,13 +25,15 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import java.util.concurrent.Executors
 
-/** Photos on the phone, shown as two-tone dithered pixel art in the theme colors. */
+/** Photos and videos on the phone, shown as two-tone dithered pixel art in the theme colors; videos play here. */
 class GalleryActivity : LcdScreen() {
     override val screenTitle = "Gallery"
     override val scrolls = false
 
-    private class Photo(val id: Long, val orientation: Int) {
-        val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+    private class Photo(val id: Long, val orientation: Int, val added: Long, val video: Boolean = false, val duration: Long = 0) {
+        val uri: Uri get() = ContentUris.withAppendedId(
+            if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        val key: Long get() = if (video) -id - 1 else id // image and video ids can collide
     }
 
     private var photos: List<Photo> = emptyList()
@@ -40,9 +42,11 @@ class GalleryActivity : LcdScreen() {
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private val cache = LruCache<Long, Bitmap>(400) // 48x48 tiles, about 9 KB each
+    private var playing = false
 
-    private val permission =
-        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+    private val permissions =
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
     override fun headerRight() = if (photos.isEmpty()) "" else "${photos.size}"
 
@@ -58,11 +62,11 @@ class GalleryActivity : LcdScreen() {
 
     override fun build() {
         if (!allowed()) {
-            add(Lcd.text(this, "Gallery needs access to your photos. Nothing leaves the phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow photos")) { requestPermissions(arrayOf(permission), 1) })
+            add(Lcd.text(this, "Gallery needs access to your photos and videos. Nothing leaves the phone.", 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf("Allow photos")) { requestPermissions(permissions, 1) })
             return
         }
-        if (photos.isEmpty()) { add(Lcd.text(this, "No photos yet", 16f, p.dim)); return }
+        if (photos.isEmpty()) { add(Lcd.text(this, "No photos or videos yet", 16f, p.dim)); return }
         viewing?.let { viewer(it); return }
         root.addView(GridView(this).apply {
             numColumns = 3
@@ -71,48 +75,63 @@ class GalleryActivity : LcdScreen() {
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             adapter = Tiles()
-            setOnItemClickListener { _, _, pos, _ -> viewing = pos; render() }
+            setOnItemClickListener { _, _, pos, _ -> viewing = pos; playing = false; render() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this@GalleryActivity, 8) })
     }
 
     private fun viewer(i: Int) {
         val photo = photos[i]
+        val mime = if (photo.video) "video/*" else "image/*"
+        val area = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this@GalleryActivity, 8) }
+        if (photo.video && playing) {
+            // in colour: dithering every frame is more than a phone wants to do
+            root.addView(android.widget.VideoView(this).apply {
+                setVideoURI(photo.uri)
+                setOnPreparedListener { start() }
+                setOnCompletionListener { playing = false; render() }
+                setOnClickListener { if (isPlaying) pause() else start() }
+                contentDescription = "Video ${i + 1} of ${photos.size}, tap to pause"
+            }, area)
+        }
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Photo ${i + 1} of ${photos.size}"
+            contentDescription = "${if (photo.video) "Video" else "Photo"} ${i + 1} of ${photos.size}"
         }
-        root.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Lcd.dp(this@GalleryActivity, 8) })
-        add(Lcd.text(this, "${i + 1} / ${photos.size}", 14f, p.dim).apply { centered = true })
-        add(Lcd.keyRow(this, p, listOf("<", if (colors) "LCD" else "Colors", ">")) { key ->
+        if (!(photo.video && playing)) root.addView(image, area)
+        val length = if (photo.video) " · video ${photo.duration / 60000}:${"%02d".format(photo.duration / 1000 % 60)}" else ""
+        add(Lcd.text(this, "${i + 1} / ${photos.size}$length", 14f, p.dim).apply { centered = true })
+        add(Lcd.keyRow(this, p, listOf("<", if (photo.video) (if (playing) "Stop" else "Play") else if (colors) "LCD" else "Colors", ">")) { key ->
             when (key) {
-                "<" -> viewing = (i - 1 + photos.size) % photos.size
-                ">" -> viewing = (i + 1) % photos.size
+                "<" -> { viewing = (i - 1 + photos.size) % photos.size; playing = false }
+                ">" -> { viewing = (i + 1) % photos.size; playing = false }
+                "Play", "Stop" -> playing = !playing
                 else -> colors = !colors
             }
             render()
         })
         add(Lcd.keyRow(this, p, listOf("Share", "Open", "Grid"), 16f) { key ->
             when (key) {
-                "Share" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*")
+                "Share" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime)
                     .putExtra(Intent.EXTRA_STREAM, photo.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
                 "Open" -> runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(photo.uri, "image/*")
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(photo.uri, mime)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }
-                else -> { viewing = null; render() }
+                else -> { viewing = null; playing = false; render() }
             }
         })
+        if (photo.video && playing) return
         val pal = p
         val wantColors = colors
         pool.execute {
             val big = runCatching { load(photo, 1024) }.getOrNull() ?: return@execute
-            val shown = if (wantColors) BitmapDrawable(resources, big) else crisp(pixelate(big, 120, null, pal))
+            val shown = if (wantColors && !photo.video) BitmapDrawable(resources, big) else crisp(pixelate(big, 120, null, pal, photo.video))
             main.post { if (viewing == i) image.setImageDrawable(shown) }
         }
     }
 
     override fun onBackPressed() {
-        if (viewing != null) { viewing = null; render() } else super.onBackPressed()
+        if (viewing != null) { viewing = null; playing = false; render() } else super.onBackPressed()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -124,7 +143,7 @@ class GalleryActivity : LcdScreen() {
     private inner class Tiles : BaseAdapter() {
         override fun getCount() = photos.size
         override fun getItem(position: Int) = photos[position]
-        override fun getItemId(position: Int) = photos[position].id
+        override fun getItemId(position: Int) = photos[position].key
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val photo = photos[position]
@@ -133,38 +152,48 @@ class GalleryActivity : LcdScreen() {
                 val side = (parent as GridView).columnWidth.takeIf { it > 0 } ?: Lcd.dp(context, 100)
                 layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, side)
             }
-            v.tag = photo.id
-            v.contentDescription = "Photo ${position + 1}"
-            val hit = cache.get(photo.id)
+            v.tag = photo.key
+            v.contentDescription = "${if (photo.video) "Video" else "Photo"} ${position + 1}"
+            val hit = cache.get(photo.key)
             if (hit != null) { v.background = null; v.setImageDrawable(crisp(hit)); return v }
             v.setImageDrawable(null)
             v.setBackgroundColor(p.dim)
             val pal = p
             // shortcut: tiles scrolled past still decode; fine for a few thousand photos, add cancellation if it lags.
             pool.execute {
-                val tile = runCatching { pixelate(load(photo, 256), 48, 48, pal) }.getOrNull() ?: return@execute
-                cache.put(photo.id, tile)
-                main.post { if (v.tag == photo.id) { v.background = null; v.setImageDrawable(crisp(tile)) } }
+                val tile = runCatching { pixelate(load(photo, 256), 48, 48, pal, photo.video) }.getOrNull() ?: return@execute
+                cache.put(photo.key, tile)
+                main.post { if (v.tag == photo.key) { v.background = null; v.setImageDrawable(crisp(tile)) } }
             }
             return v
         }
     }
 
-    private fun allowed() = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    /** Photos alone are enough: a phone can grant images and not videos (Android 13+). */
+    private fun allowed() = checkSelfPermission(permissions[0]) == PackageManager.PERMISSION_GRANTED
 
     private fun query(): List<Photo> {
         val out = ArrayList<Photo>()
         contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.ORIENTATION),
-            null, null, MediaStore.Images.Media.DATE_ADDED + " DESC"
-        )?.use { c -> while (c.moveToNext()) out.add(Photo(c.getLong(0), c.getInt(1))) }
-        return out
+            arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.ORIENTATION, MediaStore.Images.Media.DATE_ADDED),
+            null, null, null
+        )?.use { c -> while (c.moveToNext()) out.add(Photo(c.getLong(0), c.getInt(1), c.getLong(2))) }
+        runCatching {
+            contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.DURATION),
+                null, null, null
+            )?.use { c -> while (c.moveToNext()) out.add(Photo(c.getLong(0), 0, c.getLong(1), video = true, duration = c.getLong(2))) }
+        }
+        return out.sortedByDescending { it.added }
     }
 
     /** Thumbnail-sized bitmap, upright, about [size] pixels on its long side. */
+    @Suppress("DEPRECATION") // Video.Thumbnails: the only way before Android 10
     private fun load(photo: Photo, size: Int): Bitmap {
         if (Build.VERSION.SDK_INT >= 29) return contentResolver.loadThumbnail(photo.uri, Size(size, size), null)
+        if (photo.video) return MediaStore.Video.Thumbnails.getThumbnail(contentResolver, photo.id, MediaStore.Video.Thumbnails.MINI_KIND, null)!!
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(photo.uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
@@ -176,8 +205,11 @@ class GalleryActivity : LcdScreen() {
         return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(photo.orientation.toFloat()) }, true)
     }
 
-    /** Scales [src] to [w] pixels wide (cropped square when [h] is given) and dithers it to the palette's two colors. */
-    private fun pixelate(src: Bitmap, w: Int, h: Int?, pal: ThemeManager.Palette): Bitmap {
+    /**
+     * Scales [src] to [w] pixels wide (cropped square when [h] is given) and dithers it to the palette's two colors;
+     * a [video] gets a play mark in the middle.
+     */
+    private fun pixelate(src: Bitmap, w: Int, h: Int?, pal: ThemeManager.Palette, video: Boolean = false): Bitmap {
         val cropped = if (h == null) src else {
             val side = minOf(src.width, src.height)
             Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
@@ -192,6 +224,17 @@ class GalleryActivity : LcdScreen() {
         val dark = if (darkIsFg) pal.fg else pal.bg
         val light = if (darkIsFg) pal.bg else pal.fg
         val out = IntArray(px.size) { if (ink[it]) dark else light }
+        if (video) {
+            // a solid play triangle with a light outline, so it reads on any picture
+            val s = maxOf(6, minOf(w, height) / 4); val cx = w / 2 - s / 3; val cy = height / 2
+            for (dx in -1..s + 1) for (dy in -s / 2 - 1..s / 2 + 1) {
+                val x = cx + dx; val y = cy + dy
+                if (x !in 0 until w || y !in 0 until height) continue
+                val inside = dx in 0..s && kotlin.math.abs(dy) * 2 <= s - dx
+                val edge = dx in -1..s + 1 && kotlin.math.abs(dy) * 2 <= s - dx + 2
+                if (inside) out[y * w + x] = dark else if (edge) out[y * w + x] = light
+            }
+        }
         return Bitmap.createBitmap(out, w, height, Bitmap.Config.ARGB_8888)
     }
 

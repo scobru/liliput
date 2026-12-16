@@ -97,6 +97,12 @@ class SettingsActivity : LcdScreen() {
         phone.addView(Lcd.row(this, p, "System settings", ">") { startActivity(Intent(Settings.ACTION_SETTINGS)) })
         add(phone)
 
+        val identity = Lcd.box(this, p, "Identity")
+        identity.addView(Lcd.row(this, p, "Freenet number", (MessagesKey.number(this)?.let { RadicaMath.short(it) } ?: "none") + " >") {
+            startActivity(Intent(this, IdentityActivity::class.java))
+        })
+        add(identity)
+
         val backup = Lcd.box(this, p, "Backup")
         backup.addView(Lcd.row(this, p, "Export data", ">") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
