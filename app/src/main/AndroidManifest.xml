@@ -173,6 +173,9 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".WelcomeActivity"
+            android:exported="false" />
+        <activity
             android:name=".IdentityActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

@@ -427,3 +427,34 @@ object ToneMath {
         return out.toShortArray()
     }
 }
+
+/** Focus streak: time since a code-locked app was last opened, in levels that take longer each time. */
+object FocusMath {
+    private const val H = 3_600_000L
+    /** Hours to reach each level. */
+    val levels = listOf(1L, 3L, 6L, 12L, 24L, 48L, 72L, 168L).map { it * H }
+
+    fun level(ms: Long) = levels.count { ms >= it }
+
+    /** How full the bar is toward the next level, 0..1 (full past the last one). */
+    fun progress(ms: Long): Double {
+        val lv = level(ms)
+        if (lv == levels.size) return 1.0
+        val from = if (lv == 0) 0L else levels[lv - 1]
+        return (ms - from).toDouble() / (levels[lv] - from)
+    }
+
+    fun bar(fraction: Double, width: Int = 10): String {
+        val n = (fraction.coerceIn(0.0, 1.0) * width).toInt()
+        return "#".repeat(n) + ".".repeat(width - n)
+    }
+
+    fun duration(ms: Long): String {
+        val h = ms / H
+        return when {
+            h < 1 -> "${ms / 60_000}m"
+            h < 24 -> "${h}h"
+            else -> "${h / 24}d ${h % 24}h"
+        }
+    }
+}

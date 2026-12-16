@@ -72,6 +72,21 @@ object Focus {
         val set = guarded(context).toMutableSet()
         if (!set.remove(pkg)) set.add(pkg)
         prefs(context).edit().putStringSet("apps", set).apply()
+        since(context) // the streak starts with the first locked app
+    }
+
+    /** When the current streak began: the last time a locked app was opened (or the first lock). */
+    fun since(context: Context): Long {
+        val p = prefs(context)
+        return p.getLong("since", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("since", it).apply() }
+    }
+
+    fun streak(context: Context) = System.currentTimeMillis() - since(context)
+    fun best(context: Context) = maxOf(prefs(context).getLong("best", 0L), streak(context))
+
+    /** A locked app was opened: keep the record, start again. */
+    fun broke(context: Context) {
+        prefs(context).edit().putLong("best", best(context)).putLong("since", System.currentTimeMillis()).apply()
     }
 }
 
@@ -114,6 +129,7 @@ class FocusActivity : LcdScreen() {
                 }
                 entry.setText(entryText())
                 if (typed == code) {
+                    Focus.broke(this)
                     try { startActivity(target.launch) } catch (e: Exception) {
                         Toast.makeText(this, "Cannot open " + target.label, Toast.LENGTH_SHORT).show()
                     }
@@ -125,6 +141,7 @@ class FocusActivity : LcdScreen() {
                 }
             })
         }
+        add(Lcd.text(this, "Streak ${FocusMath.duration(Focus.streak(this))}: opening resets it", 13f, p.dim).apply { centered = true; layoutParams = fill() })
         add(Lcd.row(this, p, "NOT NOW", "") { finish() })
     }
 
@@ -140,6 +157,15 @@ class FocusAppsActivity : LcdScreen() {
 
     override fun build() {
         add(Lcd.text(this, "Marked apps ask you to type a code before they open. Only from this launcher.", 14f, p.dim))
+        if (Focus.guarded(this).isNotEmpty()) {
+            val ms = Focus.streak(this)
+            val box = Lcd.box(this, p, "Streak")
+            box.addView(Lcd.row(this, p, "Level ${FocusMath.level(ms)}", FocusMath.duration(ms)))
+            box.addView(Lcd.text(this, FocusMath.bar(FocusMath.progress(ms), 16), 22f, p.fg))
+            box.addView(Lcd.wrapped(this, "Best: ${FocusMath.duration(Focus.best(this))}. The bar fills while you leave marked apps closed; " +
+                "each level takes longer (1h, 3h, 6h, 12h, 1d, 2d, 3d, 1 week). Opening one starts it again.", p.dim, 13f))
+            add(box)
+        }
         if (apps.isEmpty()) {
             Net.async({ AppLoader.load(this) }) { r -> apps = r.getOrDefault(emptyList()).filter { !it.pkg.startsWith("liliput.") }; if (apps.isNotEmpty()) render() }
             return
