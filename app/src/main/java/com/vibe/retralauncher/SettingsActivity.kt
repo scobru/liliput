@@ -41,6 +41,7 @@ class SettingsActivity : LcdScreen() {
         screen.addView(Lcd.row(this, p, "Hide the notification bar", if (hide) "ON" else "OFF") {
             ThemeManager.saveHideBar(this, !hide); render()
         })
+        screen.addView(Lcd.row(this, p, "Key sounds", if (Sounds.on(this)) "ON" else "OFF") { Sounds.setOn(this, !Sounds.on(this)); render() })
         add(screen)
 
         val lock = Lcd.box(this, p, "Lock screen")
