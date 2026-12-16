@@ -1,0 +1,17 @@
+{
+  "name": "liliput-engine",
+  "private": true,
+  "description": "JavaScript that Liliput's native mini apps run in a hidden WebView to talk to a Freenet node. Output: app/src/main/assets/radica-engine.js (committed, so the Gradle build needs no Node).",
+  "scripts": {
+    "build": "esbuild radica.js --bundle --minify --format=iife --target=es2019 --outfile=../app/src/main/assets/radica-engine.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@freenetorg/freenet-stdlib": "^0.4.0",
+    "@noble/hashes": "^2.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "type": "module"
+}

@@ -328,3 +328,17 @@ object MusicMath {
 
     fun time(ms: Long): String { val t = ms / 1000; return "%d:%02d".format(t / 60, t % 60) }
 }
+
+/** Radica reader: persona keys and post dates. */
+object RadicaMath {
+    private val hex64 = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+
+    /** The persona's public key in a bare key or any text holding one (a profile link); null otherwise. */
+    fun ownerKey(input: String): String? = hex64.find(input)?.value?.lowercase()
+
+    fun short(key: String) = key.take(8) + "…"
+
+    /** Radica timestamps are milliseconds. */
+    fun date(ms: Long, zone: TimeZone = TimeZone.getDefault()): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = zone }.format(java.util.Date(ms))
+}

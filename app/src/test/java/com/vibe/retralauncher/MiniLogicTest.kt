@@ -212,3 +212,21 @@ class MusicMathTest {
         assertEquals("example.com", WebMath.name("https://www.example.com/x"))
     }
 }
+
+class RadicaMathTest {
+    private val key = "ab12".repeat(16)
+
+    @Test fun ownerKey() {
+        assertEquals(key, RadicaMath.ownerKey(key))
+        assertEquals(key, RadicaMath.ownerKey("  ${key.uppercase()} "))
+        assertEquals(key, RadicaMath.ownerKey("http://127.0.0.1:7509/v1/contract/web/Ex88/#/profile/$key"))
+        assertNull(RadicaMath.ownerKey(key.drop(1)))
+        assertNull(RadicaMath.ownerKey(key + "0")) // 65 hex digits is not a key
+        assertNull(RadicaMath.ownerKey("Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw"))
+    }
+
+    @Test fun date() {
+        assertEquals("2026-12-16 14:30", RadicaMath.date(1797431400000, java.util.TimeZone.getTimeZone("UTC")))
+        assertEquals("ab12ab12…", RadicaMath.short(key))
+    }
+}

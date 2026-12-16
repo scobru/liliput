@@ -154,6 +154,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".RadicaActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".WebActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
