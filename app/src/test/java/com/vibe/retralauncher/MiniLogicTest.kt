@@ -296,7 +296,7 @@ class ToneMathTest {
     @Test fun parsesRtttl() {
         val n = ToneMath.parse("t:d=4,o=5,b=60:a,8c#6.,p,x")
         assertEquals(3, n.size)
-        assertEquals(440.0, n[0].hz, 0.01)
+        assertEquals(880.0, n[0].hz, 0.01) // RTTTL octave 5: a = 880 Hz
         assertEquals(1000, n[0].ms)
         assertEquals(1108.73, n[1].hz, 0.01)
         assertEquals(750, n[1].ms)
