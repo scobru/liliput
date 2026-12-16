@@ -139,8 +139,7 @@ class ChatsActivity : LcdScreen() {
             box.addView(Lcd.row(this, p, mark + c.optString("title").take(22), Calls.time(this, Date(c.optLong("last")))) {
                 open = k; ChatStore.markRead(this, k); render()
             }.apply { setOnLongClickListener { chatMenu(k, c); true } })
-            box.addView(Lcd.text(this, label(c.optString("pkg")) + (last?.let { " · ${if (it.from == "me") "me" else it.from}: ${it.text}" } ?: ""), 13f, p.dim)
-                .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            box.addView(Lcd.text(this, (label(c.optString("pkg")) + (last?.let { " · ${if (it.from == "me") "me" else it.from}: ${it.text}" } ?: "")).replace('\n', ' ').take(40), 13f, p.dim))
         }
         add(box)
         if (chats.isNotEmpty()) add(Lcd.row(this, p, "Clear all chats", "") {
