@@ -300,3 +300,10 @@ class ToneMathTest {
         assertEquals(0, pcm.last().toInt())
     }
 }
+
+class SporeFmUrlTest {
+    @Test fun relativeSourcesResolveOnSporeFm() {
+        assertEquals("https://sporefm.scobrudot.dev/freetunes/Abc/0.mp3", SporeFm.url("/freetunes/Abc/0.mp3"))
+        assertEquals("https://example.org/a.mp3", SporeFm.url("https://example.org/a.mp3"))
+    }
+}

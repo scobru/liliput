@@ -48,7 +48,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Clock | Liliput alarms (repeat days, snooze, lock-screen ringing screen) or system alarms; world clocks |
 | Timer | countdown that rings through a system alarm |
 | Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
-| Radio | radio-browser.info stations, SporeFM channels, 6 presets, sleep timer, plays with the screen off |
+| Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
 | Gallery | your photos and videos as dithered pixel art; tap for full size, Colors, Play, Share |
 | Notifications | inbox, mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |

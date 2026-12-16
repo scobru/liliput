@@ -74,7 +74,7 @@ class RadioService : Service() {
             val arr = JSONObject(Net.get("${SporeFm.BASE}/playlists/${Net.enc(channel)}.json")).getJSONArray("tracks")
             val tracks = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
                 SporeFm.Track(it.optString("key"), it.optString("title", "Untitled"), it.optString("artist"),
-                    it.optString("license"), it.optDouble("duration", 0.0), it.optString("src"))
+                    it.optString("license"), it.optDouble("duration", 0.0), SporeFm.url(it.optString("src")))
             }
             SporeFm.shuffle(tracks, channel)
         }) { r ->

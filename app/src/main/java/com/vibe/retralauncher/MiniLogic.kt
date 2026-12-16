@@ -182,6 +182,9 @@ object SporeFm {
 
     data class Track(val key: String, val title: String, val artist: String, val license: String, val duration: Double, val src: String)
 
+    /** A track's address: FreeTunes tracks are served by SporeFM itself, by path ("/freetunes/<release>/<n>.mp3"). */
+    fun url(src: String): String = java.net.URI("$BASE/").resolve(src).toString()
+
     /** Same order as schedule.js `shuffle`: mulberry32 seeded from the channel id; Int overflow matches Math.imul. */
     fun shuffle(tracks: List<Track>, seedText: String): List<Track> {
         var seed = 0
