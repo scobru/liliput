@@ -13,6 +13,9 @@ object OrtoKey {
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun id(c: Context): JSONObject? = prefs(c).getString("id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
     fun save(c: Context, id: JSONObject?) = prefs(c).edit().apply { if (id == null) clear() else putString("id", id.toString()) }.commit()
+    /** Orto's events as last read, for the Calendar mini app; kept with the key, out of backups, cleared on disconnect. */
+    fun events(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrDefault(JSONArray())
+    fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
 }
 
 /**
@@ -231,7 +234,7 @@ class OrtoActivity : LcdScreen() {
     private fun reload(id: JSONObject) {
         val coll = if (tab == "Notes") "vault" else "calendar"
         val label = if (notes == null && events == null) "Opening your Orto vault… (the first time takes a few seconds)" else "Reading Orto…"
-        ask(label, "ortoList", JSONArray().put(id).put(coll)) { if (coll == "vault") notes = JSONArray(it) else events = JSONArray(it) }
+        ask(label, "ortoList", JSONArray().put(id).put(coll)) { if (coll == "vault") notes = JSONArray(it) else events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) } }
     }
 
     private fun write(id: JSONObject, coll: String, items: JSONArray, done: String) =

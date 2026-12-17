@@ -29,6 +29,7 @@ object MiniApps {
         "Calculator" to CalculatorActivity::class.java,
         "Converter" to ConverterActivity::class.java,
         "Timer" to TimerActivity::class.java,
+        "Calendar" to CalendarActivity::class.java,
         "Days" to DaysActivity::class.java,
         "Currency" to CurrencyActivity::class.java,
         "Music" to MusicActivity::class.java,

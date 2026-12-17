@@ -328,3 +328,27 @@ class FocusMathTest {
         assertEquals("2d 3h", FocusMath.duration(51 * h))
     }
 }
+
+class CalendarMathTest {
+    @Test fun monthGrid() {
+        // December 2026 starts on a Tuesday
+        val mon = CalendarMath.monthCells(2026, 11, java.util.Calendar.MONDAY)
+        assertEquals(listOf(null, 1, 2, 3, 4, 5, 6), mon.take(7))
+        assertEquals(35, mon.size)
+        assertEquals(31, mon.filterNotNull().last())
+        val sun = CalendarMath.monthCells(2026, 11, java.util.Calendar.SUNDAY)
+        assertEquals(listOf(null, null, 1), sun.take(3))
+        assertEquals(0, sun.size % 7)
+        // February 2026 starts on a Sunday and fills exactly 4 weeks
+        assertEquals(28, CalendarMath.monthCells(2026, 1, java.util.Calendar.SUNDAY).size)
+    }
+
+    @Test fun dayKeys() {
+        val rome = java.util.TimeZone.getTimeZone("Europe/Rome")
+        val utcMidnight = 1797552000000L // 2026-12-18T00:00Z
+        assertEquals("2026-12-18", CalendarMath.dayKey(utcMidnight, true, rome))
+        assertEquals("2026-12-18", CalendarMath.dayKey(utcMidnight, false, rome)) // 01:00 in Rome
+        assertEquals("2026-12-17", CalendarMath.dayKey(utcMidnight, false, java.util.TimeZone.getTimeZone("America/New_York")))
+        assertEquals("2026-01-05", CalendarMath.dayKey(2026, 0, 5))
+    }
+}
