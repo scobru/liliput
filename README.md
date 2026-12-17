@@ -26,7 +26,7 @@ Both are the same app, so one installs over the other and keeps your data.
 - **Home**: date, temperature and battery; TIME / STEPS / ALARM strip;
   TODAY box (calendar events, habits done, next Days entry, unread
   notifications) and 4-day WEATHER (Open-Meteo, city set in Settings);
-  up to 20 apps; SETTINGS / APPS.
+  up to 40 apps (the grid scrolls); SETTINGS / APPS.
 - **Pixel glyphs, not app icons**: hand-drawn 12x12 glyphs matched by name;
   every mini app has its own (Radica, Orto and Freenet after their logos).
 - **Apps**: search; long-press an app (list or Home) for Add to Home, Focus
@@ -136,7 +136,9 @@ on the phone and out of every backup. Changes made in Orto show after
 
 ### Settings
 
-- 11 palettes; colors Normal / Inverted / Follow sun; contrast.
+- Style: **Retro** (pixel font and glyphs) or **Modern** (system font, app icons,
+  rounded cards, after Samsung's One UI).
+- 13 palettes (One UI Light and Dark included); colors Normal / Inverted / Follow sun; contrast.
 - Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon,
   Globe) on Home and lock screen.
 - Weather city and unit.

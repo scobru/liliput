@@ -15,11 +15,14 @@ object ThemeManager {
     private const val KEY_MODE = "color_mode"
     private const val KEY_CONTRAST = "contrast"
     private const val KEY_HIDE_BAR = "hide_bar"
-    const val MAX_PINS = 20
+    private const val KEY_STYLE = "style"
+    const val MAX_PINS = 40
 
     data class Palette(val name: String, val bg: Int, val fg: Int, val dimT: Float = 0.45f) {
         /** Secondary text and rules: fg blended toward bg. */
         val dim: Int get() = blend(fg, bg, dimT)
+        /** Fill of the rounded cards in the Modern style: near white on light backgrounds, a lifted grey on dark. */
+        val card: Int get() = if (luma(bg) > 140) blend(bg, Color.WHITE, 0.85f) else blend(bg, fg, 0.1f)
     }
 
     val themes: List<Palette> = listOf(
@@ -33,8 +36,13 @@ object ThemeManager {
         Palette("Paper", parse("#ECE8DC"), parse("#1C1C1C")),
         Palette("Terminal", parse("#061A0C"), parse("#6FE08B")),
         Palette("Crash", parse("#0A10B0"), parse("#D8DCF5")),
-        Palette("Pocket", parse("#C9CE85"), parse("#2A2E1E"))
+        Palette("Pocket", parse("#C9CE85"), parse("#2A2E1E")),
+        Palette("One UI Light", parse("#F2F2F2"), parse("#111111")),
+        Palette("One UI Dark", parse("#000000"), parse("#F5F5F5"))
     )
+
+    /** Retro: VT323, pixel glyphs, 1px borders. Modern: system sans, app icons, rounded cards (after Samsung's One UI). */
+    val styles = listOf("Retro", "Modern")
 
     /** Colors: as the theme, swapped, or swapped between sunset and sunrise. */
     val modes = listOf("Normal", "Inverted", "Follow sun")
@@ -48,6 +56,11 @@ object ThemeManager {
     fun contrast(context: Context): Int = prefs(context).getInt(KEY_CONTRAST, 3).coerceIn(1, 5)
 
     fun hideBar(context: Context): Boolean = prefs(context).getBoolean(KEY_HIDE_BAR, false)
+
+    fun modern(context: Context): Boolean = prefs(context).getInt(KEY_STYLE, 0) == 1
+
+    /** Sans text looks larger than VT323 at the same size, so Modern scales every size down. */
+    fun textScale(context: Context): Float = if (modern(context)) 0.8f else 1f
 
     fun current(context: Context): Palette {
         val base = themes[themeIndex(context)]
@@ -64,6 +77,12 @@ object ThemeManager {
     fun saveMode(context: Context, mode: Int) = put(context) { putInt(KEY_MODE, mode) }
     fun saveContrast(context: Context, value: Int) = put(context) { putInt(KEY_CONTRAST, value.coerceIn(1, 5)) }
     fun saveHideBar(context: Context, hide: Boolean) = put(context) { putBoolean(KEY_HIDE_BAR, hide) }
+
+    /** Switching to Modern also picks One UI Light, unless a One UI palette is already chosen. */
+    fun saveStyle(context: Context, style: Int) {
+        put(context) { putInt(KEY_STYLE, style) }
+        if (style == 1 && !themes[themeIndex(context)].name.startsWith("One UI")) saveTheme(context, themes.indexOfFirst { it.name == "One UI Light" })
+    }
 
     /** Ordered package names pinned to the home grid. */
     fun pins(context: Context): List<String> =

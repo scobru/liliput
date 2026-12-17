@@ -46,7 +46,10 @@ class LcdTextView @JvmOverloads constructor(
     }
 
     fun setSizeSp(sp: Float) {
-        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        val modern = ThemeManager.modern(context)
+        // Modern: titles in medium weight, as One UI does
+        paint.typeface = if (modern && sp >= 20f) Typeface.create("sans-serif-medium", Typeface.NORMAL) else font(context)
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * ThemeManager.textScale(context), resources.displayMetrics)
         requestLayout()
     }
 
@@ -65,7 +68,8 @@ class LcdTextView @JvmOverloads constructor(
 
     companion object {
         private var cached: Typeface? = null
-        fun font(context: Context): Typeface =
-            cached ?: Typeface.createFromAsset(context.assets, "vt323.ttf").also { cached = it }
+        /** VT323 in the Retro style, the system sans in Modern. */
+        fun font(context: Context): Typeface = if (ThemeManager.modern(context)) Typeface.SANS_SERIF
+            else cached ?: Typeface.createFromAsset(context.assets, "vt323.ttf").also { cached = it }
     }
 }

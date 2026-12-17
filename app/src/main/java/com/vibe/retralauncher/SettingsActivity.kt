@@ -17,6 +17,11 @@ class SettingsActivity : LcdScreen() {
 
     override fun build() {
         val screen = Lcd.box(this, p, "Screen")
+        val style = if (ThemeManager.modern(this)) 1 else 0
+        screen.addView(Lcd.text(this, "Style", 17f, p.fg))
+        screen.addView(Lcd.keyRow(this, p, ThemeManager.styles.mapIndexed { i, m -> if (i == style) "[$m]" else m }, 15f) { key ->
+            ThemeManager.saveStyle(this, ThemeManager.styles.indexOf(key.trim('[', ']'))); render()
+        })
         screen.addView(Lcd.row(this, p, "Theme", ThemeManager.themes[ThemeManager.themeIndex(this)].name + " >") {
             val names = ThemeManager.themes.map { it.name }.toTypedArray()
             AlertDialog.Builder(this).setSingleChoiceItems(names, ThemeManager.themeIndex(this)) { d, i ->
@@ -51,7 +56,7 @@ class SettingsActivity : LcdScreen() {
         val art = Wallpapers.art(this, Wallpapers.names[wallpaper], p)
         lock.addView(ImageView(this).apply {
             setImageDrawable(BitmapDrawable(resources, art).apply { isFilterBitmap = false })
-            background = Lcd.border(this@SettingsActivity, p.fg)
+            background = Lcd.border(this@SettingsActivity, p)
             contentDescription = "Wallpaper preview"
         }, LinearLayout.LayoutParams(Lcd.dp(this, 90), Lcd.dp(this, 90) * art.height / art.width).apply {
             gravity = Gravity.CENTER_HORIZONTAL; topMargin = Lcd.dp(this@SettingsActivity, 4)

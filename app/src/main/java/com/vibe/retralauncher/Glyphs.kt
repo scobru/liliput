@@ -529,9 +529,11 @@ class GlyphView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cell = minOf(width, height) / Glyphs.SIZE.toFloat()
-        val ox = (width - cell * Glyphs.SIZE) / 2f
-        val oy = (height - cell * Glyphs.SIZE) / 2f
+        val w = width - paddingLeft - paddingRight
+        val h = height - paddingTop - paddingBottom
+        val cell = minOf(w, h) / Glyphs.SIZE.toFloat()
+        val ox = paddingLeft + (w - cell * Glyphs.SIZE) / 2f
+        val oy = paddingTop + (h - cell * Glyphs.SIZE) / 2f
         rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, c ->
                 if (c == '#') canvas.drawRect(ox + x * cell, oy + y * cell, ox + (x + 1) * cell, oy + (y + 1) * cell, paint)
