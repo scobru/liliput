@@ -126,7 +126,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private fun buildToday() {
         val box = Lcd.box(activity, p, "Today")
-        events().forEach { (time, title) -> box.addView(Lcd.row(activity, p, "$time  $title", "")) }
+        events().forEach { (time, title) -> box.addView(Lcd.row(activity, p, "$time  $title", ">") { open(CalendarActivity::class.java) }) }
         if (!calendarAllowed()) {
             box.addView(Lcd.row(activity, p, "Show calendar events", "allow >") {
                 activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
