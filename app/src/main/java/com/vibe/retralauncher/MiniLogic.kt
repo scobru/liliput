@@ -382,6 +382,34 @@ object OrtoMath {
         GregorianCalendar(tz).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 }
 
+/** Calendar: the month grid and the day an event falls on. */
+object CalendarMath {
+    /** Day numbers of [month] (0-11) laid out in weeks starting on [firstDow] (Calendar.SUNDAY..SATURDAY); null pads the edges. */
+    fun monthCells(year: Int, month: Int, firstDow: Int): List<Int?> {
+        val c = GregorianCalendar(year, month, 1)
+        val lead = (c.get(Calendar.DAY_OF_WEEK) - firstDow + 7) % 7
+        val days = c.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val cells = List<Int?>(lead) { null } + (1..days).toList()
+        return cells + List((7 - cells.size % 7) % 7) { null }
+    }
+
+    /** yyyy-mm-dd of an event start. Android stores all-day events at UTC midnight, so those are read in UTC. */
+    fun dayKey(ms: Long, allDayUtc: Boolean, tz: TimeZone = TimeZone.getDefault()): String =
+        OrtoMath.date(ms, if (allDayUtc) TimeZone.getTimeZone("UTC") else tz)
+
+    fun dayKey(year: Int, month: Int, day: Int): String = "%04d-%02d-%02d".format(year, month + 1, day)
+
+    /** What makes two events the same across the phone and Orto: day, time (none when all day), title. */
+    fun sameKey(day: String, allDay: Boolean, start: Long, title: String, tz: TimeZone = TimeZone.getDefault()): String =
+        day + "|" + (if (allDay) "" else OrtoMath.time(start, tz)) + "|" + title.trim().lowercase()
+
+    /** Items of [from] whose key is in neither [into] nor earlier in [from]. */
+    fun <T> missing(from: List<T>, into: List<T>, key: (T) -> String): List<T> {
+        val seen = into.map(key).toMutableSet()
+        return from.filter { seen.add(key(it)) }
+    }
+}
+
 /** One message of a chat, as a messaging app's notification shows it. [from] is "me" for my own. */
 data class ChatMsg(val t: Long, val from: String, val text: String)
 
