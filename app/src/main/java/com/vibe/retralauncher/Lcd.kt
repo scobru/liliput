@@ -22,18 +22,23 @@ object Lcd {
         setColor(color)
     }
 
-    fun border(context: Context, color: Int) = GradientDrawable().apply { setStroke(dp(context, 1), color) }
+    /** Retro: 1px frame in the text color. Modern: rounded filled card. */
+    fun border(context: Context, p: ThemeManager.Palette) = GradientDrawable().apply {
+        if (ThemeManager.modern(context)) { cornerRadius = dp(context, 22).toFloat(); setColor(p.card) }
+        else setStroke(dp(context, 1), p.fg)
+    }
 
     /** Bordered vertical section with an optional small caption. */
     fun box(context: Context, p: ThemeManager.Palette, caption: String?): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = border(context, p.fg)
-            val pad = dp(context, 8)
+            background = border(context, p)
+            val modern = ThemeManager.modern(context)
+            val pad = dp(context, if (modern) 16 else 8)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(context, 10) }
-            if (caption != null) addView(text(context, caption.uppercase(), 11f, p.dim))
+                .apply { topMargin = dp(context, if (modern) 14 else 10) }
+            if (caption != null) addView(if (modern) text(context, caption, 15f, p.dim) else text(context, caption.uppercase(), 11f, p.dim))
         }
 
     /** Label on the left, value on the right, whole row tappable when [onClick] is set. */
@@ -57,12 +62,12 @@ object Lcd {
     fun input(context: Context, p: ThemeManager.Palette, hint: String, multiline: Boolean = false) =
         EditText(context).apply {
             typeface = LcdTextView.font(context)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * ThemeManager.textScale(context))
             setTextColor(p.fg)
             setHintTextColor(p.dim)
             this.hint = hint
-            background = border(context, p.fg)
-            val pad = dp(context, 8)
+            background = border(context, p)
+            val pad = dp(context, if (ThemeManager.modern(context)) 14 else 8)
             setPadding(pad, pad, pad, pad)
             if (multiline) {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -77,7 +82,7 @@ object Lcd {
     fun wrapped(context: Context, value: String, color: Int, sp: Float = 17f) = android.widget.TextView(context).apply {
         text = value
         typeface = LcdTextView.font(context)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * ThemeManager.textScale(context))
         setTextColor(color)
         setTextIsSelectable(true)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -87,7 +92,7 @@ object Lcd {
     fun key(context: Context, p: ThemeManager.Palette, label: String, sp: Float = 20f, onClick: () -> Unit) =
         text(context, label, sp, p.fg).apply {
             centered = true
-            background = border(context, p.fg)
+            background = border(context, p)
             val pad = dp(context, 10)
             setPadding(pad, pad, pad, pad)
             isClickable = true

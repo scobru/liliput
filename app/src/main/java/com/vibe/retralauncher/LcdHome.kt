@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -19,6 +21,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import org.json.JSONArray
 import java.text.SimpleDateFormat
@@ -31,6 +35,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private var apps: List<AppInfo> = emptyList()
     private var p = ThemeManager.current(activity)
+    private var modern = ThemeManager.modern(activity)
     private var dateChip: LcdTextView? = null
     private var headerRight: LcdTextView? = null
     private var timeValue: LcdTextView? = null
@@ -44,9 +49,11 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     fun render() {
         p = ThemeManager.current(activity)
+        modern = ThemeManager.modern(activity)
         ThemeManager.applyWindow(activity, p)
         // The launcher window is opaque, so the system wallpaper never shows: draw the chosen one ourselves.
-        root.background = Wallpapers.homeBackground(activity, p)
+        // Modern keeps a flat background: pixel art would fight the rounded cards.
+        root.background = if (modern) ColorDrawable(p.bg) else Wallpapers.homeBackground(activity, p)
         root.removeAllViews()
         buildHeader()
         buildInfoStrip()
@@ -77,7 +84,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private fun buildHeader() {
         val row = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        dateChip = Lcd.text(activity, "", 16f, p.bg).apply {
+        dateChip = if (modern) Lcd.text(activity, "", 20f, p.fg) else Lcd.text(activity, "", 16f, p.bg).apply {
             setBackgroundColor(p.fg)
             setPadding(dp(6), 0, dp(6), 0)
         }
@@ -90,11 +97,12 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private fun buildInfoStrip() {
         val strip = LinearLayout(activity).apply {
-            background = Lcd.border(activity, p.fg)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = Lcd.border(activity, p)
+            val pad = dp(if (modern) 8 else 2)
+            setPadding(pad, pad, pad, pad)
         }
         fun cell(title: String, value: String, onClick: (() -> Unit)? = null): LcdTextView {
-            if (strip.childCount > 0) strip.addView(View(activity).apply { setBackgroundColor(p.dim) },
+            if (strip.childCount > 0 && !modern) strip.addView(View(activity).apply { setBackgroundColor(p.dim) },
                 LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
             val v = Lcd.text(activity, value, 20f, p.fg).apply { centered = true }
             strip.addView(LinearLayout(activity).apply {
@@ -157,32 +165,44 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
 
     private fun buildGrid() {
         val grid = GridLayout(activity).apply { columnCount = 4 }
+        val pm = activity.packageManager
         homeApps().forEachIndexed { index, app ->
             val tile = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(5), 0, dp(5))
+                setPadding(0, dp(if (modern) 8 else 5), 0, dp(if (modern) 8 else 5))
                 contentDescription = app.label
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
                     columnSpec = GridLayout.spec(index % 4, 1f)
                 }
-                addView(GlyphView(activity).apply {
+                // Modern: the app's own icon; mini apps, shortcuts and web apps (no package icon) keep their glyph on a rounded tile.
+                val icon = if (modern) runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull() else null
+                addView(if (icon != null) ImageView(activity).apply {
+                    setImageDrawable(icon)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                } else GlyphView(activity).apply {
                     set(Glyphs.forApp(app.label, app.pkg), p.fg)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(28), dp(28)))
+                    if (modern) {
+                        background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(p.card) }
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                    }
+                }, LinearLayout.LayoutParams(dp(if (modern) 52 else 28), dp(if (modern) 52 else 28)))
                 addView(Lcd.text(activity, app.label.take(10), 13f, p.fg).apply { centered = true }, fill())
                 setOnClickListener { Launch.open(activity, app) }
                 setOnLongClickListener { AppMenu.show(activity, app) { render() }; true }
             }
             grid.addView(tile)
         }
-        root.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
+        // Scrolls when the pinned apps do not fit (up to MAX_PINS).
+        root.addView(ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(grid) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
     }
 
     private fun buildSoftKeys() {
-        root.addView(View(activity).apply { setBackgroundColor(p.fg) },
+        if (!modern) root.addView(View(activity).apply { setBackgroundColor(p.fg) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
         val bar = LinearLayout(activity).apply { setPadding(0, dp(6), 0, 0) }
         fun key(label: String, end: Boolean, target: Class<out Activity>) = LinearLayout(activity).apply {
@@ -190,7 +210,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
             gravity = if (end) Gravity.END else Gravity.START
             setPadding(0, dp(4), 0, dp(4))
             addView(Lcd.text(activity, label, 14f, p.fg))
-            addView(View(activity).apply { setBackgroundColor(p.fg) }, LinearLayout.LayoutParams(dp(64), dp(3)).apply { topMargin = dp(2) })
+            if (!modern) addView(View(activity).apply { setBackgroundColor(p.fg) }, LinearLayout.LayoutParams(dp(64), dp(3)).apply { topMargin = dp(2) })
             setOnClickListener { open(target) }
         }
         bar.addView(key("SETTINGS", false, SettingsActivity::class.java))

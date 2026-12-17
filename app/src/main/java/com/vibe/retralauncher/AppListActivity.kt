@@ -47,7 +47,7 @@ class AppListActivity : Activity() {
         val list = ListView(this).apply {
             divider = null
             selector = android.graphics.drawable.ColorDrawable(0)
-            background = Lcd.border(this@AppListActivity, p.fg)
+            background = Lcd.border(this@AppListActivity, p)
             val pad = Lcd.dp(this@AppListActivity, 6)
             setPadding(pad, pad, pad, pad)
             clipToPadding = false

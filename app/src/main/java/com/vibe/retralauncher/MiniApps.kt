@@ -223,7 +223,7 @@ class CalculatorActivity : LcdScreen() {
         add(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            background = Lcd.border(this@CalculatorActivity, p.fg)
+            background = Lcd.border(this@CalculatorActivity, p)
             val pad = Lcd.dp(this@CalculatorActivity, 10)
             setPadding(pad, pad, pad, pad)
             addView(history)
