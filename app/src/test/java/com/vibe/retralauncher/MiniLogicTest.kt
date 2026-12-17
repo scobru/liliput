@@ -351,4 +351,13 @@ class CalendarMathTest {
         assertEquals("2026-12-17", CalendarMath.dayKey(utcMidnight, false, java.util.TimeZone.getTimeZone("America/New_York")))
         assertEquals("2026-01-05", CalendarMath.dayKey(2026, 0, 5))
     }
+
+    @Test fun syncKeys() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val a = CalendarMath.sameKey("2026-12-18", false, 1797602400000L, " Dentist ", utc) // 14:00Z
+        assertEquals("2026-12-18|14:00|dentist", a)
+        assertEquals("2026-12-18||dentist", CalendarMath.sameKey("2026-12-18", true, 1797602400000L, "Dentist", utc))
+        val phone = listOf("a", "b", "b", "c")
+        assertEquals(listOf("b", "c"), CalendarMath.missing(phone, listOf("a"), { it }))
+    }
 }

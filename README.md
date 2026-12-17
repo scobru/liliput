@@ -59,7 +59,7 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
 | Notes, Checklist, Habits | simple lists kept on the phone |
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
-| Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto events; add events to a phone calendar; tap one to open it |
+| Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add events to a phone calendar or to Orto; **Sync** copies upcoming events each side lacks (matched by day, time and title; repeating phone events are left out) |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |

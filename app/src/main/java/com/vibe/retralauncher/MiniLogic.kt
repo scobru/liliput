@@ -398,6 +398,16 @@ object CalendarMath {
         OrtoMath.date(ms, if (allDayUtc) TimeZone.getTimeZone("UTC") else tz)
 
     fun dayKey(year: Int, month: Int, day: Int): String = "%04d-%02d-%02d".format(year, month + 1, day)
+
+    /** What makes two events the same across the phone and Orto: day, time (none when all day), title. */
+    fun sameKey(day: String, allDay: Boolean, start: Long, title: String, tz: TimeZone = TimeZone.getDefault()): String =
+        day + "|" + (if (allDay) "" else OrtoMath.time(start, tz)) + "|" + title.trim().lowercase()
+
+    /** Items of [from] whose key is in neither [into] nor earlier in [from]. */
+    fun <T> missing(from: List<T>, into: List<T>, key: (T) -> String): List<T> {
+        val seen = into.map(key).toMutableSet()
+        return from.filter { seen.add(key(it)) }
+    }
 }
 
 /** One message of a chat, as a messaging app's notification shows it. [from] is "me" for my own. */
