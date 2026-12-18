@@ -63,6 +63,11 @@ class MessagesActivity : LcdScreen() {
     private var calls = false // this screen holds CallService
     private var shown: String? = null // number the lists belong to
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        peer = intent.getStringExtra("peer")?.let { RadicaMath.ownerKey(it) }
+    }
+
     override fun build() {
         val who = MessagesKey.who(this)
         val me = MessagesKey.number(this)
@@ -117,7 +122,9 @@ class MessagesActivity : LcdScreen() {
         list.addView(Lcd.keyRow(this, p, listOf("Refresh"), 15f) { refresh(who) })
         add(list)
 
-        if (calls) callSettings()
+        if (calls) {
+            add(Lcd.row(this, p, "Calls & video", ">") { startActivity(Intent(this, CallsActivity::class.java)) })
+        }
         status()
     }
 

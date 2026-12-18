@@ -190,6 +190,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".CallsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".WelcomeActivity"
             android:exported="false" />
         <activity
@@ -258,7 +263,7 @@
             android:process=":rtc">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs a peer-to-peer libp2p node for voice and video calls (and relays for other peers) while calls are on, as the user set them in Messages." />
+                android:value="Runs a peer-to-peer libp2p node for voice and video calls (and relays for other peers) while calls are on, as the user set them in Calls." />
         </service>
         <!-- Liliput's calls: the engine holding the call and watching the inbox, while calls are on -->
         <service

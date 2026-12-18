@@ -71,6 +71,10 @@ class CallService : Service() {
     private var watched = "" // the identity the engine listens for
     private var shown = ""
     private var ringtone: Ringtone? = null
+    private var activePeer = ""
+    private var activeMedia = "audio"
+    private var activeDir = ""
+    private var wasConnected = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -103,10 +107,44 @@ class CallService : Service() {
 
     private fun pollState() = engine?.call("callState", JSONArray()) { r ->
         val s = r.getOrNull()?.let { JSONObject(it) } ?: return@call
-        if (s.optString("state") == "ended") {
+        val nextSt = s.optString("state")
+        when (nextSt) {
+            "ringing" -> {
+                if (activeDir != "out") { activeDir = "out"; wasConnected = false }
+                s.optString("peer").takeIf { it.isNotEmpty() }?.let { activePeer = it }
+                s.optString("media").takeIf { it.isNotEmpty() }?.let { activeMedia = it }
+            }
+            "incoming" -> {
+                if (activeDir != "in") { activeDir = "in"; wasConnected = false }
+                s.optString("peer").takeIf { it.isNotEmpty() }?.let { activePeer = it }
+                s.optString("media").takeIf { it.isNotEmpty() }?.let { activeMedia = it }
+            }
+            "connecting" -> {
+                if (activeDir.isEmpty()) activeDir = "out"
+                s.optString("peer").takeIf { it.isNotEmpty() }?.let { activePeer = it }
+                s.optString("media").takeIf { it.isNotEmpty() }?.let { activeMedia = it }
+            }
+            "connected" -> {
+                wasConnected = true
+                s.optString("peer").takeIf { it.isNotEmpty() }?.let { activePeer = it }
+                s.optString("media").takeIf { it.isNotEmpty() }?.let { activeMedia = it }
+            }
+        }
+        if (nextSt == "ended") {
+            val peer = s.optString("peer").ifEmpty { activePeer }
+            val reason = s.optString("reason")
+            if (peer.isNotEmpty()) {
+                val dir = if (activeDir == "in" && !wasConnected && reason in listOf("timeout", "ended")) "missed"
+                    else activeDir.ifEmpty { "out" }
+                CallLog.record(this, peer, activeMedia, dir, reason)
+            }
+            activeDir = ""; activePeer = ""; activeMedia = "audio"; wasConnected = false
             ended = s
             state = JSONObject().put("state", "idle")
-        } else state = s
+        } else {
+            if (nextSt == "idle") { activeDir = ""; activePeer = ""; activeMedia = "audio"; wasConnected = false }
+            state = s
+        }
         val key = state.optString("state") + state.optString("peer")
         if (key == shown) return@call
         shown = key
@@ -130,9 +168,9 @@ class CallService : Service() {
     private fun foreground() {
         val nm = getSystemService(NotificationManager::class.java)
         val st = state.optString("state")
-        val name = RadicaMath.short(state.optString("peer"))
+        val name = CallLog.personName(this, state.optString("peer"))
         val incoming = st == "incoming"
-        val screen = PendingIntent.getActivity(this, 0, Intent(this, if (idle()) MessagesActivity::class.java else CallActivity::class.java),
+        val screen = PendingIntent.getActivity(this, 0, Intent(this, if (idle()) CallsActivity::class.java else CallActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val channel = if (incoming) "ring" else "calls"
         val builder = if (Build.VERSION.SDK_INT >= 26) {
@@ -154,7 +192,7 @@ class CallService : Service() {
             !idle() -> builder.setContentTitle(if (st == "ringing") "Calling $name…" else "Call with $name")
                 .setContentText("Tap to open the call").setCategory(Notification.CATEGORY_CALL).addAction(action("Hang up", HANGUP))
             else -> builder.setContentTitle("Liliput calls on")
-                .setContentText(if (background(this)) "Ready for calls" + (if (relay(this)) ", relaying for others when reachable" else "") else "While Messages is open")
+                .setContentText(if (background(this)) "Ready for calls" + (if (relay(this)) ", relaying for others when reachable" else "") else "While Calls or Messages is open")
         }
         val n = builder.build()
         if (Build.VERSION.SDK_INT < 29) return startForeground(ID, n)

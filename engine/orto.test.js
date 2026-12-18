@@ -45,3 +45,20 @@ test("orto: records of other collections, deleted ones and foreign ciphertext ar
   assert.deepEqual(recordsOf(ctx, state, "vault").map((r) => r.title), ["mine"]);
   assert.deepEqual(recordsOf(ctx, state, "calendar").map((r) => r.title), ["event"]);
 });
+
+test("orto: tasks and habits collections use expected soul prefixes and round-trip", () => {
+  const ctx = context({ secret });
+  const taskRes = signedDelta(ctx, "tasks", [{ value: { title: "Buy milk", status: "todo", trash: false } }], 1765000000000);
+  assert.ok(taskRes.souls[0].startsWith("task-"));
+  const tasks = recordsOf(ctx, taskRes.delta, "tasks");
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].title, "Buy milk");
+  assert.equal(tasks[0].status, "todo");
+
+  const habitRes = signedDelta(ctx, "habits", [{ value: { name: "Meditate", days: ["2026-12-18"], trash: false } }], 1765000000000);
+  assert.ok(habitRes.souls[0].startsWith("hab-"));
+  const habits = recordsOf(ctx, habitRes.delta, "habits");
+  assert.equal(habits.length, 1);
+  assert.equal(habits[0].name, "Meditate");
+  assert.deepEqual(habits[0].days, ["2026-12-18"]);
+});

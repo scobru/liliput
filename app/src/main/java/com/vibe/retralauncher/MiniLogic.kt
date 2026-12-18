@@ -535,3 +535,180 @@ object FocusMath {
         }
     }
 }
+
+/** Pure sync merge helpers for Checklist <-> Orto tasks, Habits <-> Orto habits, and Notes <-> Orto vault. */
+object OrtoSyncMath {
+    private val DATE_RE = Regex("""\d{4}-\d{2}-\d{2}""")
+
+    data class LocalCheckItem(val text: String, val done: Boolean, val soul: String? = null, val updatedAt: Long = 0L)
+    data class RemoteTask(val soul: String, val title: String, val status: String, val trash: Boolean, val updatedAt: Long)
+    data class CheckPush(val soul: String?, val title: String, val done: Boolean, val trash: Boolean, val localIndex: Int?)
+    data class ChecklistSyncResult(val local: List<LocalCheckItem>, val push: List<CheckPush>, val pulledCount: Int)
+
+    fun mergeChecklist(
+        local: List<LocalCheckItem>,
+        remote: List<RemoteTask>,
+        deletedSouls: Set<String> = emptySet()
+    ): ChecklistSyncResult {
+        val remoteBySoul = remote.associateBy { it.soul }
+        val localSouls = local.mapNotNull { it.soul }.toSet()
+        val remoteByTitle = remote.filter { !it.trash && it.soul !in localSouls && it.soul !in deletedSouls }
+            .associateBy { it.title.trim().lowercase() }
+        val handledRemote = HashSet<String>()
+        val push = ArrayList<CheckPush>()
+        val merged = ArrayList<LocalCheckItem>()
+        var pulled = 0
+
+        for (s in deletedSouls) {
+            val r = remoteBySoul[s]
+            if (r != null && !r.trash) {
+                push += CheckPush(r.soul, r.title, r.status == "done", true, null)
+            }
+            handledRemote += s
+        }
+
+        for (item in local) {
+            if (item.soul != null && item.soul in deletedSouls) continue
+            val bySoul = item.soul?.let { remoteBySoul[it] }
+            val byTitle = if (item.soul == null) remoteByTitle[item.text.trim().lowercase()]?.takeIf { it.soul !in handledRemote } else null
+            val r = bySoul ?: byTitle
+            if (r == null) {
+                val idx = merged.size
+                merged += item
+                push += CheckPush(item.soul, item.text.trim(), item.done, false, idx)
+                continue
+            }
+            handledRemote += r.soul
+            if (r.trash && r.updatedAt >= item.updatedAt) {
+                pulled++
+                continue
+            }
+            val remoteDone = r.status == "done"
+            val titleDiff = item.text.trim() != r.title.trim()
+            val doneDiff = item.done != remoteDone
+            val idx = merged.size
+            if (!titleDiff && !doneDiff && !r.trash) {
+                merged += item.copy(soul = r.soul, updatedAt = maxOf(item.updatedAt, r.updatedAt))
+            } else if (item.updatedAt > r.updatedAt || (item.soul == null && item.done && !remoteDone && item.updatedAt == 0L)) {
+                merged += item.copy(soul = r.soul)
+                push += CheckPush(r.soul, item.text.trim(), item.done, false, idx)
+            } else {
+                merged += LocalCheckItem(r.title.trim(), remoteDone, r.soul, r.updatedAt)
+                if (titleDiff || doneDiff) pulled++
+            }
+        }
+
+        for (r in remote) {
+            if (r.soul in handledRemote || r.soul in deletedSouls || r.trash) continue
+            merged += LocalCheckItem(r.title.trim(), r.status == "done", r.soul, r.updatedAt)
+            pulled++
+        }
+        return ChecklistSyncResult(merged, push, pulled)
+    }
+
+    data class LocalHabit(val name: String, val days: List<String>, val soul: String? = null, val updatedAt: Long = 0L)
+    data class RemoteHabit(val soul: String, val name: String, val days: List<String>, val trash: Boolean, val updatedAt: Long)
+    data class HabitPush(val soul: String?, val name: String, val days: List<String>, val trash: Boolean, val localIndex: Int?)
+    data class HabitsSyncResult(val local: List<LocalHabit>, val push: List<HabitPush>, val pulledCount: Int)
+
+    fun normalizeDays(days: List<String>): List<String> =
+        days.map { it.trim() }.filter { DATE_RE.matches(it) }.distinct().sorted().takeLast(400)
+
+    fun mergeHabits(
+        local: List<LocalHabit>,
+        remote: List<RemoteHabit>,
+        deletedSouls: Set<String> = emptySet()
+    ): HabitsSyncResult {
+        val remoteBySoul = remote.associateBy { it.soul }
+        val localSouls = local.mapNotNull { it.soul }.toSet()
+        val remoteByName = remote.filter { !it.trash && it.soul !in localSouls && it.soul !in deletedSouls }
+            .associateBy { it.name.trim().lowercase() }
+        val handledRemote = HashSet<String>()
+        val push = ArrayList<HabitPush>()
+        val merged = ArrayList<LocalHabit>()
+        var pulled = 0
+
+        for (s in deletedSouls) {
+            val r = remoteBySoul[s]
+            if (r != null && !r.trash) {
+                push += HabitPush(r.soul, r.name, normalizeDays(r.days), true, null)
+            }
+            handledRemote += s
+        }
+
+        for (item in local) {
+            if (item.soul != null && item.soul in deletedSouls) continue
+            val localDays = normalizeDays(item.days)
+            val bySoul = item.soul?.let { remoteBySoul[it] }
+            val byName = if (item.soul == null) remoteByName[item.name.trim().lowercase()]?.takeIf { it.soul !in handledRemote } else null
+            val r = bySoul ?: byName
+            if (r == null) {
+                val idx = merged.size
+                merged += item.copy(days = localDays)
+                push += HabitPush(item.soul, item.name.trim(), localDays, false, idx)
+                continue
+            }
+            handledRemote += r.soul
+            if (r.trash && r.updatedAt >= item.updatedAt) {
+                pulled++
+                continue
+            }
+            val remoteDays = normalizeDays(r.days)
+            val unionDays = normalizeDays(localDays + remoteDays)
+            val mergedName = if (item.updatedAt > r.updatedAt) item.name.trim() else r.name.trim()
+            val mergedTs = maxOf(item.updatedAt, r.updatedAt)
+            val idx = merged.size
+            merged += LocalHabit(mergedName, unionDays, r.soul, mergedTs)
+            if (unionDays != remoteDays || mergedName != r.name.trim() || r.trash) {
+                push += HabitPush(r.soul, mergedName, unionDays, false, idx)
+            }
+            if (unionDays != localDays || mergedName != item.name.trim()) {
+                pulled++
+            }
+        }
+
+        for (r in remote) {
+            if (r.soul in handledRemote || r.soul in deletedSouls || r.trash) continue
+            merged += LocalHabit(r.name.trim(), normalizeDays(r.days), r.soul, r.updatedAt)
+            pulled++
+        }
+        return HabitsSyncResult(merged, push, pulled)
+    }
+
+    fun splitNote(text: String): Pair<String, String> {
+        val lines = text.lines()
+        val title = lines.firstOrNull()?.trim()?.take(120).orEmpty()
+        val body = lines.drop(1).joinToString("\n").trim()
+        return if (title.isEmpty() && body.isEmpty()) "(empty)" to "" else title to body
+    }
+
+    fun joinNote(title: String, body: String): String {
+        val t = title.trim()
+        val b = body.trim()
+        return when {
+            t.isEmpty() -> b
+            b.isEmpty() -> t
+            else -> "$t\n$b"
+        }
+    }
+
+    fun noteKey(title: String, body: String): String = "${title.trim().lowercase()}|${body.trim()}"
+}
+
+/** Pure call-history helpers for the Calls mini app. */
+object CallLogMath {
+    const val CAP = 100
+
+    data class CallEntry(val peer: String, val media: String, val dir: String, val ts: Long, val reason: String = "")
+
+    fun add(list: List<CallEntry>, entry: CallEntry): List<CallEntry> = (listOf(entry) + list).take(CAP)
+
+    fun directionLabel(dir: String, media: String): String {
+        val kind = if (media == "video") "video" else "voice"
+        return when (dir) {
+            "out" -> "Outgoing $kind"
+            "missed" -> "Missed $kind"
+            else -> "Incoming $kind"
+        }
+    }
+}

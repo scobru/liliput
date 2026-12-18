@@ -37,6 +37,7 @@ object MiniApps {
         "Freenet" to FreenetActivity::class.java,
         "Radica" to RadicaActivity::class.java,
         "Messages" to MessagesActivity::class.java,
+        "Calls" to CallsActivity::class.java,
         "Orto" to OrtoActivity::class.java,
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
@@ -56,8 +57,12 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { get
 /** Notes: a list by first line; tap to edit, saved when you leave. */
 class NotesActivity : LcdScreen() {
     override val screenTitle = "Notes"
+    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engine by engineLazy
     private var editing: Int? = null // index, or -1 for a new note
     private var editor: EditText? = null
+    private var busy: String? = null
+    private var error: String? = null
 
     override fun build() {
         val notes = load("notes")
@@ -70,6 +75,7 @@ class NotesActivity : LcdScreen() {
                 box.addView(Lcd.row(this, p, first, ">") { editing = i; render() })
             }
             add(box)
+            add(OrtoSync.buildBox(this, p, busy, error, "Sync copies notes each side lacks (matched by title and body).") { sync(it) })
             editor = null
         } else {
             val field = Lcd.input(this, p, "Write a note…", multiline = true)
@@ -92,6 +98,56 @@ class NotesActivity : LcdScreen() {
         }
     }
 
+    private fun sync(id: JSONObject) {
+        if (busy != null) return
+        ask("Reading Orto notes…", "ortoList", JSONArray().put(id).put("vault")) { raw ->
+            val remoteAll = JSONArray(raw).objects().filter { !it.optBoolean("trash") }
+            val local = load("notes")
+            val localPairs = (0 until local.length()).map { OrtoSyncMath.splitNote(local.getString(it)) }
+            val localKeys = localPairs.map { (t, b) -> OrtoSyncMath.noteKey(t, b) }.toSet()
+            val remoteKeys = remoteAll.map { OrtoSyncMath.noteKey(it.optString("title"), it.optString("body")) }.toSet()
+            val toOrto = localPairs.filter { (t, b) -> OrtoSyncMath.noteKey(t, b) !in remoteKeys }
+            val toLocal = remoteAll.filter { OrtoSyncMath.noteKey(it.optString("title"), it.optString("body")) !in localKeys }
+            if (toOrto.isEmpty() && toLocal.isEmpty()) {
+                Toast.makeText(this, "Already in sync", Toast.LENGTH_SHORT).show()
+                return@ask
+            }
+            Lcd.confirm(this, "Copy ${toOrto.size} notes to Orto and ${toLocal.size} notes to Liliput?") {
+                if (toLocal.isNotEmpty()) {
+                    val cur = load("notes")
+                    toLocal.forEach { n -> cur.put(OrtoSyncMath.joinNote(n.optString("title"), n.optString("body"))) }
+                    save("notes", cur)
+                }
+                if (toOrto.isEmpty()) {
+                    Toast.makeText(this, "Copied ${toLocal.size} to Liliput", Toast.LENGTH_SHORT).show()
+                    render()
+                    return@confirm
+                }
+                val now = System.currentTimeMillis()
+                val items = JSONArray()
+                toOrto.forEachIndexed { idx, (title, body) ->
+                    items.put(JSONObject().put("value", JSONObject()
+                        .put("title", title).put("body", body).put("cat", "general")
+                        .put("pinned", false).put("trash", false).put("projectId", "")
+                        .put("timestamp", now + idx)))
+                }
+                ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("vault").put(items)) {
+                    Toast.makeText(this, "Synced: ${items.length()} to Orto, ${toLocal.size} to Liliput", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun ask(label: String, method: String, args: JSONArray, ok: (String) -> Unit) {
+        busy = label; error = null; render()
+        engine.call(method, args) { r ->
+            if (isDestroyed) return@call
+            busy = null
+            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            render()
+        }
+    }
+
     private fun saveEditor() {
         val field = editor ?: return
         val index = editing ?: return
@@ -111,6 +167,11 @@ class NotesActivity : LcdScreen() {
         saveEditor()
     }
 
+    override fun onDestroy() {
+        if (engineLazy.isInitialized()) engine.destroy()
+        super.onDestroy()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (editing != null) { saveEditor(); editing = null; render() } else super.onBackPressed()
@@ -120,6 +181,10 @@ class NotesActivity : LcdScreen() {
 /** Checklist: add things, tick them off. Long-press removes one. */
 class ChecklistActivity : LcdScreen() {
     override val screenTitle = "Checklist"
+    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engine by engineLazy
+    private var busy: String? = null
+    private var error: String? = null
 
     override fun build() {
         val items = load("checklist")
@@ -131,7 +196,7 @@ class ChecklistActivity : LcdScreen() {
             addView(Lcd.key(this@ChecklistActivity, p, "Add") {
                 val text = field.text.toString().trim()
                 if (text.isNotEmpty()) {
-                    items.put(JSONObject().put("t", text).put("d", false))
+                    items.put(JSONObject().put("t", text).put("d", false).put("updatedAt", System.currentTimeMillis()))
                     save("checklist", items)
                     render()
                 }
@@ -144,9 +209,13 @@ class ChecklistActivity : LcdScreen() {
         items.objects().forEachIndexed { i, item ->
             val done = item.getBoolean("d")
             box.addView(Lcd.row(this, p, (if (done) "[x] " else "[ ] ") + item.getString("t"), "") {
-                item.put("d", !done); save("checklist", items); render()
+                item.put("d", !done).put("updatedAt", System.currentTimeMillis())
+                save("checklist", items); render()
             }.apply {
-                setOnLongClickListener { items.remove(i); save("checklist", items); render(); true }
+                setOnLongClickListener {
+                    OrtoSync.addDeletedSoul(this@ChecklistActivity, DELETED_KEY, item.optString("soul"))
+                    items.remove(i); save("checklist", items); render(); true
+                }
             })
         }
         add(box)
@@ -154,17 +223,106 @@ class ChecklistActivity : LcdScreen() {
         if (doneCount > 0) {
             add(Lcd.row(this, p, "Clear done", "$doneCount >") {
                 val left = JSONArray()
-                items.objects().filter { !it.getBoolean("d") }.forEach { left.put(it) }
+                items.objects().forEach {
+                    if (it.getBoolean("d")) OrtoSync.addDeletedSoul(this, DELETED_KEY, it.optString("soul"))
+                    else left.put(it)
+                }
                 save("checklist", left); render()
             })
         }
         add(Lcd.text(this, "Tap to tick, long-press to remove", 13f, p.dim))
+        add(OrtoSync.buildBox(this, p, busy, error, "Syncs your checklist with Orto tasks (newest change wins).") { sync(it) })
+    }
+
+    private fun sync(id: JSONObject) {
+        if (busy != null) return
+        ask("Reading Orto tasks…", "ortoList", JSONArray().put(id).put("tasks")) { raw ->
+            val rawBySoul = HashMap<String, JSONObject>()
+            val remote = ArrayList<OrtoSyncMath.RemoteTask>()
+            JSONArray(raw).objects().forEach { obj ->
+                val soul = obj.optString("soul")
+                val title = obj.optString("title")
+                if (soul.isNotEmpty() && title.isNotEmpty()) {
+                    rawBySoul[soul] = obj
+                    remote += OrtoSyncMath.RemoteTask(soul, title, obj.optString("status", "todo"), obj.optBoolean("trash"), obj.optLong("updatedAt"))
+                }
+            }
+            val local = load("checklist").objects().map {
+                OrtoSyncMath.LocalCheckItem(it.getString("t"), it.getBoolean("d"), it.optString("soul").takeIf { s -> s.isNotEmpty() }, it.optLong("updatedAt"))
+            }
+            val deleted = OrtoSync.deletedSouls(this, DELETED_KEY)
+            val res = OrtoSyncMath.mergeChecklist(local, remote, deleted)
+            val nextArray = JSONArray()
+            res.local.forEach { it ->
+                nextArray.put(JSONObject().put("t", it.text).put("d", it.done).put("updatedAt", it.updatedAt)
+                    .apply { it.soul?.let { s -> put("soul", s) } })
+            }
+            if (res.push.isEmpty()) {
+                save("checklist", nextArray)
+                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                Toast.makeText(this, if (res.pulledCount == 0) "Already in sync" else "Synced: ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                return@ask
+            }
+            val now = System.currentTimeMillis()
+            val pushItems = JSONArray()
+            res.push.forEach { pItem ->
+                val value = pItem.soul?.let { rawBySoul[it] }?.let { JSONObject(it.toString()) } ?: JSONObject()
+                    .put("priority", "medium").put("desc", "").put("dueDate", JSONObject.NULL)
+                    .put("tags", JSONArray()).put("assignee", "").put("projectId", "").put("links", JSONArray())
+                    .put("createdAt", now)
+                value.remove("soul"); value.remove("updatedAt")
+                value.put("title", pItem.title)
+                    .put("status", if (pItem.done) "done" else "todo")
+                    .put("column", if (pItem.done) "done" else "todo")
+                    .put("trash", pItem.trash)
+                if (pItem.done) {
+                    if (!value.has("completedAt") || value.isNull("completedAt")) value.put("completedAt", now)
+                } else {
+                    value.put("completedAt", JSONObject.NULL)
+                }
+                pushItems.put(JSONObject().put("value", value).apply { pItem.soul?.let { s -> put("soul", s) } })
+            }
+            ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("tasks").put(pushItems)) { putRaw ->
+                val souls = JSONArray(putRaw)
+                res.push.forEachIndexed { idx, pItem ->
+                    if (pItem.localIndex != null && idx < souls.length()) {
+                        nextArray.getJSONObject(pItem.localIndex).put("soul", souls.getString(idx)).put("updatedAt", now)
+                    }
+                }
+                save("checklist", nextArray)
+                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                Toast.makeText(this, "Synced: ${res.push.size} to Orto, ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun ask(label: String, method: String, args: JSONArray, ok: (String) -> Unit) {
+        busy = label; error = null; render()
+        engine.call(method, args) { r ->
+            if (isDestroyed) return@call
+            busy = null
+            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            render()
+        }
+    }
+
+    override fun onDestroy() {
+        if (engineLazy.isInitialized()) engine.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val DELETED_KEY = "checklist_deleted_souls"
     }
 }
 
 /** Habits: tick today for each habit, see the last 7 days. No streaks. */
 class HabitsActivity : LcdScreen() {
     override val screenTitle = "Habits"
+    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engine by engineLazy
+    private var busy: String? = null
+    private var error: String? = null
 
     override fun build() {
         val habits = load("habits")
@@ -177,11 +335,12 @@ class HabitsActivity : LcdScreen() {
             val strip = days.joinToString("") { if (it in set) "#" else "." }
             box.addView(Lcd.row(this, p, (if (today in set) "[x] " else "[ ] ") + habit.getString("name"), strip) {
                 if (!set.remove(today)) set.add(today)
-                habit.put("days", JSONArray(set.sorted().takeLast(400)))
+                habit.put("days", JSONArray(set.sorted().takeLast(400))).put("updatedAt", System.currentTimeMillis())
                 save("habits", habits); render()
             }.apply {
                 setOnLongClickListener {
                     Lcd.confirm(this@HabitsActivity, "Delete \"${habit.getString("name")}\"?") {
+                        OrtoSync.addDeletedSoul(this@HabitsActivity, DELETED_KEY, habit.optString("soul"))
                         habits.remove(i); save("habits", habits); render()
                     }
                     true
@@ -198,18 +357,93 @@ class HabitsActivity : LcdScreen() {
             add(Lcd.keyRow(this, p, listOf("Add habit")) {
                 val name = field.text.toString().trim()
                 if (name.isNotEmpty()) {
-                    habits.put(JSONObject().put("name", name).put("days", JSONArray()))
+                    habits.put(JSONObject().put("name", name).put("days", JSONArray()).put("updatedAt", System.currentTimeMillis()))
                     save("habits", habits); render()
                 }
             })
         }
         add(Lcd.text(this, "Tap to tick today, long-press to delete", 13f, p.dim))
+        add(OrtoSync.buildBox(this, p, busy, error, "Syncs your habits and completed days with Orto.") { sync(it) })
+    }
+
+    private fun sync(id: JSONObject) {
+        if (busy != null) return
+        ask("Reading Orto habits…", "ortoList", JSONArray().put(id).put("habits")) { raw ->
+            val rawBySoul = HashMap<String, JSONObject>()
+            val remote = ArrayList<OrtoSyncMath.RemoteHabit>()
+            JSONArray(raw).objects().forEach { obj ->
+                val soul = obj.optString("soul")
+                val name = obj.optString("name")
+                if (soul.isNotEmpty() && name.isNotEmpty()) {
+                    rawBySoul[soul] = obj
+                    val arr = obj.optJSONArray("days") ?: JSONArray()
+                    val rDays = (0 until arr.length()).map { arr.getString(it) }
+                    remote += OrtoSyncMath.RemoteHabit(soul, name, rDays, obj.optBoolean("trash"), obj.optLong("updatedAt"))
+                }
+            }
+            val local = load("habits").objects().map { obj ->
+                val arr = obj.optJSONArray("days") ?: JSONArray()
+                val lDays = (0 until arr.length()).map { arr.getString(it) }
+                OrtoSyncMath.LocalHabit(obj.getString("name"), lDays, obj.optString("soul").takeIf { s -> s.isNotEmpty() }, obj.optLong("updatedAt"))
+            }
+            val deleted = OrtoSync.deletedSouls(this, DELETED_KEY)
+            val res = OrtoSyncMath.mergeHabits(local, remote, deleted)
+            val nextArray = JSONArray()
+            res.local.forEach { it ->
+                nextArray.put(JSONObject().put("name", it.name).put("days", JSONArray(it.days)).put("updatedAt", it.updatedAt)
+                    .apply { it.soul?.let { s -> put("soul", s) } })
+            }
+            if (res.push.isEmpty()) {
+                save("habits", nextArray)
+                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                Toast.makeText(this, if (res.pulledCount == 0) "Already in sync" else "Synced: ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                return@ask
+            }
+            val now = System.currentTimeMillis()
+            val pushItems = JSONArray()
+            res.push.forEach { pItem ->
+                val value = pItem.soul?.let { rawBySoul[it] }?.let { JSONObject(it.toString()) } ?: JSONObject().put("createdAt", now)
+                value.remove("soul"); value.remove("updatedAt")
+                value.put("name", pItem.name).put("days", JSONArray(pItem.days)).put("trash", pItem.trash)
+                pushItems.put(JSONObject().put("value", value).apply { pItem.soul?.let { s -> put("soul", s) } })
+            }
+            ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("habits").put(pushItems)) { putRaw ->
+                val souls = JSONArray(putRaw)
+                res.push.forEachIndexed { idx, pItem ->
+                    if (pItem.localIndex != null && idx < souls.length()) {
+                        nextArray.getJSONObject(pItem.localIndex).put("soul", souls.getString(idx)).put("updatedAt", now)
+                    }
+                }
+                save("habits", nextArray)
+                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                Toast.makeText(this, "Synced: ${res.push.size} to Orto, ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun ask(label: String, method: String, args: JSONArray, ok: (String) -> Unit) {
+        busy = label; error = null; render()
+        engine.call(method, args) { r ->
+            if (isDestroyed) return@call
+            busy = null
+            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            render()
+        }
+    }
+
+    override fun onDestroy() {
+        if (engineLazy.isInitialized()) engine.destroy()
+        super.onDestroy()
     }
 
     private fun dayKey(daysAgo: Int): String {
         val c = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -daysAgo) }
         return String.format(java.util.Locale.US, "%04d-%02d-%02d",
             c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+
+    companion object {
+        private const val DELETED_KEY = "habits_deleted_souls"
     }
 }
 

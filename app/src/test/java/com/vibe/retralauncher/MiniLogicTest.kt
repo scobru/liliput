@@ -419,3 +419,84 @@ class VisoMathTest {
         assertEquals(1, VisoMath.nextIndex(listOf(0, 2)))
     }
 }
+
+class OrtoSyncMathTest {
+    @Test fun checklistMergeMatchesBySoulAndTitleAndNewestWins() {
+        val local = listOf(
+            OrtoSyncMath.LocalCheckItem("Milk", true, "task-1", 200L),
+            OrtoSyncMath.LocalCheckItem("Eggs", false, null, 100L),
+            OrtoSyncMath.LocalCheckItem("Local only", false, null, 150L)
+        )
+        val remote = listOf(
+            OrtoSyncMath.RemoteTask("task-1", "Milk", "todo", false, 100L),       // older than local
+            OrtoSyncMath.RemoteTask("task-2", "eggs", "done", false, 300L),       // matches "Eggs" by title, newer
+            OrtoSyncMath.RemoteTask("task-3", "From Orto", "todo", false, 250L)   // new from Orto
+        )
+        val res = OrtoSyncMath.mergeChecklist(local, remote)
+        assertEquals(4, res.local.size)
+        assertEquals(true, res.local[0].done)
+        assertEquals("task-2", res.local[1].soul)
+        assertEquals(true, res.local[1].done)
+        assertEquals("From Orto", res.local[3].text)
+        assertEquals(2, res.push.size) // task-1 update + Local only new
+        assertEquals("task-1", res.push[0].soul)
+        assertEquals(null, res.push[1].soul)
+        assertEquals(2, res.pulledCount) // Eggs updated + From Orto added
+    }
+
+    @Test fun checklistMergePropagatesTrashBothWays() {
+        val local = listOf(
+            OrtoSyncMath.LocalCheckItem("Gone in Orto", false, "task-1", 100L),
+            OrtoSyncMath.LocalCheckItem("Keep me", false, "task-2", 100L)
+        )
+        val remote = listOf(
+            OrtoSyncMath.RemoteTask("task-1", "Gone in Orto", "todo", true, 200L),
+            OrtoSyncMath.RemoteTask("task-2", "Keep me", "todo", false, 100L),
+            OrtoSyncMath.RemoteTask("task-3", "Deleted locally", "todo", false, 100L)
+        )
+        val res = OrtoSyncMath.mergeChecklist(local, remote, setOf("task-3"))
+        assertEquals(listOf("Keep me"), res.local.map { it.text })
+        assertEquals(1, res.push.size)
+        assertEquals("task-3", res.push[0].soul)
+        assertTrue(res.push[0].trash)
+    }
+
+    @Test fun habitsMergeUnionsDays() {
+        val local = listOf(
+            OrtoSyncMath.LocalHabit("Run", listOf("2026-12-16", "2026-12-18"), "hab-1", 100L),
+            OrtoSyncMath.LocalHabit("Read", listOf("2026-12-17"), null, 100L)
+        )
+        val remote = listOf(
+            OrtoSyncMath.RemoteHabit("hab-1", "Run", listOf("2026-12-17", "2026-12-18"), false, 150L),
+            OrtoSyncMath.RemoteHabit("hab-2", "Meditate", listOf("2026-12-18"), false, 120L)
+        )
+        val res = OrtoSyncMath.mergeHabits(local, remote)
+        assertEquals(3, res.local.size)
+        assertEquals(listOf("2026-12-16", "2026-12-17", "2026-12-18"), res.local[0].days)
+        assertEquals("Meditate", res.local[2].name)
+        assertEquals(2, res.push.size) // hab-1 gained 2026-12-16, Read is new
+        assertEquals(2, res.pulledCount) // hab-1 gained 2026-12-17 locally + Meditate added
+    }
+
+    @Test fun notesSplitJoinAndKey() {
+        val (title, body) = OrtoSyncMath.splitNote("Shopping\nMilk\nBread")
+        assertEquals("Shopping", title)
+        assertEquals("Milk\nBread", body)
+        assertEquals("Shopping\nMilk\nBread", OrtoSyncMath.joinNote(title, body))
+        assertEquals("shopping|Milk\nBread", OrtoSyncMath.noteKey(" Shopping ", "Milk\nBread "))
+    }
+}
+
+class CallLogMathTest {
+    @Test fun prependsAndCapsAt100() {
+        var list = emptyList<CallLogMath.CallEntry>()
+        for (i in 1..105) {
+            list = CallLogMath.add(list, CallLogMath.CallEntry("peer$i", "audio", "out", i.toLong()))
+        }
+        assertEquals(100, list.size)
+        assertEquals("peer105", list.first().peer)
+        assertEquals("peer6", list.last().peer)
+        assertEquals("Outgoing video", CallLogMath.directionLabel("out", "video"))
+        assertEquals("Missed voice", CallLogMath.directionLabel("missed", "audio"))
+    }
+}

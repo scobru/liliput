@@ -45,6 +45,7 @@ class CallActivity : LcdScreen() {
     }
     private var shown = ""
     private var waiting = false // placing or answering: no state to show yet
+    private var holding = false
     private var afterPermissions: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +58,10 @@ class CallActivity : LcdScreen() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val peer = intent.getStringExtra(PEER) ?: return
         val media = intent.getStringExtra(MEDIA) ?: "audio"
+        if (CallService.engine == null && CallService.possible(this)) {
+            holding = true
+            CallService.hold(this)
+        }
         waiting = true
         withPermissions(media) { act("callStart", JSONArray().put(peer).put(media)) }
     }
@@ -74,7 +79,7 @@ class CallActivity : LcdScreen() {
     private fun check() {
         CallService.ended?.let { e ->
             CallService.ended = null
-            if (!waiting) { toast(endedText(RadicaMath.short(e.optString("peer")), e.optString("reason"))); return finish() }
+            if (!waiting) { toast(endedText(CallLog.personName(this, e.optString("peer")), e.optString("reason"))); return finish() }
         }
         val s = CallService.state
         val key = s.optString("state") + s.optString("peer") + s.optString("media")
@@ -88,7 +93,7 @@ class CallActivity : LcdScreen() {
     override fun build() {
         val s = CallService.state
         val state = s.optString("state")
-        val name = RadicaMath.short(s.optString("peer"))
+        val name = CallLog.personName(this, s.optString("peer"))
         val video = s.optString("media") == "video"
         val box = Lcd.box(this, p, if (video) "Video call" else "Call")
         if (state == "idle") {
@@ -122,8 +127,16 @@ class CallActivity : LcdScreen() {
         add(box)
     }
 
-    private fun act(method: String, args: JSONArray) {
-        val engine = CallService.engine ?: run { toast("Calls are off: open Messages"); return finish() }
+    private fun act(method: String, args: JSONArray, retries: Int = 25) {
+        val engine = CallService.engine
+        if (engine == null) {
+            if (holding && retries > 0) {
+                tick.postDelayed({ if (!isDestroyed) act(method, args, retries - 1) }, 200)
+                return
+            }
+            toast("Calls are off: open Calls")
+            return finish()
+        }
         engine.call(method, args) { r ->
             r.onFailure { e -> toast("Call failed: ${e.message}"); if (!isDestroyed) finish() }
         }
@@ -154,6 +167,7 @@ class CallActivity : LcdScreen() {
 
     override fun onDestroy() {
         tick.removeCallbacks(poll)
+        if (holding) CallService.release(this)
         // the picture goes back to the unseen engine, off this screen
         CallService.engine?.view?.let { (it.parent as? ViewGroup)?.removeView(it) }
         super.onDestroy()

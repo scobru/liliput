@@ -54,6 +54,20 @@ object Glyphs {
             "..########..",
             "............"
         ),
+        "calls" to arrayOf(
+            ".......##...",
+            ".........#..",
+            "..###..#..#.",
+            ".####...#.#.",
+            ".###......#.",
+            ".###........",
+            "..###.......",
+            "...###......",
+            "....####....",
+            ".....#####..",
+            "......###...",
+            "............"
+        ),
         "message" to arrayOf(
             "............",
             "############",
@@ -478,6 +492,7 @@ object Glyphs {
 
     /** First match wins, so more specific keywords come first. */
     private val rules: List<Pair<String, List<String>>> = listOf(
+        "calls" to listOf("liliput.calls"),
         "checklist" to listOf("liliput.checklist"),
         "habits" to listOf("liliput.habits"),
         "converter" to listOf("liliput.converter"),

@@ -16,7 +16,7 @@ export const ORTO_PATH = `/v1/contract/web/${ORTO_KEY}/`;
 export const ORTO_SCOPE = `contract/web/${ORTO_KEY}`;
 // shortcut: blake3 of Orto's published web/orto_vault.wasm; if Orto ships new vault code, every vault moves: update it here
 export const VAULT_CODE_HASH = "9dc54994277db1a9add692c946bdbcb0d212e373c60b3c38b5e9a584c6a6ecee";
-const PREFIX = { vault: "vault-", calendar: "cal-" };
+const PREFIX = { vault: "vault-", calendar: "cal-", tasks: "task-", habits: "hab-" };
 
 /** Orto's deriveKeys: PBKDF2-SHA256 (210000 rounds) of the password, salted with the username. */
 export function deriveKeys(username, password) {
@@ -101,7 +101,7 @@ export function signedDelta(ctx, coll, items, now = Date.now()) {
   return { delta: { records, updated_at: now }, souls };
 }
 
-const COLLS = ["vault", "calendar"];
+const COLLS = ["vault", "calendar", "tasks", "habits"];
 const checkColl = (coll) => { if (!COLLS.includes(coll)) throw new Error(`unknown Orto collection ${coll}`); };
 
 /** Notes ("vault") or events ("calendar") of the vault `id` opens. */

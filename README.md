@@ -61,13 +61,14 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
-| Notes, Checklist, Habits | simple lists kept on the phone |
+| Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
 | Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add events to a phone calendar or to Orto; **Sync** copies upcoming events each side lacks (matched by day, time and title; repeating phone events are left out) |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
+| Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
 | Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
@@ -121,24 +122,10 @@ the two keys, so Liliput and Radica Messenger users write to each other.
 Not yet: Secret Chats, copies for your other devices, read marks, background
 notifications (new messages show when you open Messages or press Refresh).
 
-**Calls.** **Call** (or **Video**) in a conversation rings the other person, on Liliput or
-on Radica (with calls over libp2p on), as Radica's voice calls: the call is
-announced sealed in their inbox and the audio (Opus) and video (VP8, up to
-640x360) go over libp2p, through
-[libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput
-runs on the phone ("Liliput calls on"). Calls ring from people you have
-written to (Radica's rule), on a call screen that shows over the lock screen; a
-video call can be taken as **Video** or **Voice**, and the video fills the call
-screen (yours in a corner). A call goes on after you leave the screen (the
-notification brings it back, or hangs up).
-In Messages, **Calls**: **Background** on keeps calls on with Messages closed
-(and Liliput's own Freenet node with them, since the calls are announced on
-Freenet; Liliput asks to be left out of battery optimization), off rings only
-while Messages is open. **Relay** on (the default) lets the call node relay for
-other peers once it is reachable from the internet, as any libp2p-rtc node does:
-usually on Wi-Fi with UPnP or a public IPv6, rarely on mobile data (carrier NAT).
-Not yet: switching camera, the earpiece (audio plays on the speaker), relaying
-on Wi-Fi only.
+**Calls.** Open **Calls** (or tap **Call** / **Video** in a Messages conversation) to ring another person on Liliput or Radica (with calls over libp2p on). Calls are announced sealed in their inbox and audio (Opus) and video (VP8, up to 640x360) go over libp2p through
+[libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput runs on the phone ("Liliput calls on"). Calls ring from people you have written to (Radica's rule), on a call screen that shows over the lock screen; a video call can be taken as **Video** or **Voice**, and the video fills the call screen (yours in a corner). A call goes on after you leave the screen (the notification brings it back, or hangs up).
+In **Calls**: **Background** on keeps calls on with Calls and Messages closed (and Liliput's own Freenet node with them, since the calls are announced on Freenet; Liliput asks to be left out of battery optimization), off rings only while Calls or Messages is open. **Relay** on (the default) lets the call node relay for other peers once it is reachable from the internet, as any libp2p-rtc node does: usually on Wi-Fi with UPnP or a public IPv6, rarely on mobile data (carrier NAT).
+Not yet: switching camera, the earpiece (audio plays on the speaker), relaying on Wi-Fi only.
 
 **Edit and delete.** Tap the line above a message: your own can be edited or
 deleted for both, the other person's deleted for you. **More** clears a
@@ -156,15 +143,15 @@ without it and the number is gone.
 
 ### Orto
 
-Your Orto notes and calendar events, the same here and in Orto: Liliput
+Your Orto notes, tasks, habits and calendar events, the same here and in Orto: Liliput
 opens Orto's encrypted vault on Freenet with the same keys, encryption and
 signed records as Orto. Connect with your Viso persona (if Identity holds it,
 from Import Viso seed), **Sign in with Viso**, or Orto's own Freenet key
 (Orto, Settings, Copy secret key). Write and edit notes, add and edit events
-(date, time or all day, notes); deleting moves them to Orto's trash. **Copy
-Liliput's notes to Orto** copies the Notes mini app's notes in. The key stays
-on the phone and out of every backup. Changes made in Orto show after
-**Refresh**.
+(date, time or all day, notes); deleting moves them to Orto's trash. **Notes**,
+**Checklist** (Orto tasks), **Habits** and **Calendar** each include **Sync with Orto**
+when connected. The key stays on the phone and out of every backup. Changes made in
+Orto show after **Refresh** or **Sync**.
 
 ### Settings
 

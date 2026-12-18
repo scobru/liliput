@@ -2,6 +2,8 @@ package com.vibe.retralauncher
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import org.json.JSONArray
@@ -16,6 +18,48 @@ object OrtoKey {
     /** Orto's events as last read, for the Calendar mini app; kept with the key, out of backups, cleared on disconnect. */
     fun events(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrDefault(JSONArray())
     fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
+}
+
+/** Shared Orto sync helpers (deleted-soul queue and sync card) for offline-capable mini apps. */
+object OrtoSync {
+    fun deletedSouls(c: Context, key: String): Set<String> {
+        val raw = c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString(key, "[]")
+        val a = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        return (0 until a.length()).map { a.getString(it) }.toSet()
+    }
+
+    fun addDeletedSoul(c: Context, key: String, soul: String?) {
+        if (soul.isNullOrBlank()) return
+        val next = (deletedSouls(c, key) + soul).toList()
+        c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).edit().putString(key, JSONArray(next).toString()).apply()
+    }
+
+    fun clearDeletedSouls(c: Context, key: String) {
+        c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).edit().remove(key).apply()
+    }
+
+    fun buildBox(
+        screen: LcdScreen,
+        p: ThemeManager.Palette,
+        busy: String?,
+        error: String?,
+        hint: String,
+        onSync: (JSONObject) -> Unit
+    ): View {
+        val box = Lcd.box(screen, p, "Orto")
+        busy?.let { box.addView(Lcd.text(screen, it, 15f, p.dim)) }
+        error?.let { box.addView(Lcd.wrapped(screen, it, p.dim)) }
+        val id = OrtoKey.id(screen)
+        if (id == null) {
+            box.addView(Lcd.row(screen, p, "Connect your Orto account", ">") {
+                screen.startActivity(Intent(screen, OrtoActivity::class.java))
+            })
+        } else {
+            box.addView(Lcd.row(screen, p, "Sync with Orto", ">") { onSync(id) })
+            box.addView(Lcd.text(screen, hint, 13f, p.dim))
+        }
+        return box
+    }
 }
 
 /**
