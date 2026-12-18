@@ -43,11 +43,9 @@ object MessagesKey {
 
 /**
  * Messages: Radica's encrypted direct messages, with this phone's own key as its number. Liliput and Radica
- * Messenger users can write to each other. Text only; new messages arrive when the screen opens or on Refresh.
+ * Messenger users can write to each other, and call (CallActivity). New messages arrive when the screen opens or on Refresh.
  */
 class MessagesActivity : LcdScreen() {
-    private companion object { const val MIC = 7 }
-
     override val screenTitle = "Messages"
     override val needsNode = true
     private val engineLazy = lazy { LiliputEngine(this) }
@@ -60,26 +58,15 @@ class MessagesActivity : LcdScreen() {
     private var error: String? = null
     private var draft = ""
     private var field: android.widget.EditText? = null
-    // calls (engine calls.js over RtcService), while this screen is open
-    private val tick = android.os.Handler(android.os.Looper.getMainLooper())
-    private val callPoll = object : Runnable {
-        override fun run() { pollCall(); tick.postDelayed(this, 1000) }
-    }
-    private var calls = false
-    private var call = JSONObject().put("state", "idle")
-    private var callShown = ""
-    private var afterMic: (() -> Unit)? = null
-    private var ringtone: android.media.Ringtone? = null
-
     override fun headerRight() = MessagesKey.number(this)?.let { RadicaMath.short(it) } ?: ""
 
+    private var calls = false // this screen holds CallService
     private var shown: String? = null // number the lists belong to
 
     override fun build() {
         val who = MessagesKey.who(this)
         val me = MessagesKey.number(this)
         if (me != shown) { shown = me; conversations = null; threads.clear(); peer = null } // changed in Identity
-        if (who != null) callBox()
         when {
             who == null -> setup()
             peer != null -> thread(who, peer!!)
@@ -130,6 +117,7 @@ class MessagesActivity : LcdScreen() {
         list.addView(Lcd.keyRow(this, p, listOf("Refresh"), 15f) { refresh(who) })
         add(list)
 
+        if (calls) callSettings()
         status()
     }
 
@@ -156,10 +144,12 @@ class MessagesActivity : LcdScreen() {
         val input = Lcd.input(this, p, "Message").apply { setText(draft) }
         field = input
         add(input)
-        add(Lcd.keyRow(this, p, if (calls) listOf("Send", "Call", "Refresh", "More") else listOf("Send", "Refresh", "More"), 15f) {
+        if (calls) add(Lcd.keyRow(this, p, listOf("Call", "Video"), 15f) {
+            CallActivity.start(this, k, if (it == "Video") "video" else "audio")
+        })
+        add(Lcd.keyRow(this, p, listOf("Send", "Refresh", "More"), 15f) {
             draft = input.text.toString()
             when (it) {
-                "Call" -> withMic { engine.call("callStart", JSONArray().put(k)) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
                 "Refresh" -> loadThread(who, k)
                 "More" -> conversationMenu(who, k)
                 else -> if (draft.isNotBlank() && busy == null) send(who, k, draft)
@@ -170,83 +160,37 @@ class MessagesActivity : LcdScreen() {
 
     override fun onResume() {
         super.onResume()
-        startCalls()
+        if (calls) CallService.send(this, null) // the number may have changed in Identity
+        else if (CallService.possible(this)) { calls = true; CallService.hold(this); render() }
     }
 
-    /** Calls are on while this screen lives: the call node runs and the engine listens to the inbox. */
-    private fun startCalls() {
-        if (calls || !RtcService.available(this)) return
-        val who = MessagesKey.who(this) ?: return
-        calls = true
-        RtcService.start(this)
-        engine.call("callWatch", JSONArray().put(who).put(RtcService.URL).put(RtcService.token(this))) {}
-        tick.post(callPoll)
-        render()
-    }
-
-    private fun pollCall() = engine.call("callState", JSONArray()) { r ->
-        if (isDestroyed) return@call
-        val s = r.getOrNull()?.let { JSONObject(it) } ?: return@call
-        val state = s.optString("state")
-        if (state == "ended") toast(endedText(s.optString("peer"), s.optString("reason")))
-        ring(state == "incoming")
-        val key = state + s.optString("peer")
-        if (key != callShown) {
-            callShown = key
-            call = if (state == "ended") JSONObject().put("state", "idle") else s
+    /** Calls: whether they wait in the background (ringing with Messages closed), and the relay. */
+    private fun callSettings() {
+        val box = Lcd.box(this, p, "Calls")
+        val bg = CallService.background(this)
+        val relay = CallService.relay(this)
+        box.addView(Lcd.wrapped(this, (if (bg) "Liliput rings for calls even with Messages closed. " else "Calls ring while Messages is open. ") +
+            (if (relay) "Your phone relays calls for others when it is reachable from the internet (usually Wi-Fi with UPnP or IPv6)."
+            else "Your phone does not relay for others."), p.dim, 14f))
+        box.addView(Lcd.keyRow(this, p, listOf(if (bg) "Background: on" else "Background: off", if (relay) "Relay: on" else "Relay: off"), 15f) {
+            if (it.startsWith("Background")) {
+                CallService.setBackground(this, !bg)
+                if (!bg) askBatteryExemption()
+            } else {
+                CallService.setRelay(this, !relay)
+                toast("The relay setting applies the next time calls start")
+            }
             render()
-        }
-    }
-
-    private fun callBox() {
-        val state = call.optString("state")
-        if (state !in listOf("ringing", "incoming", "connecting", "connected")) return
-        val name = nameOf(call.optString("peer"))
-        val box = Lcd.box(this, p, "Call")
-        box.addView(Lcd.wrapped(this, when (state) {
-            "ringing" -> "Calling $name…"
-            "incoming" -> "$name is calling"
-            "connecting" -> "Connecting to $name…"
-            else -> "In a call with $name. Leaving Messages ends it."
-        }, p.fg))
-        box.addView(Lcd.keyRow(this, p, if (state == "incoming") listOf("Answer", "Decline") else listOf("Hang up"), 15f) { key ->
-            if (key == "Answer") withMic { engine.call("callAnswer", JSONArray()) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
-            else engine.call("callHangup", JSONArray()) {}
         })
         add(box)
     }
 
-    private fun endedText(peer: String, reason: String): String {
-        val name = nameOf(peer)
-        return when (reason) {
-            "declined" -> "$name declined"
-            "busy" -> "$name is in another call"
-            "timeout" -> "No answer"
-            "unsupported" -> "$name cannot take this call (in Radica: Settings, calls over libp2p)"
-            "failed" -> "The call could not connect"
-            "answered elsewhere" -> "Answered on another device"
-            else -> "Call ended"
-        }
-    }
-
-    private fun ring(on: Boolean) {
-        if (on && ringtone == null) ringtone = android.media.RingtoneManager.getRingtone(this,
-            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE))?.apply { play() }
-        if (!on) { ringtone?.stop(); ringtone = null }
-    }
-
-    private fun withMic(go: () -> Unit) {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) return go()
-        afterMic = go
-        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MIC)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != MIC) return
-        val go = afterMic
-        afterMic = null
-        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) go?.invoke() else toast("Calls need the microphone")
+    /** Without it Android puts the phone to sleep and calls stop reaching it. */
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun askBatteryExemption() {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }
     }
 
     private fun status() {
@@ -343,11 +287,7 @@ class MessagesActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        tick.removeCallbacks(callPoll)
-        ring(false)
-        // shortcut: a call ends with this screen, and the hang up may not reach the other side (their node sees the
-        // channel close); a call that outlives Messages needs a call screen of its own (next step: incoming in background)
-        if (calls) { engine.call("callUnwatch", JSONArray()) {}; RtcService.stop(this) }
+        if (calls) CallService.release(this) // a call goes on in CallService; calls stop with it unless in the background
         if (engineLazy.isInitialized()) engine.destroy()
         super.onDestroy()
     }
