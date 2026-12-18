@@ -53,15 +53,13 @@ abstract class LcdScreen : Activity() {
             box.addView(Lcd.text(this, "Checking the Freenet node…", 15f, p.dim))
             return add(box)
         }
-        val app = packageManager.getLaunchIntentForPackage(FreenetNode.APP)
-        box.addView(Lcd.wrapped(this, "$screenTitle runs on Freenet, and the Freenet node (${FreenetNode.address(this)}) is not running. " +
-            if (app != null) "Start it in Freenet Node, then come back here." else "Install Freenet Android Node and start it, then come back here.", p.fg))
-        box.addView(Lcd.keyRow(this, p, listOf(if (app != null) "Start node" else "Install node", "Retry"), 15f) { k ->
-            when (k) {
-                "Retry" -> { checkNode(); render() }
-                "Start node" -> startActivity(app)
-                else -> startActivity(android.content.Intent(this, FreenetActivity::class.java)) // installs the node from there
-            }
+        val own = NodeService.available(this)
+        box.addView(Lcd.wrapped(this, "$screenTitle runs on Freenet, and the Freenet node (${FreenetNode.address(this)}) is " +
+            (if (NodeService.running) "still starting. Wait a moment, then Retry." else "not running. " +
+                if (own) "Start Liliput's node, then Retry." else "Start the node on your other computer, then Retry."), p.fg))
+        box.addView(Lcd.keyRow(this, p, if (own && !NodeService.running) listOf("Start node", "Retry") else listOf("Retry"), 15f) { k ->
+            if (k == "Start node") NodeService.start(this)
+            checkNode(); render()
         })
         add(box)
     }

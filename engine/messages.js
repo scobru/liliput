@@ -36,7 +36,7 @@ export function open(readKeyHex, peerEncPub, sealed) {
 }
 
 /** The key a persona reads direct messages with: its Radica profile's, else its own number (a local identity). */
-async function readingKeyOf(number) {
+export async function readingKeyOf(number) {
   const k = (await getFeed(number).catch(() => null))?.profile?.enc_pub;
   return typeof k === "string" && HEX64.test(k) ? k : number;
 }

@@ -1,0 +1,58 @@
+// Compatibility with Radica's calls: the reference is Radica's own code (ui/src/logfold.ts stateSlot,
+// ui/src/callLibp2p.ts packChunk, ui/src/calls.ts parseCallSignal), copied here where it is small.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { newSecret, publicOf } from "./identity.js";
+import { callSlot, packChunk, parseChunk, parseSignal, signalsOf } from "./calls.js";
+import { seal } from "./messages.js";
+
+// Radica logfold.ts stateSlot, verbatim but for the types
+function stateSlot(type, subject) {
+  const h = sha256(new TextEncoder().encode(`${type}|${String(subject ?? "")}`));
+  return `${type}:${Array.from(h.slice(0, 12), (x) => x.toString(16).padStart(2, "0")).join("")}`;
+}
+// Radica callLibp2p.ts packChunk, verbatim but for the types
+function radicaPack(chunk) {
+  const bytes = new Uint8Array(9 + chunk.byteLength);
+  bytes[0] = chunk.type === "key" ? 1 : 2;
+  new DataView(bytes.buffer).setFloat64(1, chunk.timestamp);
+  chunk.copyTo(bytes.subarray(9));
+  return bytes;
+}
+
+const alice = newSecret(), bob = newSecret();
+const A = publicOf(alice), B = publicOf(bob);
+const call = "0123456789abcdef0123456789abcdef";
+
+test("a call signal's slot is Radica's", () => assert.equal(callSlot(B), stateSlot("call_signal", B)));
+
+test("audio packets are Radica's", () => {
+  const data = new Uint8Array([9, 8, 7, 6]);
+  const ours = packChunk("key", 123456, data);
+  assert.deepEqual(ours, radicaPack({ type: "key", timestamp: 123456, byteLength: 4, copyTo: (into) => into.set(data) }));
+  assert.deepEqual(parseChunk(ours), { timestamp: 123456, data });
+  assert.equal(parseChunk(new Uint8Array(9)), null);
+  assert.equal(parseChunk(new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0, 0, 1])), null);
+});
+
+test("parseSignal keeps only what Radica sends", () => {
+  const p2p = { peerId: "12D3KooWabc", hint: "" };
+  const invite = { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p, extra: 1, audioOnly: ["libp2p"] };
+  assert.deepEqual(parseSignal(invite), { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p });
+  assert.equal(parseSignal({ ...invite, p2p: undefined }), null); // an invite needs its description
+  assert.equal(parseSignal({ ...invite, call: "nope" }), null);
+  assert.deepEqual(parseSignal({ v: 1, call, kind: "hangup", from: A, to: B, media: "audio", transport: "libp2p", reason: "ended" }).reason, "ended");
+});
+
+test("a signal sealed by one side is read by the other, and by the sender's own devices", () => {
+  const signal = { v: 1, call, kind: "invite", from: A, to: B, media: "audio", transport: "libp2p", p2p: { peerId: "p", hint: "h" } };
+  const body = { type: "call_signal", to: B, text: seal(alice, B, JSON.stringify(signal)), enc_pub: A, to_enc_pub: B };
+  const entries = [{ author: A, id: callSlot(B), ts: 5, body: JSON.stringify(body), sig: "s" }];
+  assert.deepEqual(signalsOf({ sk: bob }, entries), [{ signal, author: A, ts: 5 }]);
+  assert.deepEqual(signalsOf({ sk: alice }, entries), [{ signal, author: A, ts: 5 }]);
+  // someone else's signal, or one claiming another sender, is not ours to hear
+  assert.deepEqual(signalsOf({ sk: newSecret() }, entries), []);
+  const forged = [{ ...entries[0], author: publicOf(newSecret()) }];
+  assert.deepEqual(signalsOf({ sk: bob }, forged), []);
+});

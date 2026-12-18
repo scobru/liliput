@@ -1,0 +1,56 @@
+name: freenet-node-update
+
+# A new freenet-core release becomes a new Liliput release with that node inside:
+# bump scripts/fetch-node.sh on main, publish the next patch tag, and let build.yml attach the APKs.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: freenet-node-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Bump the node and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api repos/freenet/freenet-core/releases/latest --jq .tag_name)
+          latest=${latest#v}
+          current=$(grep -oP 'FREENET_VERSION:-\K[0-9.]+' scripts/fetch-node.sh)
+          echo "node in Liliput: $current, freenet-core latest: $latest"
+          if [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)" = "$current" ]; then
+            echo "Up to date."; exit 0
+          fi
+
+          sum=$(curl -fsSL "https://github.com/freenet/freenet-core/releases/download/v$latest/SHA256SUMS.txt" \
+            | awk '$2 == "freenet-aarch64-unknown-linux-musl.tar.gz" { print $1 }') || true
+          if [ "${#sum}" != 64 ]; then
+            # assets are uploaded after the release is published: try again at the next run
+            echo "::warning::v$latest has no arm64 build yet"; exit 0
+          fi
+          sed -i -E "s/(FREENET_VERSION:-)[0-9.]+/\1$latest/; s/(FREENET_SHA256:-)[0-9a-f]{64}/\1$sum/" scripts/fetch-node.sh
+          scripts/fetch-node.sh # downloads and checks the hash before anything is published
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Freenet node: freenet-core v$latest"
+          git push origin HEAD:main
+
+          prev=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          IFS=. read -r major minor patch <<< "${prev#v}"
+          tag="v$major.$minor.$((patch + 1))"
+          gh release create "$tag" --target main --title "$tag" \
+            --notes "Freenet node updated to [freenet-core v$latest](https://github.com/freenet/freenet-core/releases/tag/v$latest)."
+          # a release made with GITHUB_TOKEN does not start build.yml by itself; a dispatch does
+          gh workflow run build.yml --ref main -f release_tag="$tag"

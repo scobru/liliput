@@ -35,6 +35,15 @@ class LiliputEngine(private val activity: Activity) {
     private val web = WebView(activity).apply {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
+        settings.mediaPlaybackRequiresUserGesture = false // a call's audio plays without a tap in this unseen page
+        webChromeClient = object : android.webkit.WebChromeClient() {
+            // calls.js asks for the microphone; only our own page runs here, and only with Android's permission
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                val mic = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                val allowed = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (allowed && request.resources.contains(mic)) request.grant(arrayOf(mic)) else request.deny()
+            }
+        }
         addJavascriptInterface(Bridge(), "LiliputBridge")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true

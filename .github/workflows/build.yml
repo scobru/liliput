@@ -39,6 +39,9 @@ jobs:
             echo "KEYSTORE_FILE=$RUNNER_TEMP/liliput.jks" >> "$GITHUB_ENV"
           fi
 
+      - name: Fetch the Freenet node
+        run: scripts/fetch-node.sh
+
       - name: Build APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

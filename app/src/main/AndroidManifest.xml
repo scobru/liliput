@@ -23,15 +23,16 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
     <queries>
-        <package android:name="org.freenet.androidnode" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -244,9 +245,25 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <receiver
-            android:name=".NodeInstallReceiver"
-            android:exported="false" />
+        <!-- Liliput's call node (libp2p-rtc's rtc-node), in its own process: the library runs once per process -->
+        <service
+            android:name=".RtcService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":rtc">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a peer-to-peer libp2p node for voice calls while the Messages screen is open or a call is on." />
+        </service>
+        <!-- Liliput's own Freenet node (libfreenet.so run as a child process) -->
+        <service
+            android:name=".NodeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a user-started peer-to-peer Freenet node while showing a persistent notification." />
+        </service>
 
         <receiver
             android:name=".TimerAlarm"

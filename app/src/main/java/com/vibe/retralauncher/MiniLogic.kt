@@ -295,17 +295,26 @@ object FreenetMath {
 
     fun siteUrl(key: String, node: String) = "http://$node/v1/contract/web/$key/"
 
-    /** Which release asset to install: an APK for this phone's first ABI, else a universal one, else any APK. */
-    fun pickApk(names: List<String>, abis: List<String>): Int? {
-        val apks = names.indices.filter { names[it].endsWith(".apk", ignoreCase = true) }
-        val abiTags = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "arm64", "armv7", "aarch64")
-        val forAbi = abis.firstOrNull()?.let { abi ->
-            val aliases = when (abi) { "arm64-v8a" -> listOf("arm64-v8a", "arm64", "aarch64"); "armeabi-v7a" -> listOf("armeabi-v7a", "armv7"); else -> listOf(abi) }
-            apks.firstOrNull { i -> aliases.any { names[i].contains(it, ignoreCase = true) } && !(abi == "x86" && names[i].contains("x86_64")) }
-        }
-        return forAbi ?: apks.firstOrNull { i -> names[i].contains("universal", ignoreCase = true) }
-            ?: apks.firstOrNull { i -> abiTags.none { names[i].contains(it, ignoreCase = true) } }
-            ?: apks.firstOrNull()
+    /** The key files a gateways.toml names (`public_key = "..."`). */
+    fun gatewayKeyPaths(toml: String): List<String> =
+        Regex("""public[_-]key\s*=\s*"([^"]+)"""").findAll(toml).map { it.groupValues[1] }.distinct().toList()
+
+    /**
+     * gateways.toml for Liliput's node: key paths replaced by [keyFile] (the local copy), and host names by the
+     * address [resolve] gives (the musl binary cannot use Android's DNS). A host [resolve] does not know stays as it is.
+     */
+    fun localGateways(toml: String, keyFile: (String) -> String, resolve: (String) -> String?): String =
+        Regex("""(public[_-]key\s*=\s*)"([^"]+)"""").replace(toml) { m -> "${m.groupValues[1]}\"${keyFile(m.groupValues[2])}\"" }
+            .let { t ->
+                Regex("""hostname\s*=\s*"([^":\[\]]+):(\d+)"""").replace(t) { m ->
+                    val ip = resolve(m.groupValues[1])
+                    if (ip == null) m.value else "hostname = \"${if (ip.contains(':')) "[$ip]" else ip}:${m.groupValues[2]}\""
+                }
+            }
+
+    /** A gateways.toml from `host:port` and key-file pairs (used when the index cannot be fetched). */
+    fun gatewaysToml(entries: List<Pair<String, String>>): String = entries.joinToString("\n") { (addr, key) ->
+        "[[gateways]]\npublic_key = \"$key\"\n\n[gateways.address]\nhostname = \"$addr\"\n"
     }
 }
 

@@ -54,6 +54,13 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // libfreenet.so is the freenet executable (scripts/fetch-node.sh): Android must extract it to run it.
+            useLegacyPackaging true
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
