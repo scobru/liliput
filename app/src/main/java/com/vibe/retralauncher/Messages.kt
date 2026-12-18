@@ -47,6 +47,7 @@ object MessagesKey {
  */
 class MessagesActivity : LcdScreen() {
     override val screenTitle = "Messages"
+    override val needsNode = true
     private val engineLazy = lazy { LiliputEngine(this) }
     private val engine by engineLazy
     private var peer: String? = null // open conversation

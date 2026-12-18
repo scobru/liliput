@@ -13,6 +13,9 @@ abstract class LcdScreen : Activity() {
     protected var p: ThemeManager.Palette = ThemeManager.themes[0]
     protected abstract val screenTitle: String
     protected open val scrolls = true
+    /** Runs on Freenet: shows a "start the node" screen instead of the app while the node does not answer. */
+    protected open val needsNode = false
+    private var nodeUp: Boolean? = null // null while checking
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,7 +29,13 @@ abstract class LcdScreen : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (needsNode && !FreenetNode.recentlyUp()) checkNode() else nodeUp = true
         render()
+    }
+
+    private fun checkNode() {
+        nodeUp = null
+        FreenetNode.probe(this) { up -> if (!isDestroyed) { nodeUp = up; render() } }
     }
 
     fun render() {
@@ -35,7 +44,26 @@ abstract class LcdScreen : Activity() {
         window.decorView.setBackgroundColor(p.bg)
         root.removeAllViews()
         root.addView(Lcd.header(this, p, screenTitle, headerRight()))
-        build()
+        if (needsNode && nodeUp != true) nodeGate() else build()
+    }
+
+    private fun nodeGate() {
+        val box = Lcd.box(this, p, "Freenet node")
+        if (nodeUp == null) {
+            box.addView(Lcd.text(this, "Checking the Freenet node…", 15f, p.dim))
+            return add(box)
+        }
+        val app = packageManager.getLaunchIntentForPackage(FreenetNode.APP)
+        box.addView(Lcd.wrapped(this, "$screenTitle runs on Freenet, and the Freenet node (${FreenetNode.address(this)}) is not running. " +
+            if (app != null) "Start it in Freenet Node, then come back here." else "Install Freenet Android Node and start it, then come back here.", p.fg))
+        box.addView(Lcd.keyRow(this, p, listOf(if (app != null) "Start node" else "Install node", "Retry"), 15f) { k ->
+            when (k) {
+                "Retry" -> { checkNode(); render() }
+                "Start node" -> startActivity(app)
+                else -> startActivity(android.content.Intent(this, FreenetActivity::class.java)) // installs the node from there
+            }
+        })
+        add(box)
     }
 
     protected open fun headerRight(): String = ""
