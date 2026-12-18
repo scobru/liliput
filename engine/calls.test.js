@@ -31,7 +31,8 @@ test("audio packets are Radica's", () => {
   const data = new Uint8Array([9, 8, 7, 6]);
   const ours = packChunk("key", 123456, data);
   assert.deepEqual(ours, radicaPack({ type: "key", timestamp: 123456, byteLength: 4, copyTo: (into) => into.set(data) }));
-  assert.deepEqual(parseChunk(ours), { timestamp: 123456, data });
+  assert.deepEqual(parseChunk(ours), { type: "key", timestamp: 123456, data });
+  assert.equal(parseChunk(packChunk("delta", 1, data)).type, "delta");
   assert.equal(parseChunk(new Uint8Array(9)), null);
   assert.equal(parseChunk(new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0, 0, 1])), null);
 });

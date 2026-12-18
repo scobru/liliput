@@ -121,14 +121,17 @@ the two keys, so Liliput and Radica Messenger users write to each other.
 Not yet: Secret Chats, copies for your other devices, read marks, background
 notifications (new messages show when you open Messages or press Refresh).
 
-**Calls.** **Call** in a conversation rings the other person, on Liliput or
+**Calls.** **Call** (or **Video**) in a conversation rings the other person, on Liliput or
 on Radica (with calls over libp2p on), as Radica's voice calls: the call is
-announced sealed in their inbox and the audio (Opus) goes over libp2p, through
+announced sealed in their inbox and the audio (Opus) and video (VP8, up to
+640x360) go over libp2p, through
 [libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput
 runs on the phone while Messages is open ("Liliput calls on"). Calls come in
 while Messages is open, from people you have written to (Radica's rule); a
-video call is answered as voice. Leaving Messages ends the call. Not yet:
-calls with Messages closed, video, the earpiece (audio plays on the speaker).
+video call can be taken as **Video** or **Voice**, and the video shows in the
+call box (yours in a corner). Leaving Messages ends the call. Not yet: calls
+with Messages closed, switching camera, the earpiece (audio plays on the
+speaker).
 Like any libp2p-rtc node it relays for other peers when it is reachable from
 outside (most mobile networks are not).
 

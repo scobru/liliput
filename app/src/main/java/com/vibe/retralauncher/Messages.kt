@@ -156,10 +156,13 @@ class MessagesActivity : LcdScreen() {
         val input = Lcd.input(this, p, "Message").apply { setText(draft) }
         field = input
         add(input)
-        add(Lcd.keyRow(this, p, if (calls) listOf("Send", "Call", "Refresh", "More") else listOf("Send", "Refresh", "More"), 15f) {
+        if (calls) add(Lcd.keyRow(this, p, listOf("Call", "Video"), 15f) {
+            val media = if (it == "Video") "video" else "audio"
+            withPermissions(media) { engine.call("callStart", JSONArray().put(k).put(media)) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
+        })
+        add(Lcd.keyRow(this, p, listOf("Send", "Refresh", "More"), 15f) {
             draft = input.text.toString()
             when (it) {
-                "Call" -> withMic { engine.call("callStart", JSONArray().put(k)) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
                 "Refresh" -> loadThread(who, k)
                 "More" -> conversationMenu(who, k)
                 else -> if (draft.isNotBlank() && busy == null) send(who, k, draft)
@@ -202,16 +205,30 @@ class MessagesActivity : LcdScreen() {
         val state = call.optString("state")
         if (state !in listOf("ringing", "incoming", "connecting", "connected")) return
         val name = nameOf(call.optString("peer"))
-        val box = Lcd.box(this, p, "Call")
+        val video = call.optString("media") == "video"
+        val box = Lcd.box(this, p, if (video) "Video call" else "Call")
         box.addView(Lcd.wrapped(this, when (state) {
             "ringing" -> "Calling $name…"
-            "incoming" -> "$name is calling"
+            "incoming" -> "$name is calling" + if (video) " (video)" else ""
             "connecting" -> "Connecting to $name…"
             else -> "In a call with $name. Leaving Messages ends it."
         }, p.fg))
-        box.addView(Lcd.keyRow(this, p, if (state == "incoming") listOf("Answer", "Decline") else listOf("Hang up"), 15f) { key ->
-            if (key == "Answer") withMic { engine.call("callAnswer", JSONArray()) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
-            else engine.call("callHangup", JSONArray()) {}
+        if (video && state != "incoming") {
+            // the engine's page draws the call (their video, ours in a corner): shown here while the call lasts
+            val picture = engine.view
+            (picture.parent as? android.view.ViewGroup)?.removeView(picture)
+            box.addView(picture, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                resources.displayMetrics.heightPixels * 11 / 20).apply { topMargin = Lcd.dp(this@MessagesActivity, 6) })
+        }
+        val keys = when {
+            state != "incoming" -> listOf("Hang up")
+            video -> listOf("Video", "Voice", "Decline")
+            else -> listOf("Answer", "Decline")
+        }
+        box.addView(Lcd.keyRow(this, p, keys, 15f) { key ->
+            if (key == "Decline" || key == "Hang up") return@keyRow engine.call("callHangup", JSONArray()) {}
+            val media = if (key == "Video") "video" else "audio"
+            withPermissions(media) { engine.call("callAnswer", JSONArray().put(media)) { r -> r.onFailure { e -> toast("Call failed: ${e.message}") } } }
         })
         add(box)
     }
@@ -235,10 +252,13 @@ class MessagesActivity : LcdScreen() {
         if (!on) { ringtone?.stop(); ringtone = null }
     }
 
-    private fun withMic(go: () -> Unit) {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) return go()
+    /** The microphone, and the camera for a video call, then [go]. */
+    private fun withPermissions(media: String, go: () -> Unit) {
+        val needed = listOfNotNull(android.Manifest.permission.RECORD_AUDIO, if (media == "video") android.Manifest.permission.CAMERA else null)
+            .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (needed.isEmpty()) return go()
         afterMic = go
-        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MIC)
+        requestPermissions(needed.toTypedArray(), MIC)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -246,7 +266,8 @@ class MessagesActivity : LcdScreen() {
         if (requestCode != MIC) return
         val go = afterMic
         afterMic = null
-        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) go?.invoke() else toast("Calls need the microphone")
+        if (grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) go?.invoke()
+        else toast("Calls need the microphone (and the camera for video)")
     }
 
     private fun status() {

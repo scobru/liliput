@@ -37,11 +37,14 @@ class LiliputEngine(private val activity: Activity) {
         settings.allowFileAccess = false
         settings.mediaPlaybackRequiresUserGesture = false // a call's audio plays without a tap in this unseen page
         webChromeClient = object : android.webkit.WebChromeClient() {
-            // calls.js asks for the microphone; only our own page runs here, and only with Android's permission
+            // calls.js asks for the microphone (and the camera); only our own page runs here, and only with Android's permission
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                val mic = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                val allowed = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                if (allowed && request.resources.contains(mic)) request.grant(arrayOf(mic)) else request.deny()
+                fun has(p: String) = activity.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val ok = request.resources.filter {
+                    (it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE && has(android.Manifest.permission.RECORD_AUDIO)) ||
+                        (it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE && has(android.Manifest.permission.CAMERA))
+                }
+                if (ok.size == request.resources.size) request.grant(ok.toTypedArray()) else request.deny()
             }
         }
         addJavascriptInterface(Bridge(), "LiliputBridge")
@@ -74,6 +77,9 @@ class LiliputEngine(private val activity: Activity) {
         val js = "LiliputEngine.call($id, ${JSONObject.quote(method)}, ${JSONObject.quote(args.toString())})"
         if (ready) web.evaluateJavascript(js, null) else queued += js
     }
+
+    /** The page itself: during a video call it is the call's picture, which the screen shows. */
+    val view: WebView get() = web
 
     fun destroy() {
         pending.clear()
