@@ -75,18 +75,21 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 
 **Node first.** Radica, Messages and Orto (and the dApps in Freenet) need a
 running Freenet node: while it does not answer they show **Freenet node** with
-**Start node** (or **Install node**) and **Retry** instead of the app.
+**Start node** and **Retry** instead of the app.
 
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
 FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
 Distant Worlds, River, Freenet Mail, Delta and more; you can add your own.
-The node runs in
-[Freenet Android Node](https://github.com/HostFat/freenet-android-node)
-(default `127.0.0.1:7509`). **Install Node** in Freenet downloads its latest
-release from GitHub and hands it to Android's installer (Android asks you to
-allow Liliput to install apps once, then to confirm the install; **Update**
-does the same over an installed node). If you saved a list before, press "Restore list"
-to get the new defaults.
+If you saved a list before, press "Restore list" to get the new defaults.
+
+**Your own node.** The node runs inside Liliput: Freenet, Node, **Start**
+runs the official [freenet-core](https://github.com/freenet/freenet-core)
+node (its release binary, shipped in the APK) on `127.0.0.1:7509`, with a
+"Freenet node running" notification while it is on; **Stop** ends it. No other
+app is needed. It needs a 64-bit ARM phone (almost every phone since 2017);
+on other phones, or to use a node on another computer, set **Address**.
+The first start takes a minute or so to find peers. The node keeps its data in
+Liliput's private storage (not in backups).
 
 ### Chats
 
@@ -184,6 +187,7 @@ Local build: JDK 17 and the Android SDK (compileSdk 34).
 
 ```bash
 gradle wrapper        # once, if gradle-wrapper.jar is missing
+scripts/fetch-node.sh # once: puts the Freenet node in the APK (without it, Start is hidden)
 ./gradlew testLiteDebugUnitTest assembleLiteDebug assembleFullDebug
 adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 ```
@@ -222,7 +226,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
 ├── Engine.kt            hidden WebView that runs engine/ against the node
-├── NodeInstaller.kt     Freenet Android Node install from its GitHub release
+├── NodeService.kt       Liliput's own Freenet node (freenet-core run as a child process)
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt
@@ -236,4 +240,7 @@ Liliput is free. If it is useful to you, [buy me a coffee](https://buymeacoffee.
 ## Credits
 
 - Forked from [ersanmartini/cool-launcher](https://github.com/ersanmartini/cool-launcher).
+- Freenet node: the official [freenet-core](https://github.com/freenet/freenet-core)
+  release binary (AGPL-3.0), unmodified, fetched by `scripts/fetch-node.sh`
+  (version and SHA-256 there); its source is at that release's tag.
 - `app/src/main/assets/vt323.ttf`: VT323 by Peter Hull, SIL Open Font License 1.1.

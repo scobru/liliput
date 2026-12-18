@@ -35,17 +35,17 @@ class WelcomeActivity : LcdScreen() {
 
         val steps = Lcd.box(this, p, "First steps")
         val home = isHome()
-        val node = packageManager.getLaunchIntentForPackage(FreenetActivity.NODE_APP) != null
+        val node = NodeService.running || FreenetNode.recentlyUp()
         val number = MessagesKey.number(this) != null
         steps.addView(Lcd.row(this, p, "1 Make Liliput your home", if (home) "done" else "do >") {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose launcher"))
             }
         })
-        steps.addView(Lcd.row(this, p, "2 Install the Freenet node", if (node) "done" else "do >") {
+        steps.addView(Lcd.row(this, p, "2 Start the Freenet node", if (node) "done" else "do >") {
             startActivity(Intent(this, FreenetActivity::class.java))
         })
-        steps.addView(Lcd.text(this, "Freenet, Install Node; then start it in the Node app", 13f, p.dim))
+        steps.addView(Lcd.text(this, "Freenet, Node, Start: the node runs inside Liliput", 13f, p.dim))
         steps.addView(Lcd.row(this, p, "3 Create your identity", if (number) "done" else "do >") {
             startActivity(Intent(this, IdentityActivity::class.java))
         })

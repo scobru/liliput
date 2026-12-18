@@ -232,14 +232,40 @@ class RadicaMathTest {
     }
 }
 
-class NodeApkTest {
-    @Test fun pickApk() {
-        val split = listOf("SHA256SUMS", "node-arm64-v8a.apk", "node-armeabi-v7a.apk", "node-x86_64.apk", "node-universal.apk")
-        assertEquals(1, FreenetMath.pickApk(split, listOf("arm64-v8a", "armeabi-v7a")))
-        assertEquals(2, FreenetMath.pickApk(split, listOf("armeabi-v7a")))
-        assertEquals(4, FreenetMath.pickApk(split, listOf("mips")))
-        assertEquals(1, FreenetMath.pickApk(listOf("notes.txt", "freenet-node.apk"), listOf("arm64-v8a")))
-        assertNull(FreenetMath.pickApk(listOf("source.zip"), listOf("arm64-v8a")))
+class GatewaysTest {
+    private val index = """
+        [[gateways]]
+        public_key = "/keys/gw1.pub"
+        location = 0.25
+
+        [gateways.address]
+        hostname = "gw1.freenet.org:31337"
+
+        [[gateways]]
+        public-key = "keys/gw2.pub"
+
+        [gateways.address]
+        hostname = "gw2.freenet.org:31338"
+    """.trimIndent()
+
+    @Test fun keyPaths() = assertEquals(listOf("/keys/gw1.pub", "keys/gw2.pub"), FreenetMath.gatewayKeyPaths(index))
+
+    @Test fun local() {
+        val out = FreenetMath.localGateways(index, { "/data/node/keys/" + it.substringAfterLast('/') },
+            { mapOf("gw1.freenet.org" to "203.0.113.1", "gw2.freenet.org" to "2001:db8::1")[it] })
+        assertTrue(out.contains("public_key = \"/data/node/keys/gw1.pub\""))
+        assertTrue(out.contains("public-key = \"/data/node/keys/gw2.pub\""))
+        assertTrue(out.contains("hostname = \"203.0.113.1:31337\""))
+        assertTrue(out.contains("hostname = \"[2001:db8::1]:31338\""))
+        assertTrue(out.contains("location = 0.25"))
+        // unknown host: left for the node to try
+        assertTrue(FreenetMath.localGateways(index, { it }, { null }).contains("hostname = \"gw1.freenet.org:31337\""))
+    }
+
+    @Test fun fallback() {
+        val t = FreenetMath.gatewaysToml(listOf("203.0.113.1:31337" to "/k/gw1.pub"))
+        assertEquals(listOf("/k/gw1.pub"), FreenetMath.gatewayKeyPaths(t))
+        assertTrue(t.contains("[gateways.address]\nhostname = \"203.0.113.1:31337\""))
     }
 }
 

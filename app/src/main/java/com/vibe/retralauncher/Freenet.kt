@@ -17,12 +17,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Freenet: dApps served by a Freenet node, opened inside Liliput. The node itself runs in the
- * Freenet Android Node app (or on another computer reachable through a VPN).
+ * Freenet: dApps served by a Freenet node, opened inside Liliput. The node runs in Liliput itself
+ * ([NodeService]), or on another computer reachable through a VPN (Address).
  */
 /** The Freenet node Liliput talks to: its address and whether it answers. */
 object FreenetNode {
-    const val APP = "org.freenet.androidnode" // Freenet Android Node
     private var upAt = 0L
 
     fun address(c: android.content.Context): String =
@@ -49,12 +48,13 @@ class FreenetActivity : LcdScreen() {
     override val screenTitle = "Freenet"
     private val prefs by lazy { getSharedPreferences("freenet", MODE_PRIVATE) }
     private var status = "checking…"
-    private var installing: String? = null
+    private val tick = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() { probe(); tick.postDelayed(this, 3000) }
+    }
 
     companion object {
-        const val NODE_APP = FreenetNode.APP
-
-        /** Starter list: Radica, plus the dApps Freenet Android Node lists. */
+        /** Starter list: Radica, plus well-known Freenet dApps. */
         val defaults = listOf(
             "Radica" to "Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw",
             "River Chat" to "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv",
@@ -93,24 +93,43 @@ class FreenetActivity : LcdScreen() {
 
     override fun onResume() {
         super.onResume()
-        probe()
+        tick.post(refresh) // the node takes a while to start: keep its status current while this screen shows
     }
 
-    private fun probe() = FreenetNode.probe(this) { up -> if (!isDestroyed) { status = if (up) "node on" else "node off"; render() } }
+    override fun onPause() {
+        tick.removeCallbacks(refresh)
+        super.onPause()
+    }
+
+    private var shown = ""
+
+    /** Re-renders only when something changed, so a 3 s refresh does not wipe what is being typed below. */
+    private fun probe() = FreenetNode.probe(this) { up ->
+        if (isDestroyed) return@probe
+        status = if (up) "node on" else "node off"
+        val now = "$status ${NodeService.running} ${if (NodeService.running) "" else NodeService.detail}"
+        if (now != shown) { shown = now; render() }
+    }
 
     override fun build() {
         val nodeBox = Lcd.box(this, p, "Node")
-        val installed = packageManager.getLaunchIntentForPackage(NODE_APP)
-        if (status == "node off") {
-            nodeBox.addView(Lcd.text(this, if (installed != null) "Not running. Start it in Freenet Node."
-                else "Freenet runs in the Freenet Android Node app. Install it, then start the node.", 15f, p.dim))
+        val own = NodeService.available(this)
+        if (NodeService.running || status == "node off") {
+            nodeBox.addView(Lcd.wrapped(this, when {
+                NodeService.running -> if (status == "node on") "Running on this phone." else "Starting… (the first start takes a minute)"
+                !own -> "This phone cannot run Liliput's node (it needs a 64-bit ARM phone). Set the address of a node on another computer."
+                else -> NodeService.detail.ifEmpty { "Not running. Start runs a Freenet node inside Liliput." }
+            }, p.dim, 15f))
         }
-        installing?.let { nodeBox.addView(Lcd.text(this, it, 15f, p.dim)) }
-        nodeBox.addView(Lcd.keyRow(this, p, if (installed != null) listOf("Open Node", "Update", "Check") else listOf("Install Node", "Check"), 15f) { key ->
+        val keys = buildList {
+            if (own) add(if (NodeService.running) "Stop" else "Start")
+            add("Check")
+        }
+        nodeBox.addView(Lcd.keyRow(this, p, keys, 15f) { key ->
             when (key) {
-                "Check" -> { status = "checking…"; render(); probe() }
-                "Open Node" -> installed?.let { startActivity(it) }
-                else -> installNode()
+                "Start" -> { NodeService.start(this); status = "starting…"; render() }
+                "Stop" -> { NodeService.stop(this); status = "checking…"; render(); probe() }
+                else -> { status = "checking…"; render(); probe() }
             }
         })
         nodeBox.addView(Lcd.row(this, p, "Address", node() + " >") {
@@ -163,30 +182,6 @@ class FreenetActivity : LcdScreen() {
             saveSites(sites); render()
         })
         add(addBox)
-    }
-
-    /** Latest Freenet Android Node from GitHub, downloaded here and handed to Android's installer. */
-    private fun installNode() {
-        if (installing != null) return
-        if (!NodeInstaller.allowed(this)) {
-            android.app.AlertDialog.Builder(this)
-                .setMessage("To install Freenet Node, allow Liliput to install apps (once). Then come back and press Install again.")
-                .setPositiveButton("Allow") { _, _ -> NodeInstaller.openPermission(this) }
-                .setNegativeButton("Cancel", null).show()
-            return
-        }
-        installing = "Looking for the latest release…"; render()
-        Net.async({
-            val apk = NodeInstaller.latest()
-            NodeInstaller.download(this, apk) { pct ->
-                if (pct % 5 == 0) runOnUiThread { installing = "Downloading ${apk.tag}… " + (if (pct >= 0) "$pct%" else ""); render() }
-            }
-        }) { r ->
-            installing = null
-            r.mapCatching { NodeInstaller.install(this, it) }
-                .onFailure { Toast.makeText(this, "Could not install Freenet Node: ${it.message}", Toast.LENGTH_LONG).show() }
-            render()
-        }
     }
 
     private fun sites(): JSONArray = prefs.getString("sites", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
