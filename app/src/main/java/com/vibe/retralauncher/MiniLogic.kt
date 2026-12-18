@@ -382,6 +382,38 @@ object OrtoMath {
         GregorianCalendar(tz).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 }
 
+/** Home pages: each page an ordered list of items, an app key or a widget id ("w:..."); every item is on one page at most. */
+object PageMath {
+    val WIDGETS = listOf("w:strip", "w:today", "w:weather")
+
+    fun isWidget(item: String) = item.startsWith("w:")
+
+    /** Apps on all pages, page by page. */
+    fun apps(pages: List<List<String>>): List<String> = pages.flatten().filterNot(::isWidget)
+
+    fun pageOf(pages: List<List<String>>, item: String): Int = pages.indexOfFirst { item in it }
+
+    /** Takes [item] off its page and puts it at the end of page [to]; [to] past the last page makes a new page. */
+    fun move(pages: List<List<String>>, item: String, to: Int): List<List<String>> {
+        val out = pages.map { it - item }.toMutableList()
+        val t = to.coerceIn(0, out.size)
+        if (t == out.size) out += listOf(listOf(item)) else out[t] = out[t] + item
+        return tidy(out)
+    }
+
+    fun remove(pages: List<List<String>>, item: String) = tidy(pages.map { it - item })
+
+    /** Swaps [item] with its neighbour on the same page (-1 up, +1 down). */
+    fun shift(pages: List<List<String>>, item: String, delta: Int): List<List<String>> = pages.map { page ->
+        val i = page.indexOf(item); val j = i + delta
+        if (i < 0 || j !in page.indices) page else page.toMutableList().also { it[i] = it[j]; it[j] = item }
+    }
+
+    /** Empty pages go, except the first. */
+    fun tidy(pages: List<List<String>>): List<List<String>> =
+        pages.filterIndexed { i, p -> i == 0 || p.isNotEmpty() }.ifEmpty { listOf(emptyList()) }
+}
+
 /** Calendar: the month grid and the day an event falls on. */
 object CalendarMath {
     /** Day numbers of [month] (0-11) laid out in weeks starting on [firstDow] (Calendar.SUNDAY..SATURDAY); null pads the edges. */
