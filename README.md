@@ -121,6 +121,17 @@ the two keys, so Liliput and Radica Messenger users write to each other.
 Not yet: Secret Chats, copies for your other devices, read marks, background
 notifications (new messages show when you open Messages or press Refresh).
 
+**Calls.** **Call** in a conversation rings the other person, on Liliput or
+on Radica (with calls over libp2p on), as Radica's voice calls: the call is
+announced sealed in their inbox and the audio (Opus) goes over libp2p, through
+[libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput
+runs on the phone while Messages is open ("Liliput calls on"). Calls come in
+while Messages is open, from people you have written to (Radica's rule); a
+video call is answered as voice. Leaving Messages ends the call. Not yet:
+calls with Messages closed, video, the earpiece (audio plays on the speaker).
+Like any libp2p-rtc node it relays for other peers when it is reachable from
+outside (most mobile networks are not).
+
 **Edit and delete.** Tap the line above a message: your own can be edited or
 deleted for both, the other person's deleted for you. **More** clears a
 conversation or takes it off the list (it comes back with a new message).
@@ -193,7 +204,7 @@ Local build: JDK 17 and the Android SDK (compileSdk 34).
 
 ```bash
 gradle wrapper        # once, if gradle-wrapper.jar is missing
-scripts/fetch-node.sh # once: puts the Freenet node in the APK (without it, Start is hidden)
+scripts/fetch-node.sh # once: puts the Freenet and call nodes in the APK (without them, Start and Call are hidden)
 ./gradlew testLiteDebugUnitTest assembleLiteDebug assembleFullDebug
 adb install app/build/outputs/apk/full/debug/app-full-debug.apk
 ```
@@ -233,6 +244,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeService.kt       Liliput's own Freenet node (freenet-core run as a child process)
+├── RtcService.kt        the call node (libp2p-rtc's rtc-node, process :rtc); engine/calls.js does the calls
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt
@@ -246,6 +258,8 @@ Liliput is free. If it is useful to you, [buy me a coffee](https://buymeacoffee.
 ## Credits
 
 - Forked from [ersanmartini/cool-launcher](https://github.com/ersanmartini/cool-launcher).
+- Call node: libp2p-rtc's `rtc-node` Android library (MIT), the `nightly`
+  release of the day, fetched by `scripts/fetch-node.sh`.
 - Freenet node: the official [freenet-core](https://github.com/freenet/freenet-core)
   release binary (AGPL-3.0), unmodified, fetched by `scripts/fetch-node.sh`
   (version and SHA-256 there); its source is at that release's tag.
