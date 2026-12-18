@@ -72,6 +72,10 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
+**Node first.** Radica, Messages and Orto (and the dApps in Freenet) need a
+running Freenet node: while it does not answer they show **Freenet node** with
+**Start node** (or **Install node**) and **Retry** instead of the app.
+
 **Freenet** lists Radica, Orto, Viso, FreeTunes, FreePolls, FreeNames,
 FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
 Distant Worlds, River, Freenet Mail, Delta and more; you can add your own.

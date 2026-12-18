@@ -10,6 +10,7 @@ import org.json.JSONObject
  */
 class RadicaActivity : LcdScreen() {
     override val screenTitle = "Radica"
+    override val needsNode = true
     private val prefs by lazy { getSharedPreferences("radica", MODE_PRIVATE) }
     private val engineLazy = lazy {
         LiliputEngine(this)

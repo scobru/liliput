@@ -20,6 +20,31 @@ import java.net.URL
  * Freenet: dApps served by a Freenet node, opened inside Liliput. The node itself runs in the
  * Freenet Android Node app (or on another computer reachable through a VPN).
  */
+/** The Freenet node Liliput talks to: its address and whether it answers. */
+object FreenetNode {
+    const val APP = "org.freenet.androidnode" // Freenet Android Node
+    private var upAt = 0L
+
+    fun address(c: android.content.Context): String =
+        c.getSharedPreferences("freenet", android.content.Context.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)!!
+
+    /** Answered in the last 30 s: screens opened one after another need not ask again. */
+    fun recentlyUp() = android.os.SystemClock.elapsedRealtime() - upAt < 30_000
+
+    /** Any HTTP answer on the node's port means it is up. */
+    fun probe(c: android.content.Context, done: (Boolean) -> Unit) {
+        val node = address(c)
+        Net.async({
+            val conn = URL("http://$node/").openConnection() as HttpURLConnection
+            conn.connectTimeout = 2000; conn.readTimeout = 2000
+            try { conn.responseCode } finally { conn.disconnect() }
+        }) { r ->
+            upAt = if (r.isSuccess) android.os.SystemClock.elapsedRealtime() else 0L
+            done(r.isSuccess)
+        }
+    }
+}
+
 class FreenetActivity : LcdScreen() {
     override val screenTitle = "Freenet"
     private val prefs by lazy { getSharedPreferences("freenet", MODE_PRIVATE) }
@@ -27,7 +52,7 @@ class FreenetActivity : LcdScreen() {
     private var installing: String? = null
 
     companion object {
-        const val NODE_APP = "org.freenet.androidnode"
+        const val NODE_APP = FreenetNode.APP
 
         /** Starter list: Radica, plus the dApps Freenet Android Node lists. */
         val defaults = listOf(
@@ -71,18 +96,7 @@ class FreenetActivity : LcdScreen() {
         probe()
     }
 
-    /** Any HTTP answer on the node's port means it is up. */
-    private fun probe() {
-        val node = node()
-        Net.async({
-            val c = URL("http://$node/").openConnection() as HttpURLConnection
-            c.connectTimeout = 2000; c.readTimeout = 2000
-            try { c.responseCode } finally { c.disconnect() }
-        }) { r ->
-            status = if (r.isSuccess) "node on" else "node off"
-            render()
-        }
-    }
+    private fun probe() = FreenetNode.probe(this) { up -> if (!isDestroyed) { status = if (up) "node on" else "node off"; render() } }
 
     override fun build() {
         val nodeBox = Lcd.box(this, p, "Node")
@@ -116,6 +130,12 @@ class FreenetActivity : LcdScreen() {
         for (i in 0 until sites.length()) {
             val s = sites.getJSONObject(i)
             box.addView(Lcd.row(this, p, s.getString("name").take(26), ">") {
+                // a dApp is only a blank page without the node
+                if (status == "node off") {
+                    android.app.AlertDialog.Builder(this).setTitle("Freenet node not running")
+                        .setMessage("Start the node first (Node, above), then open ${s.getString("name")}.").setPositiveButton("OK", null).show()
+                    return@row
+                }
                 startActivity(Intent(this, FreenetWebActivity::class.java)
                     .putExtra("name", s.getString("name"))
                     .putExtra("url", FreenetMath.siteUrl(s.getString("key"), node())))

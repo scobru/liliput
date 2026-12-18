@@ -24,6 +24,7 @@ object OrtoKey {
  */
 class OrtoActivity : LcdScreen() {
     override val screenTitle = "Orto"
+    override val needsNode = true
     private val engineLazy = lazy { LiliputEngine(this) }
     private val engine by engineLazy
     private var tab = "Notes"
