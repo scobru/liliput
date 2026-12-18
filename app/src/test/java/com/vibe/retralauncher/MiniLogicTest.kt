@@ -361,3 +361,24 @@ class CalendarMathTest {
         assertEquals(listOf("b", "c"), CalendarMath.missing(phone, listOf("a"), { it }))
     }
 }
+
+class PageMathTest {
+    private val start = listOf(listOf("w:strip", "w:today", "a", "b"), listOf("c"))
+
+    @Test fun moveBetweenPages() {
+        assertEquals(listOf(listOf("w:strip", "a", "b"), listOf("c", "w:today")), PageMath.move(start, "w:today", 1))
+        // past the last page: a new page
+        assertEquals(listOf(listOf("w:strip", "w:today", "b"), listOf("c"), listOf("a")), PageMath.move(start, "a", 5))
+        // the page it leaves empty goes
+        assertEquals(listOf(listOf("w:strip", "w:today", "a", "b", "c")), PageMath.move(start, "c", 0))
+        assertEquals(listOf(listOf("w:strip", "w:today", "a", "b")), PageMath.remove(start, "c"))
+    }
+
+    @Test fun shiftAndApps() {
+        assertEquals(listOf(listOf("w:strip", "a", "w:today", "b"), listOf("c")), PageMath.shift(start, "a", -1))
+        assertEquals(start, PageMath.shift(start, "b", 1)) // last on its page: stays
+        assertEquals(listOf("a", "b", "c"), PageMath.apps(start))
+        assertEquals(1, PageMath.pageOf(start, "c"))
+        assertEquals(listOf(emptyList<String>()), PageMath.tidy(emptyList()))
+    }
+}

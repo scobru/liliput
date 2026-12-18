@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import org.json.JSONArray
 
 object ThemeManager {
     private const val PREFS = "retro_prefs"
@@ -16,7 +17,10 @@ object ThemeManager {
     private const val KEY_CONTRAST = "contrast"
     private const val KEY_HIDE_BAR = "hide_bar"
     private const val KEY_STYLE = "style"
-    const val MAX_PINS = 40
+    private const val KEY_PAGES = "pages"
+    private const val KEY_ICONS = "icons"
+    const val MAX_PINS = 80 // apps on all Home pages together
+    const val DEFAULT_HOME = 20 // apps Home shows before any is pinned
 
     data class Palette(val name: String, val bg: Int, val fg: Int, val dimT: Float = 0.45f) {
         /** Secondary text and rules: fg blended toward bg. */
@@ -59,6 +63,10 @@ object ThemeManager {
 
     fun modern(context: Context): Boolean = prefs(context).getInt(KEY_STYLE, 0) == 1
 
+    /** Modern only: app icons in one color, as the theme (Android's monochrome icon, else grey), or as the apps draw them. */
+    fun themedIcons(context: Context): Boolean = prefs(context).getBoolean(KEY_ICONS, true)
+    fun saveThemedIcons(context: Context, on: Boolean) = put(context) { putBoolean(KEY_ICONS, on) }
+
     /** Sans text looks larger than VT323 at the same size, so Modern scales every size down. */
     fun textScale(context: Context): Float = if (modern(context)) 0.8f else 1f
 
@@ -84,44 +92,48 @@ object ThemeManager {
         if (style == 1 && !themes[themeIndex(context)].name.startsWith("One UI")) saveTheme(context, themes.indexOfFirst { it.name == "One UI Light" })
     }
 
-    /** Ordered package names pinned to the home grid. */
-    fun pins(context: Context): List<String> =
-        prefs(context).getString(KEY_PINS, "")!!.split('|').filter { it.isNotEmpty() }
+    /** Home pages, each an ordered list of app keys and widget ids (see [PageMath]). */
+    fun pages(context: Context): List<List<String>> {
+        val raw = prefs(context).getString(KEY_PAGES, null)
+            // before pages: the widgets, then the pinned apps, on one page, as Home looked then
+            ?: return listOf(PageMath.WIDGETS + prefs(context).getString(KEY_PINS, "")!!.split('|').filter { it.isNotEmpty() })
+        return runCatching {
+            val a = JSONArray(raw)
+            PageMath.tidy((0 until a.length()).map { i -> a.getJSONArray(i).let { p -> (0 until p.length()).map { p.getString(it) } } })
+        }.getOrDefault(listOf(PageMath.WIDGETS))
+    }
 
-    private fun savePins(context: Context, list: List<String>) = put(context) { putString(KEY_PINS, list.joinToString("|")) }
+    fun savePages(context: Context, pages: List<List<String>>) =
+        put(context) { putString(KEY_PAGES, JSONArray(PageMath.tidy(pages).map { JSONArray(it) }).toString()) }
 
-    /** Toggles a pin; returns true if the package is now pinned, false if unpinned or Home is full. */
+    /** Apps pinned to Home, page by page. */
+    fun pins(context: Context): List<String> = PageMath.apps(pages(context))
+
+    /** Toggles a pin (new pins go to the last page); returns true if the package is now pinned, false if unpinned or Home is full. */
     fun togglePin(context: Context, pkg: String): Boolean {
-        val list = pins(context).toMutableList()
-        val pinned = when {
-            list.remove(pkg) -> false
-            list.size >= MAX_PINS -> false
-            else -> { list.add(pkg); true }
-        }
-        savePins(context, list)
-        return pinned
+        val pages = pages(context)
+        if (PageMath.pageOf(pages, pkg) >= 0) { savePages(context, PageMath.remove(pages, pkg)); return false }
+        if (PageMath.apps(pages).size >= MAX_PINS) return false
+        savePages(context, PageMath.move(pages, pkg, pages.lastIndex))
+        return true
     }
 
-    /** Pins every package not yet on Home, up to the limit; returns how many were added. */
+    /** Pins every package not yet on Home, up to the limit, on the last page; returns how many were added. */
     fun pinAll(context: Context, pkgs: List<String>): Int {
-        val list = pins(context).toMutableList()
-        val before = list.size
-        pkgs.filter { it !in list }.forEach { if (list.size < MAX_PINS) list.add(it) }
-        savePins(context, list)
-        return list.size - before
+        var pages = pages(context)
+        val before = PageMath.apps(pages).size
+        pkgs.forEach { if (PageMath.pageOf(pages, it) < 0 && PageMath.apps(pages).size < MAX_PINS) pages = PageMath.move(pages, it, pages.lastIndex) }
+        savePages(context, pages)
+        return PageMath.apps(pages).size - before
     }
 
-    /** Moves a pinned package up (-1) or down (+1) in the Home order. */
-    fun movePin(context: Context, pkg: String, delta: Int) {
-        val list = pins(context).toMutableList()
-        val i = list.indexOf(pkg)
-        val j = i + delta
-        if (i < 0 || j !in list.indices) return
-        list[i] = list[j].also { list[j] = pkg }
-        savePins(context, list)
-    }
+    /** Moves a Home item up (-1) or down (+1) on its page. */
+    fun movePin(context: Context, item: String, delta: Int) = savePages(context, PageMath.shift(pages(context), item, delta))
 
-    fun clearPins(context: Context) = put(context) { remove(KEY_PINS) }
+    /** Moves a Home item to page [to]; past the last page makes a new one. */
+    fun moveToPage(context: Context, item: String, to: Int) = savePages(context, PageMath.move(pages(context), item, to))
+
+    fun clearPins(context: Context) = savePages(context, pages(context).map { p -> p.filter(PageMath::isWidget) })
 
     /** Bar colors; dark status-bar icons on light backgrounds; optional hidden status bar. */
     fun applyWindow(activity: Activity, p: Palette) {

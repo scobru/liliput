@@ -23,6 +23,8 @@ import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.ScrollView
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.widget.LinearLayout
 import org.json.JSONArray
 import java.text.SimpleDateFormat
@@ -36,6 +38,8 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
     private var apps: List<AppInfo> = emptyList()
     private var p = ThemeManager.current(activity)
     private var modern = ThemeManager.modern(activity)
+    private var page = 0 // Home page shown; kept while the launcher runs
+    private lateinit var target: LinearLayout // the shown page's content
     private var dateChip: LcdTextView? = null
     private var headerRight: LcdTextView? = null
     private var timeValue: LcdTextView? = null
@@ -56,9 +60,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
         root.background = if (modern) ColorDrawable(p.bg) else Wallpapers.homeBackground(activity, p)
         root.removeAllViews()
         buildHeader()
-        buildInfoStrip()
-        buildToday()
-        buildGrid()
+        buildPage()
         buildSoftKeys()
         tick()
         Weather.refreshIfStale(activity) { render() }
@@ -95,7 +97,56 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
         root.addView(row)
     }
 
-    private fun buildInfoStrip() {
+    /** The shown page: its widgets and apps in their order, apps side by side in grids; swipe sideways for the next page. */
+    private fun buildPage() {
+        val pages = ThemeManager.pages(activity)
+        page = page.coerceIn(0, pages.lastIndex)
+        target = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(PagerScroll(activity) { d ->
+            if (page + d in pages.indices) { page += d; Sounds.key(activity); render() }
+        }.apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(target) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val byPkg = apps.associateBy { it.pkg }
+        val items = pages[page].toMutableList()
+        // nothing pinned yet: the first page shows the first apps, as before pins
+        if (PageMath.apps(pages).isEmpty() && page == 0) items += apps.take(ThemeManager.DEFAULT_HOME).map { it.pkg }
+        var run = mutableListOf<AppInfo>()
+        fun flush() { if (run.isNotEmpty()) buildGrid(run); run = mutableListOf() }
+        items.forEach { item ->
+            if (!PageMath.isWidget(item)) { byPkg[item]?.let { run.add(it) }; return@forEach }
+            flush()
+            val view = when (item) {
+                "w:strip" -> buildInfoStrip()
+                "w:today" -> buildToday()
+                "w:weather" -> buildWeather()
+                else -> null
+            }
+            // long-press the widget (its caption or blank space) to move it
+            view?.setOnLongClickListener { HomePages.menu(activity, item, widgetName(item)) { render() }; true }
+        }
+        flush()
+        if (items.isEmpty()) target.addView(Lcd.wrapped(activity, "Empty page. Long-press an app or a widget, then Move to page.", p.dim).apply {
+            setPadding(0, dp(24), 0, 0); gravity = Gravity.CENTER_HORIZONTAL
+        })
+
+        if (pages.size > 1) root.addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(6))
+            pages.indices.forEach { i ->
+                addView(View(activity).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        if (modern) shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(if (i == page) p.fg else p.dim)
+                    }
+                    contentDescription = "Page ${i + 1} of ${pages.size}"
+                    setOnClickListener { page = i; render() }
+                }, LinearLayout.LayoutParams(dp(if (i == page) 8 else 6), dp(if (i == page) 8 else 6)).apply { marginStart = dp(4); marginEnd = dp(4) })
+            }
+        })
+    }
+
+    private fun buildInfoStrip(): View {
         val strip = LinearLayout(activity).apply {
             background = Lcd.border(activity, p)
             val pad = dp(if (modern) 8 else 2)
@@ -121,10 +172,11 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
             }
         }
         alarmValue = cell("ALARM", "")
-        root.addView(strip, margins(8))
+        target.addView(strip, margins(8))
+        return strip
     }
 
-    private fun buildToday() {
+    private fun buildToday(): View {
         val box = Lcd.box(activity, p, "Today")
         events().forEach { (time, title) -> box.addView(Lcd.row(activity, p, "$time  $title", ">") { open(CalendarActivity::class.java) }) }
         if (!calendarAllowed()) {
@@ -146,10 +198,13 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
         habitsSummary()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(HabitsActivity::class.java) }) }
         nextDays()?.let { box.addView(Lcd.row(activity, p, it, ">") { open(DaysActivity::class.java) }) }
         if (box.childCount == 1) box.addView(Lcd.row(activity, p, "Nothing planned", ""))
+        box.layoutParams = margins(8)
+        target.addView(box)
+        return box
+    }
 
-        box.addView(View(activity).apply { setBackgroundColor(p.dim) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
-        box.addView(Lcd.text(activity, "WEATHER", 11f, p.dim))
+    private fun buildWeather(): View {
+        val box = Lcd.box(activity, p, "Weather")
         val days = Weather.days(activity)
         if (days.isEmpty()) {
             box.addView(Lcd.row(activity, p, if (Weather.city(activity) == null) "Set your city" else "Loading…", ">") {
@@ -160,13 +215,17 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
             box.addView(Lcd.row(activity, p, d.label.padEnd(6) + d.text, "${d.max}° ${d.min}°"))
         }
         box.layoutParams = margins(8)
-        root.addView(box)
+        target.addView(box)
+        return box
     }
 
-    private fun buildGrid() {
+    private fun widgetName(id: String) = when (id) { "w:strip" -> "Time, steps, alarm"; "w:today" -> "Today"; else -> "Weather" }
+
+    private fun buildGrid(list: List<AppInfo>) {
         val grid = GridLayout(activity).apply { columnCount = 4 }
         val pm = activity.packageManager
-        homeApps().forEachIndexed { index, app ->
+        val themed = ThemeManager.themedIcons(activity)
+        list.forEachIndexed { index, app ->
             val tile = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -180,8 +239,16 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
                 // Modern: the app's own icon; mini apps, shortcuts and web apps (no package icon) keep their glyph on a rounded tile.
                 val icon = if (modern) runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull() else null
                 addView(if (icon != null) ImageView(activity).apply {
-                    setImageDrawable(icon)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    if (themed) {
+                        // one color like the glyph tiles of the mini apps, on the same rounded tile
+                        val mono = if (Build.VERSION.SDK_INT >= 33) (icon as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome else null
+                        setImageDrawable(mono?.mutate()?.apply { setTint(p.fg) } ?: icon.mutate().apply {
+                            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+                        })
+                        background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(p.card) }
+                        if (mono == null) setPadding(dp(6), dp(6), dp(6), dp(6)) // the monochrome layer has its own margin
+                    } else setImageDrawable(icon)
                 } else GlyphView(activity).apply {
                     set(Glyphs.forApp(app.label, app.pkg), p.fg)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -196,9 +263,7 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
             }
             grid.addView(tile)
         }
-        // Scrolls when the pinned apps do not fit (up to MAX_PINS).
-        root.addView(ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(grid) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
+        target.addView(grid, margins(8))
     }
 
     private fun buildSoftKeys() {
@@ -217,13 +282,6 @@ class LcdHome(private val activity: Activity, private val root: LinearLayout) {
         bar.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
         bar.addView(key("APPS", true, AppListActivity::class.java))
         root.addView(bar)
-    }
-
-    private fun homeApps(): List<AppInfo> {
-        val pins = ThemeManager.pins(activity)
-        if (pins.isEmpty()) return apps.take(ThemeManager.MAX_PINS)
-        val byPkg = apps.associateBy { it.pkg }
-        return pins.mapNotNull { byPkg[it] }
     }
 
     private fun calendarAllowed() =
@@ -348,4 +406,24 @@ object Steps : SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun dayKey() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+}
+
+/** Vertical scroll that also reports a sideways swipe: -1 to the previous page, +1 to the next. */
+class PagerScroll(context: Context, private val onSwipe: (Int) -> Unit) : ScrollView(context) {
+    private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            if (e1 == null) return false
+            val dx = e2.x - e1.x
+            val dy = e2.y - e1.y
+            if (kotlin.math.abs(dx) < Lcd.dp(context, 60) || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 1.5f) return false
+            onSwipe(if (dx < 0) 1 else -1)
+            return true
+        }
+    })
+
+    // dispatch, not onTouchEvent: a swipe that starts on an app tile must count too
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        detector.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
 }

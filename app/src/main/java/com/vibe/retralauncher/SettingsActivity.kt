@@ -22,6 +22,12 @@ class SettingsActivity : LcdScreen() {
         screen.addView(Lcd.keyRow(this, p, ThemeManager.styles.mapIndexed { i, m -> if (i == style) "[$m]" else m }, 15f) { key ->
             ThemeManager.saveStyle(this, ThemeManager.styles.indexOf(key.trim('[', ']'))); render()
         })
+        if (style == 1) {
+            val themed = ThemeManager.themedIcons(this)
+            screen.addView(Lcd.row(this, p, "App icons", (if (themed) "One color" else "Colored") + " >") {
+                ThemeManager.saveThemedIcons(this, !themed); render()
+            })
+        }
         screen.addView(Lcd.row(this, p, "Theme", ThemeManager.themes[ThemeManager.themeIndex(this)].name + " >") {
             val names = ThemeManager.themes.map { it.name }.toTypedArray()
             AlertDialog.Builder(this).setSingleChoiceItems(names, ThemeManager.themeIndex(this)) { d, i ->
@@ -71,7 +77,7 @@ class SettingsActivity : LcdScreen() {
 
         val pins = ThemeManager.pins(this).size
         val home = Lcd.box(this, p, "Home")
-        home.addView(Lcd.row(this, p, "Apps", (if (pins == 0) "first ${ThemeManager.MAX_PINS}" else "$pins on Home") + " >") {
+        home.addView(Lcd.row(this, p, "Pages and apps", "${ThemeManager.pages(this).size} pages, " + (if (pins == 0) "first ${ThemeManager.DEFAULT_HOME}" else "$pins apps") + " >") {
             startActivity(Intent(this, HomeAppsActivity::class.java))
         })
         home.addView(Lcd.row(this, p, "Add all Liliput apps", "${MiniApps.all.size} >") {
