@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="liliput_key.xml" />
     <exclude domain="sharedpref" path="orto_key.xml" />
+    <exclude domain="sharedpref" path="viso_vault.xml" />
 </full-backup-content>

@@ -382,3 +382,14 @@ class PageMathTest {
         assertEquals(listOf(emptyList<String>()), PageMath.tidy(emptyList()))
     }
 }
+
+class VisoMathTest {
+    @Test fun seedsAndIndexes() {
+        assertTrue(VisoMath.validSeed("ab".repeat(32)))
+        assertEquals(false, VisoMath.validSeed("AB".repeat(32)))
+        assertEquals(false, VisoMath.validSeed("ab".repeat(31)))
+        assertEquals(0, VisoMath.nextIndex(emptyList()))
+        assertEquals(3, VisoMath.nextIndex(listOf(0, 1, 2)))
+        assertEquals(1, VisoMath.nextIndex(listOf(0, 2)))
+    }
+}
