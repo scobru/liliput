@@ -183,6 +183,12 @@ The release APK is signed when these repository secrets exist (Settings,
 Secrets and variables, Actions), otherwise CI builds a debug APK:
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
+**Freenet node updates.** `freenet-node.yml` checks freenet-core every 6
+hours (or by hand, Actions, Run workflow). On a newer release it sets the
+version and SHA-256 in `scripts/fetch-node.sh`, commits to `main`, publishes
+the next patch release (v4.6.0 to v4.6.1) and runs the build that attaches
+the APKs. Install over the old APK, or let Obtainium do it.
+
 Local build: JDK 17 and the Android SDK (compileSdk 34).
 
 ```bash
