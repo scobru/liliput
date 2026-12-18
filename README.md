@@ -126,14 +126,19 @@ on Radica (with calls over libp2p on), as Radica's voice calls: the call is
 announced sealed in their inbox and the audio (Opus) and video (VP8, up to
 640x360) go over libp2p, through
 [libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput
-runs on the phone while Messages is open ("Liliput calls on"). Calls come in
-while Messages is open, from people you have written to (Radica's rule); a
-video call can be taken as **Video** or **Voice**, and the video shows in the
-call box (yours in a corner). Leaving Messages ends the call. Not yet: calls
-with Messages closed, switching camera, the earpiece (audio plays on the
-speaker).
-Like any libp2p-rtc node it relays for other peers when it is reachable from
-outside (most mobile networks are not).
+runs on the phone ("Liliput calls on"). Calls ring from people you have
+written to (Radica's rule), on a call screen that shows over the lock screen; a
+video call can be taken as **Video** or **Voice**, and the video fills the call
+screen (yours in a corner). A call goes on after you leave the screen (the
+notification brings it back, or hangs up).
+In Messages, **Calls**: **Background** on keeps calls on with Messages closed
+(and Liliput's own Freenet node with them, since the calls are announced on
+Freenet; Liliput asks to be left out of battery optimization), off rings only
+while Messages is open. **Relay** on (the default) lets the call node relay for
+other peers once it is reachable from the internet, as any libp2p-rtc node does:
+usually on Wi-Fi with UPnP or a public IPv6, rarely on mobile data (carrier NAT).
+Not yet: switching camera, the earpiece (audio plays on the speaker), relaying
+on Wi-Fi only.
 
 **Edit and delete.** Tap the line above a message: your own can be edited or
 deleted for both, the other person's deleted for you. **More** clears a
@@ -248,6 +253,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeService.kt       Liliput's own Freenet node (freenet-core run as a child process)
 ├── RtcService.kt        the call node (libp2p-rtc's rtc-node, process :rtc); engine/calls.js does the calls
+├── CallService.kt       calls while they are on: the engine holding the call, ringing; CallActivity is the call screen
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt

@@ -453,7 +453,7 @@ function onSignal(s, author, ts) {
   } else if (s.kind === "decline" || s.kind === "hangup") finish(s.reason ?? (s.kind === "decline" ? "declined" : "ended"));
 }
 
-/** Listen for calls while Liliput's Messages is open: `url` and `token` are Liliput's rtc-node. */
+/** Listen for calls (CallService, while calls are on): `url` and `token` are Liliput's rtc-node. */
 export function callWatch(who, url, token) {
   if (watching) clearInterval(watching.timer);
   watching = { who, url, token, timer: setInterval(poll, 3000) };

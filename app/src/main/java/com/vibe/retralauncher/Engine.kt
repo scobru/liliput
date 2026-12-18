@@ -1,7 +1,7 @@
 package com.vibe.retralauncher
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -16,7 +16,7 @@ import org.json.JSONObject
  * Runs engine/ (bundled as assets/liliput-engine.js) in a WebView that is never shown. Its base URL is the Freenet
  * node set in the Freenet mini app, so the engine's WebSocket to the node is same-origin; the screens stay native.
  */
-class LiliputEngine(private val activity: Activity) {
+class LiliputEngine(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val pending = HashMap<Int, (Result<String>) -> Unit>()
     private val queued = mutableListOf<String>()
@@ -32,14 +32,14 @@ class LiliputEngine(private val activity: Activity) {
 
     // The only page this WebView loads is the one below: it exposes the bridge to our own script and nothing else.
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private val web = WebView(activity).apply {
+    private val web = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
         settings.mediaPlaybackRequiresUserGesture = false // a call's audio plays without a tap in this unseen page
         webChromeClient = object : android.webkit.WebChromeClient() {
             // calls.js asks for the microphone (and the camera); only our own page runs here, and only with Android's permission
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                fun has(p: String) = activity.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                fun has(p: String) = context.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 val ok = request.resources.filter {
                     (it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE && has(android.Manifest.permission.RECORD_AUDIO)) ||
                         (it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE && has(android.Manifest.permission.CAMERA))
@@ -53,10 +53,10 @@ class LiliputEngine(private val activity: Activity) {
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 when (request.url.path) {
-                    "$DIR/engine.js" -> WebResourceResponse("application/javascript", "utf-8", activity.assets.open("liliput-engine.js"))
-                    "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("log.wasm"))
-                    "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("feed.wasm"))
-                    "$DIR/orto_vault.wasm" -> WebResourceResponse("application/wasm", null, activity.assets.open("orto_vault.wasm"))
+                    "$DIR/engine.js" -> WebResourceResponse("application/javascript", "utf-8", context.assets.open("liliput-engine.js"))
+                    "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("log.wasm"))
+                    "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("feed.wasm"))
+                    "$DIR/orto_vault.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("orto_vault.wasm"))
                     else -> null
                 }
 
@@ -66,7 +66,7 @@ class LiliputEngine(private val activity: Activity) {
                 queued.clear()
             }
         }
-        val node = activity.getSharedPreferences("freenet", Activity.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
+        val node = context.getSharedPreferences("freenet", Context.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
         loadDataWithBaseURL("http://$node/", "<!doctype html><script src=\"$DIR/engine.js\"></script>", "text/html", "utf-8", null)
     }
 

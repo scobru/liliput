@@ -28,6 +28,7 @@ class MainActivity : Activity() {
         setContentView(root)
         home = LcdHome(this, root)
         WelcomeActivity.once(this)
+        CallService.boot(this) // being the launcher, Liliput starts with the phone: calls in the background start here
     }
 
     override fun onResume() {

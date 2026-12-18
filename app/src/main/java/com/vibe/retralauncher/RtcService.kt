@@ -18,7 +18,8 @@ import java.security.SecureRandom
 
 /**
  * Liliput's call node: libp2p-rtc's rtc-node (librtc_node.so) in its own process (`:rtc`), because a loaded library
- * cannot be unloaded and the node runs once per process. Messages starts it while it is open and stops it after.
+ * cannot be unloaded and the node runs once per process. CallService starts it and stops it. Like any rtc-node it
+ * relays for others once it is reachable from the internet, unless the Relay setting is off (`--is-relay false`).
  * Clients (the engine's calls.js) connect to ws://127.0.0.1:7701/v3 with [token], which only Liliput knows.
  */
 class RtcService : Service() {
@@ -75,7 +76,8 @@ class RtcService : Service() {
             val token = token(this)
             // no crash reports to libp2p-rtc's Sentry, no lag reports: nothing leaves the phone but the calls
             Os.setenv("RTC_NODE_ARGS", JSONArray(listOf("--state-dir", File(dir, "state").path, "--ws-listen", "127.0.0.1:$PORT",
-                "--token", token, "--admin-token", token, "--crash-reports", "false", "--report", "false")).toString(), true)
+                "--token", token, "--admin-token", token, "--crash-reports", "false", "--report", "false") +
+                (if (CallService.relay(this)) emptyList() else listOf("--is-relay", "false"))).toString(), true)
             Os.setenv("RTC_NODE_LOG", log.path, true)
             Os.setenv("NO_COLOR", "1", true)
             Os.setenv("HOME", filesDir.path, true)
@@ -103,7 +105,7 @@ class RtcService : Service() {
             @Suppress("DEPRECATION") Notification.Builder(this)
         }
         val n = builder.setSmallIcon(R.drawable.ic_launcher).setContentTitle("Liliput calls on")
-            .setContentText("While Messages is open").setContentIntent(open).setOngoing(true).build()
+            .setContentText("Call node" + if (CallService.relay(this)) ", relaying when reachable" else "").setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(6, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(6, n)
     }
