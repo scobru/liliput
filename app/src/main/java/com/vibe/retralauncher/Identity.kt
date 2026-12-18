@@ -88,7 +88,9 @@ class IdentityActivity : LcdScreen() {
 
     private fun visoMenu() {
         AlertDialog.Builder(this).setTitle("Your Viso persona")
-            .setItems(arrayOf("Sign in with Viso", "Import Viso seed")) { _, which -> if (which == 0) visoSignIn() else visoSeed() }
+            .setItems(arrayOf("Viso on this phone (seed and personas)", "Sign in with Viso", "Import Viso seed")) { _, which ->
+                when (which) { 0 -> startActivity(Intent(this, VisoActivity::class.java)); 1 -> visoSignIn(); else -> visoSeed() }
+            }
             .show()
     }
 

@@ -38,6 +38,7 @@ object MiniApps {
         "Radica" to RadicaActivity::class.java,
         "Messages" to MessagesActivity::class.java,
         "Orto" to OrtoActivity::class.java,
+        "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java

@@ -104,6 +104,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".VisoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".CalendarActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

@@ -334,6 +334,20 @@ object Glyphs {
             ".##########.",
             "############"
         ),
+        "viso" to arrayOf(
+            "............",
+            "...######...",
+            "..#......#..",
+            ".#........#.",
+            ".#.##..##.#.",
+            ".#........#.",
+            ".#........#.",
+            ".#.#....#.#.",
+            ".#..####..#.",
+            "..#......#..",
+            "...######...",
+            "............"
+        ),
         "days" to arrayOf(
             ".#..........",
             ".########...",
@@ -475,6 +489,7 @@ object Glyphs {
         "browser" to listOf("liliput.web"),
         "radica" to listOf("liliput.radica"),
         "orto" to listOf("liliput.orto"),
+        "viso" to listOf("liliput.viso"),
         "radio" to listOf("liliput.radio"),
         "torch" to listOf("liliput.torch", "flashlight", "torch"),
         "bell" to listOf("liliput.notifications"),

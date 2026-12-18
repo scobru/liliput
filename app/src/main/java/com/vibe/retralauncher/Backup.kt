@@ -17,7 +17,7 @@ import java.util.Locale
 object Backup {
     private const val FORMAT = 1
     /** Keys (Messages, Orto): never in a backup, nor restored from one. */
-    private val PRIVATE = setOf(MessagesKey.PREFS, OrtoKey.PREFS)
+    private val PRIVATE = setOf(MessagesKey.PREFS, OrtoKey.PREFS, VisoVault.PREFS)
 
     fun fileName(): String = "liliput-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
 

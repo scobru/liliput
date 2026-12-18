@@ -414,6 +414,14 @@ object PageMath {
         pages.filterIndexed { i, p -> i == 0 || p.isNotEmpty() }.ifEmpty { listOf(emptyList()) }
 }
 
+/** Viso on this phone: seeds and persona numbers. */
+object VisoMath {
+    fun validSeed(s: String) = s.matches(Regex("[0-9a-f]{64}"))
+
+    /** The first persona index not in use, so a removed persona's index is made again (same seed, same persona). */
+    fun nextIndex(used: List<Int>): Int = generateSequence(0) { it + 1 }.first { it !in used }
+}
+
 /** Calendar: the month grid and the day an event falls on. */
 object CalendarMath {
     /** Day numbers of [month] (0-11) laid out in weeks starting on [firstDow] (Calendar.SUNDAY..SATURDAY); null pads the edges. */
