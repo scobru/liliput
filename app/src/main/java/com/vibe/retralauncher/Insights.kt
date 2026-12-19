@@ -22,14 +22,14 @@ class InsightsActivity : LcdScreen() {
 
     override fun build() {
         if (!allowed()) {
-            add(Lcd.text(this, "Insights needs usage access to count screen time. Nothing leaves the phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow usage access")) {
+            add(Lcd.text(this, t("Insights needs usage access to count screen time. Nothing leaves the phone."), 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf(t("Allow usage access"))) {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             })
             return
         }
-        add(Lcd.keyRow(this, p, listOf(if (week) "Today" else "[Today]", if (week) "[Week]" else "Week"), 16f) {
-            week = it.contains("Week"); render()
+        add(Lcd.keyRow(this, p, listOf(if (week) t("Today") else "[${t("Today")}]", if (week) "[${t("Week")}]" else t("Week")), 16f) {
+            week = it.trim('[', ']') == t("Week"); render()
         })
 
         val cal = Calendar.getInstance().apply {
@@ -42,25 +42,25 @@ class InsightsActivity : LcdScreen() {
         val (events, unlocks) = readEvents(start, end)
         val tally = UsageMath.tally(events, start, end, bucket, count)
 
-        val time = Lcd.box(this, p, "Screen time")
+        val time = Lcd.box(this, p, t("Screen time"))
         time.addView(Lcd.text(this, UsageMath.format(tally.total), 34f, p.fg))
         time.addView(BarsView(this, tally.buckets, p.fg), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(this, 56)))
-        time.addView(Lcd.row(this, p, if (week) "7 days ago" else "12a   6a   12p   6p", if (week) "today" else "12a"))
+        time.addView(Lcd.row(this, p, if (week) t("7 days ago") else "12a   6a   12p   6p", if (week) t("today") else "12a"))
         add(time)
 
         val top = tally.perApp.entries.sortedByDescending { it.value }.take(5)
         val most = top.firstOrNull()?.value ?: 1L
-        val apps = Lcd.box(this, p, "Top apps")
+        val apps = Lcd.box(this, p, t("Top apps"))
         top.forEach { (pkg, ms) ->
             val bar = "#".repeat(maxOf(1, (ms * 10 / most).toInt())).padEnd(10, '.')
             apps.addView(Lcd.row(this, p, label(pkg).take(12).padEnd(13) + bar, UsageMath.format(ms)))
         }
-        if (top.isEmpty()) apps.addView(Lcd.row(this, p, "No screen time yet", ""))
+        if (top.isEmpty()) apps.addView(Lcd.row(this, p, t("No screen time yet"), ""))
         add(apps)
 
         if (Build.VERSION.SDK_INT >= 28) {
-            val pick = Lcd.box(this, p, "Pickups")
-            pick.addView(Lcd.row(this, p, "Unlocks", unlocks.toString()))
+            val pick = Lcd.box(this, p, t("Pickups"))
+            pick.addView(Lcd.row(this, p, t("Unlocks"), unlocks.toString()))
             add(pick)
         }
     }

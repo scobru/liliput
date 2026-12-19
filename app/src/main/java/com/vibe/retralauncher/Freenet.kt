@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -44,10 +45,30 @@ object FreenetNode {
     }
 }
 
+/** Direct APK downloads for the full native Android apps (Radica and Radica Messenger). */
+object NativeApps {
+    const val RADICA_APK = "https://github.com/scobru/radica/releases/latest/download/radica-android.apk"
+    const val MESSENGER_APK = "https://github.com/scobru/radica/releases/latest/download/radica-messenger-android.apk"
+
+    fun open(a: Activity, url: String) = Calls.open(a, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    fun buildBox(screen: LcdScreen, p: ThemeManager.Palette): View {
+        val box = Lcd.box(screen, p, screen.t("Native apps"))
+        box.addView(Lcd.wrapped(screen, screen.t("Want the full native Android apps? Download their APKs directly from GitHub."), p.dim, 14f))
+        listOf(
+            screen.t("Radica (APK)") to RADICA_APK,
+            screen.t("Radica Messenger (APK)") to MESSENGER_APK
+        ).forEach { (label, url) ->
+            box.addView(Lcd.row(screen, p, label, screen.t("download >")) { open(screen, url) })
+        }
+        return box
+    }
+}
+
 class FreenetActivity : LcdScreen() {
     override val screenTitle = "Freenet"
     private val prefs by lazy { getSharedPreferences("freenet", MODE_PRIVATE) }
-    private var status = "checking…"
+    private var statusState = "checking" // checking, starting, on, off
     private val tick = android.os.Handler(android.os.Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() { probe(); tick.postDelayed(this, 3000) }
@@ -89,7 +110,12 @@ class FreenetActivity : LcdScreen() {
 
     private fun node() = prefs.getString("node", FreenetMath.DEFAULT_NODE)!!
 
-    override fun headerRight() = status
+    override fun headerRight() = when (statusState) {
+        "on" -> t("node on")
+        "off" -> t("node off")
+        "starting" -> t("starting…")
+        else -> t("checking…")
+    }
 
     override fun onResume() {
         super.onResume()
@@ -106,53 +132,53 @@ class FreenetActivity : LcdScreen() {
     /** Re-renders only when something changed, so a 3 s refresh does not wipe what is being typed below. */
     private fun probe() = FreenetNode.probe(this) { up ->
         if (isDestroyed) return@probe
-        status = if (up) "node on" else "node off"
-        val now = "$status ${NodeService.running} ${if (NodeService.running) "" else NodeService.detail}"
+        statusState = if (up) "on" else "off"
+        val now = "$statusState ${NodeService.running} ${if (NodeService.running) "" else NodeService.detail}"
         if (now != shown) { shown = now; render() }
     }
 
     override fun build() {
-        val nodeBox = Lcd.box(this, p, "Node")
+        val nodeBox = Lcd.box(this, p, t("Node"))
         val own = NodeService.available(this)
-        if (NodeService.running || status == "node off") {
+        if (NodeService.running || statusState == "off") {
             nodeBox.addView(Lcd.wrapped(this, when {
-                NodeService.running -> if (status == "node on") "Running on this phone." else "Starting… (the first start takes a minute)"
-                !own -> "This phone cannot run Liliput's node (it needs a 64-bit ARM phone). Set the address of a node on another computer."
-                else -> NodeService.detail.ifEmpty { "Not running. Start runs a Freenet node inside Liliput." }
+                NodeService.running -> if (statusState == "on") t("Running on this phone.") else t("Starting… (the first start takes a minute)")
+                !own -> t("This phone cannot run Liliput's node (it needs a 64-bit ARM phone). Set the address of a node on another computer.")
+                else -> NodeService.detail.ifEmpty { t("Not running. Start runs a Freenet node inside Liliput.") }
             }, p.dim, 15f))
         }
         val keys = buildList {
-            if (own) add(if (NodeService.running) "Stop" else "Start")
-            add("Check")
+            if (own) add(if (NodeService.running) t("Stop") else t("Start"))
+            add(t("Check"))
         }
         nodeBox.addView(Lcd.keyRow(this, p, keys, 15f) { key ->
             when (key) {
-                "Start" -> { NodeService.start(this); status = "starting…"; render() }
-                "Stop" -> { NodeService.stop(this); status = "checking…"; render(); probe() }
-                else -> { status = "checking…"; render(); probe() }
+                t("Start") -> { NodeService.start(this); statusState = "starting"; render() }
+                t("Stop") -> { NodeService.stop(this); statusState = "checking"; render(); probe() }
+                else -> { statusState = "checking"; render(); probe() }
             }
         })
-        nodeBox.addView(Lcd.row(this, p, "Address", node() + " >") {
+        nodeBox.addView(Lcd.row(this, p, t("Address"), node() + " >") {
             val field = Lcd.input(this, p, FreenetMath.DEFAULT_NODE).apply { setText(node()) }
-            android.app.AlertDialog.Builder(this).setTitle("Node address").setView(field)
-                .setPositiveButton("Save") { _, _ ->
+            android.app.AlertDialog.Builder(this).setTitle(t("Node address")).setView(field)
+                .setPositiveButton(t("Save")) { _, _ ->
                     val v = field.text.toString().trim().ifEmpty { FreenetMath.DEFAULT_NODE }
-                    prefs.edit().putString("node", v).apply(); status = "checking…"; render(); probe()
+                    prefs.edit().putString("node", v).apply(); statusState = "checking"; render(); probe()
                 }
-                .setNeutralButton("Default") { _, _ -> prefs.edit().remove("node").apply(); render(); probe() }
-                .setNegativeButton("Cancel", null).show()
+                .setNeutralButton(t("Default")) { _, _ -> prefs.edit().remove("node").apply(); render(); probe() }
+                .setNegativeButton(t("Cancel"), null).show()
         })
         add(nodeBox)
 
         val sites = sites()
-        val box = Lcd.box(this, p, "dApps")
+        val box = Lcd.box(this, p, t("dApps"))
         for (i in 0 until sites.length()) {
             val s = sites.getJSONObject(i)
             box.addView(Lcd.row(this, p, s.getString("name").take(26), ">") {
                 // a dApp is only a blank page without the node
-                if (status == "node off") {
-                    android.app.AlertDialog.Builder(this).setTitle("Freenet node not running")
-                        .setMessage("Start the node first (Node, above), then open ${s.getString("name")}.").setPositiveButton("OK", null).show()
+                if (statusState == "off") {
+                    android.app.AlertDialog.Builder(this).setTitle(t("Freenet node not running"))
+                        .setMessage(t("Start the node first (Node, above), then open {0}.", s.getString("name"))).setPositiveButton(t("OK"), null).show()
                     return@row
                 }
                 startActivity(Intent(this, FreenetWebActivity::class.java)
@@ -160,28 +186,29 @@ class FreenetActivity : LcdScreen() {
                     .putExtra("url", FreenetMath.siteUrl(s.getString("key"), node())))
             }.apply {
                 setOnLongClickListener {
-                    Lcd.confirm(this@FreenetActivity, "Remove ${s.getString("name")}?") { sites.remove(i); saveSites(sites); render() }
+                    Lcd.confirm(this@FreenetActivity, t("Remove {0}?", s.getString("name"))) { sites.remove(i); saveSites(sites); render() }
                     true
                 }
             })
         }
-        box.addView(Lcd.text(this, "Long-press a dApp to remove it", 13f, p.dim))
+        box.addView(Lcd.text(this, t("Long-press a dApp to remove it"), 13f, p.dim))
         add(box)
 
-        val addBox = Lcd.box(this, p, "Add a dApp")
-        val name = Lcd.input(this, p, "Name")
-        val key = Lcd.input(this, p, "Contract key or link")
+        val addBox = Lcd.box(this, p, t("Add a dApp"))
+        val name = Lcd.input(this, p, t("Name"))
+        val key = Lcd.input(this, p, t("Contract key or link"))
         addBox.addView(name)
         addBox.addView(key, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = Lcd.dp(this@FreenetActivity, 6) })
-        addBox.addView(Lcd.keyRow(this, p, listOf("Add", "Restore list"), 15f) { k ->
-            if (k == "Restore list") { prefs.edit().remove("sites").apply(); render(); return@keyRow }
+        addBox.addView(Lcd.keyRow(this, p, listOf(t("Add"), t("Restore list")), 15f) { k ->
+            if (k == t("Restore list")) { prefs.edit().remove("sites").apply(); render(); return@keyRow }
             val stored = FreenetMath.storedKey(key.text.toString())
-            if (stored == null) { Toast.makeText(this, "Paste a contract key or a /v1/contract/web/ link", Toast.LENGTH_SHORT).show(); return@keyRow }
+            if (stored == null) { Toast.makeText(this, t("Paste a contract key or a /v1/contract/web/ link"), Toast.LENGTH_SHORT).show(); return@keyRow }
             sites.put(JSONObject().put("name", name.text.toString().trim().ifEmpty { stored.takeLast(8) }).put("key", stored))
             saveSites(sites); render()
         })
         add(addBox)
+        add(NativeApps.buildBox(this, p))
     }
 
     private fun sites(): JSONArray = prefs.getString("sites", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
@@ -207,7 +234,7 @@ class FreenetWebActivity : Activity() {
             val pad = Lcd.dp(this@FreenetWebActivity, 10)
             setPadding(pad, pad, pad, 0)
         }
-        root.addView(Lcd.header(this, p, intent.getStringExtra("name") ?: "Freenet", "reload").apply {
+        root.addView(Lcd.header(this, p, intent.getStringExtra("name") ?: "Freenet", t("reload")).apply {
             (this as ViewGroup).getChildAt(1).setOnClickListener { web?.reload() }
         })
         web = WebView(this).apply {

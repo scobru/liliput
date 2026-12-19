@@ -27,14 +27,14 @@ class CallActivity : LcdScreen() {
         fun start(c: Context, peer: String, media: String) =
             c.startActivity(Intent(c, CallActivity::class.java).putExtra(PEER, peer).putExtra(MEDIA, media))
 
-        fun endedText(name: String, reason: String) = when (reason) {
-            "declined" -> "$name declined"
-            "busy" -> "$name is in another call"
-            "timeout" -> "No answer"
-            "unsupported" -> "$name cannot take this call (in Radica: Settings, calls over libp2p)"
-            "failed" -> "The call could not connect"
-            "answered elsewhere" -> "Answered on another device"
-            else -> "Call ended"
+        fun endedText(c: Context, name: String, reason: String) = when (reason) {
+            "declined" -> c.t("{0} declined", name)
+            "busy" -> c.t("{0} is in another call", name)
+            "timeout" -> c.t("No answer")
+            "unsupported" -> c.t("{0} cannot take this call (in Radica: Settings, calls over libp2p)", name)
+            "failed" -> c.t("The call could not connect")
+            "answered elsewhere" -> c.t("Answered on another device")
+            else -> c.t("Call ended")
         }
     }
 
@@ -79,7 +79,7 @@ class CallActivity : LcdScreen() {
     private fun check() {
         CallService.ended?.let { e ->
             CallService.ended = null
-            if (!waiting) { toast(endedText(CallLog.personName(this, e.optString("peer")), e.optString("reason"))); return finish() }
+            if (!waiting) { toast(endedText(this, CallLog.personName(this, e.optString("peer")), e.optString("reason"))); return finish() }
         }
         val s = CallService.state
         val key = s.optString("state") + s.optString("peer") + s.optString("media")
@@ -95,16 +95,16 @@ class CallActivity : LcdScreen() {
         val state = s.optString("state")
         val name = CallLog.personName(this, s.optString("peer"))
         val video = s.optString("media") == "video"
-        val box = Lcd.box(this, p, if (video) "Video call" else "Call")
+        val box = Lcd.box(this, p, if (video) t("Video call") else t("Call"))
         if (state == "idle") {
-            box.addView(Lcd.wrapped(this, if (waiting) "Starting the call…" else "No call.", p.fg))
+            box.addView(Lcd.wrapped(this, if (waiting) t("Starting the call…") else t("No call."), p.fg))
             return add(box)
         }
         box.addView(Lcd.wrapped(this, when (state) {
-            "ringing" -> "Calling $name…"
-            "incoming" -> "$name is calling" + if (video) " (video)" else ""
-            "connecting" -> "Connecting to $name…"
-            else -> "In a call with $name"
+            "ringing" -> t("Calling {0}…", name)
+            "incoming" -> if (video) t("{0} is calling (video)", name) else t("{0} is calling", name)
+            "connecting" -> t("Connecting to {0}…", name)
+            else -> t("In a call with {0}", name)
         }, p.fg))
         val engine = CallService.engine
         if (video && state != "incoming" && engine != null) {
@@ -115,13 +115,13 @@ class CallActivity : LcdScreen() {
                 resources.displayMetrics.heightPixels * 11 / 20).apply { topMargin = Lcd.dp(this@CallActivity, 6) })
         }
         val keys = when {
-            state != "incoming" -> listOf("Hang up")
-            video -> listOf("Video", "Voice", "Decline")
-            else -> listOf("Answer", "Decline")
+            state != "incoming" -> listOf(t("Hang up"))
+            video -> listOf(t("Video"), t("Voice"), t("Decline"))
+            else -> listOf(t("Answer"), t("Decline"))
         }
         box.addView(Lcd.keyRow(this, p, keys, 18f) { key ->
-            if (key == "Decline" || key == "Hang up") return@keyRow act("callHangup", JSONArray())
-            val media = if (key == "Video") "video" else "audio"
+            if (key == t("Decline") || key == t("Hang up")) return@keyRow act("callHangup", JSONArray())
+            val media = if (key == t("Video")) "video" else "audio"
             withPermissions(media) { waiting = true; act("callAnswer", JSONArray().put(media)) }
         })
         add(box)
@@ -134,11 +134,11 @@ class CallActivity : LcdScreen() {
                 tick.postDelayed({ if (!isDestroyed) act(method, args, retries - 1) }, 200)
                 return
             }
-            toast("Calls are off: open Calls")
+            toast(t("Calls are off: open Calls"))
             return finish()
         }
         engine.call(method, args) { r ->
-            r.onFailure { e -> toast("Call failed: ${e.message}"); if (!isDestroyed) finish() }
+            r.onFailure { e -> toast(t("Call failed: {0}", e.message)); if (!isDestroyed) finish() }
         }
     }
 
@@ -158,7 +158,7 @@ class CallActivity : LcdScreen() {
         afterPermissions = null
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) go?.invoke()
         else {
-            toast("Calls need the microphone (and the camera for video)")
+            toast(t("Calls need the microphone (and the camera for video)"))
             if (CallService.state.optString("state") == "idle") finish() else waiting = false
         }
     }

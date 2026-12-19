@@ -295,9 +295,10 @@ object RatioAppTiles {
 
     fun buildIconView(context: Context, app: AppInfo, p: ThemeManager.Palette, sizeDp: Int): View {
         val pm = context.packageManager
+        val retro = ThemeManager.retro(context)
         val themed = ThemeManager.themedIcons(context)
-        val cached = iconCache.get(app.pkg)?.newDrawable(context.resources)?.mutate()
-        val icon = cached ?: runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()?.also { d ->
+        val cached = if (retro) null else iconCache.get(app.pkg)?.newDrawable(context.resources)?.mutate()
+        val icon = if (retro) null else cached ?: runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()?.also { d ->
             d.constantState?.let { iconCache.put(app.pkg, it) }
         }
         val sizePx = Lcd.dp(context, sizeDp)

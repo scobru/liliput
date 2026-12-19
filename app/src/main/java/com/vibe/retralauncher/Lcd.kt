@@ -25,15 +25,11 @@ object Lcd {
         setColor(color)
     }
 
-    /** Retro: 1px frame in the text color. Modern: Ratio-style 10dp surface with 0.5dp hairline stroke. */
+    /** Ratio-style 10dp surface with 0.5dp hairline stroke. */
     fun border(context: Context, p: ThemeManager.Palette) = GradientDrawable().apply {
-        if (ThemeManager.modern(context)) {
-            cornerRadius = dpF(context, 10f)
-            setColor(p.card)
-            setStroke(maxOf(1, dpF(context, 0.75f).toInt()), p.divider)
-        } else {
-            setStroke(dp(context, 1), p.fg)
-        }
+        cornerRadius = dpF(context, 10f)
+        setColor(p.card)
+        setStroke(maxOf(1, dpF(context, 0.75f).toInt()), p.divider)
     }
 
     /** Ratio-style tile background (10dp corners, subtle fill + thin border). */
@@ -68,21 +64,17 @@ object Lcd {
         setFont(LcdTextView.interMedium(context), 0.2f)
     }
 
-    /** Bordered vertical section with an optional small caption. */
+    /** Card section with an optional small caption. */
     fun box(context: Context, p: ThemeManager.Palette, caption: String?): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = border(context, p)
-            val modern = ThemeManager.modern(context)
-            val pad = dp(context, if (modern) 16 else 8)
+            val pad = dp(context, 16)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(context, if (modern) 12 else 10) }
+                .apply { topMargin = dp(context, 12) }
             if (caption != null) {
-                addView(
-                    if (modern) sectionLabel(context, p, caption).apply { setPadding(0, 0, 0, dp(context, 6)) }
-                    else text(context, caption.uppercase(), 11f, p.dim)
-                )
+                addView(sectionLabel(context, p, caption).apply { setPadding(0, 0, 0, dp(context, 6)) })
             }
         }
 
@@ -114,7 +106,7 @@ object Lcd {
             setHintTextColor(p.dim)
             this.hint = hint
             background = border(context, p)
-            val pad = dp(context, if (ThemeManager.modern(context)) 14 else 8)
+            val pad = dp(context, 14)
             setPadding(pad, pad, pad, pad)
             if (multiline) {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -163,8 +155,8 @@ object Lcd {
     fun confirm(activity: Activity, message: String, action: () -> Unit) {
         AlertDialog.Builder(activity)
             .setMessage(message)
-            .setPositiveButton("Delete") { _, _ -> action() }
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton(activity.t("Delete")) { _, _ -> action() }
+            .setNegativeButton(activity.t("Cancel"), null)
             .show()
     }
 

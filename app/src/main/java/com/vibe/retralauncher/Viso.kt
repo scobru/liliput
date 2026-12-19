@@ -20,7 +20,7 @@ object VisoSignIn {
     /** [appKey]: the app's web contract key (Orto), or null for Radica. [status] shows progress; null clears it. */
     fun start(a: Activity, engine: LiliputEngine, appKey: String?, status: (String?) -> Unit, done: (Result<JSONObject>) -> Unit) {
         val node = a.getSharedPreferences("freenet", Activity.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
-        status("Opening Viso…")
+        status(a.t("Opening Viso…"))
         val args = JSONArray().put(node).put(VISO).apply { if (appKey != null) put(appKey) }
         engine.call("visoStart", args) { r ->
             status(null)
@@ -38,7 +38,7 @@ object VisoSignIn {
             if (caught || !url.startsWith(back) || !url.contains("viso=")) return false
             caught = true
             dialog.dismiss()
-            status("Checking Viso's answer…")
+            status(a.t("Checking Viso's answer…"))
             engine.call("visoFinish", JSONArray().put(url).put(pending)) { r ->
                 status(null)
                 done(r.map { JSONObject(it) })
@@ -127,60 +127,60 @@ class VisoActivity : LcdScreen() {
         error?.let { add(Lcd.wrapped(this, it, p.dim)) }
         if (!VisoVault.hasSeed(this)) return setup()
         val active = MessagesKey.number(this)
-        val box = Lcd.box(this, p, "Personas")
+        val box = Lcd.box(this, p, t("Personas"))
         VisoVault.personas(this).sortedBy { it.optInt("index") }.forEach { o ->
             val on = o.optString("pk") == active
             box.addView(Lcd.row(this, p, (if (on) "* " else "") + o.optString("name").take(20), RadicaMath.short(o.optString("pk")) + " >") {
                 personaMenu(o, on)
             })
         }
-        box.addView(Lcd.row(this, p, "+ New persona", "") { askName("Persona ${VisoMath.nextIndex(VisoVault.personas(this).map { it.optInt("index") }) + 1}") { addPersona(it) } })
-        box.addView(Lcd.text(this, "* is the persona Liliput uses: your number in Messages and Radica, and for Orto.", 13f, p.dim))
+        box.addView(Lcd.row(this, p, t("+ New persona"), "") { askName(t("Persona {0}", VisoMath.nextIndex(VisoVault.personas(this).map { it.optInt("index") }) + 1)) { addPersona(it) } })
+        box.addView(Lcd.text(this, t("* is the persona Liliput uses: your number in Messages and Radica, and for Orto."), 13f, p.dim))
         add(box)
 
-        val seed = Lcd.box(this, p, "Seed")
-        seed.addView(Lcd.row(this, p, "Copy seed (back it up)", ">") { copySeed() })
-        seed.addView(Lcd.row(this, p, "Forget the seed on this phone", ">") {
-            Lcd.confirm(this, "Forget the seed? Without a copy of it your personas are gone. The persona in use keeps working.") {
+        val seed = Lcd.box(this, p, t("Seed"))
+        seed.addView(Lcd.row(this, p, t("Copy seed (back it up)"), ">") { copySeed() })
+        seed.addView(Lcd.row(this, p, t("Forget the seed on this phone"), ">") {
+            Lcd.confirm(this, t("Forget the seed? Without a copy of it your personas are gone. The persona in use keeps working.")) {
                 VisoVault.forget(this); render()
             }
         })
-        seed.addView(Lcd.text(this, "The seed makes every persona. It is encrypted on this phone and never in a backup.", 13f, p.dim))
+        seed.addView(Lcd.text(this, t("The seed makes every persona. It is encrypted on this phone and never in a backup."), 13f, p.dim))
         add(seed)
     }
 
     private fun setup() {
-        val box = Lcd.box(this, p, "Your Viso")
-        box.addView(Lcd.wrapped(this, "Viso keeps one secret, the seed, and makes from it as many personas as you want: " +
+        val box = Lcd.box(this, p, t("Your Viso"))
+        box.addView(Lcd.wrapped(this, t("Viso keeps one secret, the seed, and makes from it as many personas as you want: " +
             "separate identities for Radica, Messages, Orto and the Freenet apps. Make a new seed here, or import the one " +
-            "of the Viso account you already have (Viso, Settings, Back up).", p.fg))
-        box.addView(Lcd.keyRow(this, p, listOf("New seed", "Import key"), 15f) { k ->
-            if (k == "New seed") start(VisoVault.newSeed()) else importSeed()
+            "of the Viso account you already have (Viso, Settings, Back up)."), p.fg))
+        box.addView(Lcd.keyRow(this, p, listOf(t("New seed"), t("Import key")), 15f) { k ->
+            if (k == t("New seed")) start(VisoVault.newSeed()) else importSeed()
         })
         add(box)
     }
 
     private fun importSeed() {
-        val f = Lcd.input(this, p, "Seed: 64 hex characters")
-        android.app.AlertDialog.Builder(this).setTitle("Import your Viso key")
-            .setMessage("The seed of your Viso account. Anyone who sees it IS you: type it only on your own phone.")
+        val f = Lcd.input(this, p, t("Seed: 64 hex characters"))
+        android.app.AlertDialog.Builder(this).setTitle(t("Import your Viso key"))
+            .setMessage(t("The seed of your Viso account. Anyone who sees it IS you: type it only on your own phone."))
             .setView(f)
-            .setPositiveButton("Import") { _, _ ->
+            .setPositiveButton(t("Import")) { _, _ ->
                 val s = f.text.toString().trim().lowercase()
                 f.setText("")
-                if (!VisoMath.validSeed(s)) toast("A Viso seed is 64 hex characters") else start(s)
+                if (!VisoMath.validSeed(s)) toast(t("A Viso seed is 64 hex characters")) else start(s)
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     /** Keeps the seed and makes its first persona (index 0: the first one in Viso too). */
     private fun start(seed: String) {
         VisoVault.saveSeed(this, seed)
-        derive(seed, 0) { who -> save(listOf(JSONObject().put("index", 0).put("name", "Persona 1").put("pk", who.getString("persona")))) }
+        derive(seed, 0) { who -> save(listOf(JSONObject().put("index", 0).put("name", t("Persona 1")).put("pk", who.getString("persona")))) }
     }
 
     private fun addPersona(name: String) {
-        val seed = VisoVault.seed(this) ?: return toast("Could not open the seed")
+        val seed = VisoVault.seed(this) ?: return toast(t("Could not open the seed"))
         val list = VisoVault.personas(this)
         val i = VisoMath.nextIndex(list.map { it.optInt("index") })
         derive(seed, i) { who -> save(list + JSONObject().put("index", i).put("name", name).put("pk", who.getString("persona"))) }
@@ -190,34 +190,34 @@ class VisoActivity : LcdScreen() {
 
     private fun personaMenu(o: JSONObject, on: Boolean) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        if (!on) items += "Use this persona" to { use(o) }
-        items += "Rename" to { askName(o.optString("name")) { n -> save(VisoVault.personas(this).map { if (it.optInt("index") == o.optInt("index")) JSONObject(it.toString()).put("name", n) else it }) } }
-        items += "Share its number" to {
+        if (!on) items += t("Use this persona") to { use(o) }
+        items += t("Rename") to { askName(o.optString("name")) { n -> save(VisoVault.personas(this).map { if (it.optInt("index") == o.optInt("index")) JSONObject(it.toString()).put("name", n) else it }) } }
+        items += t("Share its number") to {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "My Liliput number (Radica key): ${o.optString("pk")}"), "Share the number"))
+                .putExtra(Intent.EXTRA_TEXT, t("My Liliput number (Radica key): {0}", o.optString("pk"))), t("Share the number")))
         }
-        items += "Remove from the list" to { save(VisoVault.personas(this).filter { it.optInt("index") != o.optInt("index") }) }
+        items += t("Remove from the list") to { save(VisoVault.personas(this).filter { it.optInt("index") != o.optInt("index") }) }
         android.app.AlertDialog.Builder(this).setTitle(o.optString("name"))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     /** Makes the persona Liliput's number. Orto then offers it under Connect Orto, My Viso persona. */
     private fun use(o: JSONObject) {
-        val seed = VisoVault.seed(this) ?: return toast("Could not open the seed")
+        val seed = VisoVault.seed(this) ?: return toast(t("Could not open the seed"))
         val go = {
             derive(seed, o.optInt("index")) { who ->
                 MessagesKey.save(this, who, who.getString("persona"))
-                toast("${o.optString("name")} is now your number")
+                toast(t("{0} is now your number", o.optString("name")))
                 render()
             }
         }
         if (MessagesKey.number(this) == null) go()
-        else Lcd.confirm(this, "Use ${o.optString("name")} as your number? Messages, Radica and the Freenet backup switch to it; " +
-            "copy the current key first (Identity) if it is not one of these personas.") { go() }
+        else Lcd.confirm(this, t("Use {0} as your number? Messages, Radica and the Freenet backup switch to it; " +
+            "copy the current key first (Identity) if it is not one of these personas.", o.optString("name"))) { go() }
     }
 
     private fun derive(seed: String, index: Int, ok: (JSONObject) -> Unit) {
-        busy = "Making the persona…"; error = null; render()
+        busy = t("Making the persona…"); error = null; render()
         engine.call("fromVisoSeed", JSONArray().put(seed).put(index)) { r ->
             if (isDestroyed) return@call
             busy = null
@@ -226,23 +226,23 @@ class VisoActivity : LcdScreen() {
     }
 
     private fun askName(value: String, done: (String) -> Unit) {
-        val f = Lcd.input(this, p, "Name").apply { setText(value) }
-        android.app.AlertDialog.Builder(this).setTitle("Persona name").setView(f)
-            .setPositiveButton("OK") { _, _ -> done(f.text.toString().trim().ifEmpty { value }.take(30)) }
-            .setNegativeButton("Cancel", null).show()
+        val f = Lcd.input(this, p, t("Name")).apply { setText(value) }
+        android.app.AlertDialog.Builder(this).setTitle(t("Persona name")).setView(f)
+            .setPositiveButton(t("OK")) { _, _ -> done(f.text.toString().trim().ifEmpty { value }.take(30)) }
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     private fun copySeed() {
-        android.app.AlertDialog.Builder(this).setTitle("Copy the seed?")
-            .setMessage("The seed makes all your personas: anyone who has it IS you, everywhere. Keep it in a password manager, " +
-                "never send it to anyone.")
-            .setPositiveButton("Copy") { _, _ ->
-                val seed = VisoVault.seed(this) ?: return@setPositiveButton toast("Could not open the seed")
+        android.app.AlertDialog.Builder(this).setTitle(t("Copy the seed?"))
+            .setMessage(t("The seed makes all your personas: anyone who has it IS you, everywhere. Keep it in a password manager, " +
+                "never send it to anyone."))
+            .setPositiveButton(t("Copy")) { _, _ ->
+                val seed = VisoVault.seed(this) ?: return@setPositiveButton toast(t("Could not open the seed"))
                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("Viso seed", seed))
-                toast("Seed copied. Paste it somewhere safe, then copy something else.")
+                toast(t("Seed copied. Paste it somewhere safe, then copy something else."))
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()

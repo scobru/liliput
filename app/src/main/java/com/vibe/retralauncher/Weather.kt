@@ -101,12 +101,12 @@ object Weather {
         val daily = data(context)?.optJSONObject("daily") ?: return emptyList()
         val dates = daily.getJSONArray("time")
         val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val name = SimpleDateFormat("EEE", Locale.getDefault())
+        val name = SimpleDateFormat("EEE", I18n.locale(context))
         return (0 until dates.length()).map { i ->
-            val label = if (i == 0) "Today" else name.format(parse.parse(dates.getString(i))!!)
+            val label = if (i == 0) context.t("Today") else name.format(parse.parse(dates.getString(i))!!)
             Day(
                 label,
-                describe(daily.getJSONArray("weather_code").getInt(i)),
+                context.t(describe(daily.getJSONArray("weather_code").getInt(i))),
                 Math.round(daily.getJSONArray("temperature_2m_max").getDouble(i)).toInt(),
                 Math.round(daily.getJSONArray("temperature_2m_min").getDouble(i)).toInt()
             )

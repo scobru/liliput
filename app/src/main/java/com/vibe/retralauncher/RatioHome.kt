@@ -191,6 +191,8 @@ class RatioTilesView(
         p = ThemeManager.current(activity)
         val sig = buildString {
             append(p.bg).append('|').append(p.fg).append('|').append(p.accent).append('|')
+            append(ThemeManager.retro(activity)).append('|')
+            append(I18n.activeCode(activity)).append('|')
             append(ThemeManager.themedIcons(activity)).append('|')
             append(RatioPrefs.tilesColumns(activity)).append('|')
             append(RatioPrefs.hiddenApps(activity).sorted()).append('|')
@@ -652,6 +654,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private var weatherShowWeek = false
     private var weatherShowHumidity = false
     private var builtPalette: ThemeManager.Palette? = null
+    private var builtRetro: Boolean? = null
+    private var builtLang: String? = null
     private var cachedEvents: List<Pair<String, String>> = emptyList()
     private var cachedEventsAt: Long = 0L
 
@@ -674,10 +678,12 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     fun render(initialApps: List<AppInfo>? = null) {
         if (initialApps != null) apps = initialApps
         p = ThemeManager.current(activity)
+        val retro = ThemeManager.retro(activity)
+        val lang = I18n.activeCode(activity)
         ThemeManager.applyWindow(activity, p)
 
-        // Reuse the pager & Tiles view across onResume when the palette didn't change.
-        if (pager != null && builtPalette == p && rootScrollContent != null) {
+        // Reuse the pager & Tiles view across onResume when palette, retro mode and language didn't change.
+        if (pager != null && builtPalette == p && builtRetro == retro && builtLang == lang && rootScrollContent != null) {
             tilesView?.update(apps)
             if (BuildConfig.NOTIFICATIONS && pager?.currentPage == 0) treeView?.refresh()
             renderRoot()
@@ -686,6 +692,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
 
         builtPalette = p
+        builtRetro = retro
+        builtLang = lang
         root.setPadding(0, 0, 0, 0)
         root.background = ColorDrawable(p.bg)
         root.removeAllViews()

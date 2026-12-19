@@ -96,19 +96,20 @@ class NotificationsActivity : LcdScreen() {
 
     override fun build() {
         if (!NotifyService.enabled(this)) {
-            add(Lcd.text(this, "Liliput needs notification access to show your notifications here, mute noisy apps " +
-                "and switch Do not disturb. Nothing leaves the phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow notification access"), 16f) {
+            add(Lcd.text(this, t("Liliput needs notification access to show your notifications here, mute noisy apps " +
+                "and switch Do not disturb. Nothing leaves the phone."), 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf(t("Allow notification access")), 16f) {
                 Calls.open(this, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             })
             return
         }
         val list = NotifyService.list(this)
-        add(Lcd.keyRow(this, p, listOf("Clear all", "Do not disturb: " + if (NotifyService.dndOn()) "on" else "off"), 15f) { key ->
-            if (key == "Clear all") NotifyService.clearAll() else NotifyService.setDnd(!NotifyService.dndOn())
+        val clearLbl = t("Clear all")
+        add(Lcd.keyRow(this, p, listOf(clearLbl, if (NotifyService.dndOn()) t("Do not disturb: on") else t("Do not disturb: off")), 15f) { key ->
+            if (key == clearLbl) NotifyService.clearAll() else NotifyService.setDnd(!NotifyService.dndOn())
             root.postDelayed({ render() }, 300)
         })
-        val box = Lcd.box(this, p, "Inbox")
+        val box = Lcd.box(this, p, t("Inbox"))
         list.forEach { sbn ->
             val extras = sbn.notification.extras
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -121,17 +122,17 @@ class NotificationsActivity : LcdScreen() {
             if (title.isNotEmpty()) box.addView(Lcd.text(this, title.take(60), 16f, p.fg).apply { setOnClickListener { open(sbn) } })
             if (text.isNotEmpty()) box.addView(Lcd.text(this, text.take(120), 14f, p.dim).apply { setOnClickListener { open(sbn) } })
         }
-        if (list.isEmpty()) box.addView(Lcd.text(this, if (NotifyService.connected()) "All clear" else "Connecting…", 16f, p.dim))
-        else box.addView(Lcd.text(this, "Tap to open, long-press to dismiss or mute the app", 13f, p.dim))
+        if (list.isEmpty()) box.addView(Lcd.text(this, if (NotifyService.connected()) t("All clear") else t("Connecting…"), 16f, p.dim))
+        else box.addView(Lcd.text(this, t("Tap to open, long-press to dismiss or mute the app"), 13f, p.dim))
         add(box)
 
         val muted = NotifyService.muted(this)
         if (muted.isNotEmpty()) {
-            val m = Lcd.box(this, p, "Muted apps")
+            val m = Lcd.box(this, p, t("Muted apps"))
             muted.sortedBy { label(it).lowercase() }.forEach { pkg ->
-                m.addView(Lcd.row(this, p, label(pkg).take(24), "unmute >") { NotifyService.toggleMute(this, pkg); render() })
+                m.addView(Lcd.row(this, p, label(pkg).take(24), t("unmute >")) { NotifyService.toggleMute(this, pkg); render() })
             }
-            m.addView(Lcd.text(this, "Their notifications are removed as they arrive", 13f, p.dim))
+            m.addView(Lcd.text(this, t("Their notifications are removed as they arrive"), 13f, p.dim))
             add(m)
         }
     }
@@ -144,7 +145,7 @@ class NotificationsActivity : LcdScreen() {
 
     private fun menu(sbn: StatusBarNotification, app: String) {
         AlertDialog.Builder(this).setTitle(app)
-            .setItems(arrayOf("Dismiss", "Mute $app")) { _, i ->
+            .setItems(arrayOf(t("Dismiss"), t("Mute {0}", app))) { _, i ->
                 if (i == 0) NotifyService.dismiss(sbn.key) else NotifyService.toggleMute(this, sbn.packageName)
                 root.postDelayed({ render() }, 300)
             }.show()

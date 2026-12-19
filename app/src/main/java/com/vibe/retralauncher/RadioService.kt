@@ -69,7 +69,7 @@ class RadioService : Service() {
         handler.removeCallbacks(next)
         spore = emptyList()
         playing = name
-        track = "tuning…"
+        track = t("tuning…")
         Net.async({
             val arr = JSONObject(Net.get("${SporeFm.BASE}/playlists/${Net.enc(channel)}.json")).getJSONArray("tracks")
             val tracks = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
@@ -82,7 +82,7 @@ class RadioService : Service() {
             val list = r.getOrNull().orEmpty()
             val slot = SporeFm.onAir(list, System.currentTimeMillis())
             if (slot == null) {
-                Toast.makeText(applicationContext, "$name: off air", Toast.LENGTH_SHORT).show()
+                Toast.makeText(applicationContext, t("{0}: off air", name), Toast.LENGTH_SHORT).show()
                 stopAll(); return@async
             }
             spore = list; errors = 0
@@ -125,14 +125,14 @@ class RadioService : Service() {
     /** A dead SporeFM source skips to the next track; a broken stream, or five dead tracks in a row, stops. */
     private fun failed(name: String) {
         if (spore.isNotEmpty() && ++errors < 5) { handler.postDelayed(next, 2000); return }
-        Toast.makeText(applicationContext, "Cannot play $name", Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, t("Cannot play {0}", name), Toast.LENGTH_SHORT).show()
         stopAll()
     }
 
     private fun goForeground(name: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("radio", "Radio", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("radio", t("Radio"), NotificationManager.IMPORTANCE_LOW))
             Notification.Builder(this, "radio")
         } else {
             @Suppress("DEPRECATION") Notification.Builder(this)
@@ -141,9 +141,9 @@ class RadioService : Service() {
             PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, RadioActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = builder.setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(name).setContentText(track ?: "Radio")
+            .setContentTitle(name).setContentText(track ?: t("Radio"))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, t("Stop"), stop).build())
             .setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(1, n)

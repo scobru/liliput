@@ -16,56 +16,61 @@ class SettingsActivity : LcdScreen() {
     private var wallpaper = 1
 
     override fun build() {
-        val screen = Lcd.box(this, p, "Screen")
-        val style = if (ThemeManager.modern(this)) 1 else 0
-        screen.addView(Lcd.text(this, "Style", 17f, p.fg))
-        screen.addView(Lcd.keyRow(this, p, ThemeManager.styles.mapIndexed { i, m -> if (i == style) "[$m]" else m }, 15f) { key ->
-            ThemeManager.saveStyle(this, ThemeManager.styles.indexOf(key.trim('[', ']'))); render()
+        val screen = Lcd.box(this, p, t("Screen"))
+        screen.addView(Lcd.row(this, p, t("Language"), I18n.currentLabel(this) + " >") { askLanguage() })
+        val retro = ThemeManager.retro(this)
+        screen.addView(Lcd.row(this, p, t("Retro mode"), if (retro) t("ON") else t("OFF")) {
+            ThemeManager.saveRetro(this, !retro); render()
         })
-        if (style == 1) {
+        if (!retro) {
             val themed = ThemeManager.themedIcons(this)
-            screen.addView(Lcd.row(this, p, "App icons", (if (themed) "One color" else "Colored") + " >") {
+            screen.addView(Lcd.row(this, p, t("App icons"), (if (themed) t("One color") else t("Colored")) + " >") {
                 ThemeManager.saveThemedIcons(this, !themed); render()
             })
-            screen.addView(Lcd.row(this, p, "Clock style", RatioClockPrefs.style(this).displayName + " >") {
+            screen.addView(Lcd.row(this, p, t("Clock style"), RatioClockPrefs.style(this).displayName + " >") {
                 startActivity(Intent(this, ClockPickerActivity::class.java))
             })
-            screen.addView(Lcd.row(this, p, "Root widgets", "Order & visibility >") {
+            screen.addView(Lcd.row(this, p, t("Root widgets"), t("Order & visibility >")) {
                 startActivity(Intent(this, RootWidgetsActivity::class.java))
             })
-            screen.addView(Lcd.row(this, p, "Tile columns", "${RatioPrefs.tilesColumns(this)} >") {
-                val opts = listOf("3 columns" to 3, "4 columns" to 4, "5 columns" to 5)
-                AlertDialog.Builder(this).setTitle("Tile columns")
+            screen.addView(Lcd.row(this, p, t("Tile columns"), "${RatioPrefs.tilesColumns(this)} >") {
+                val opts = listOf(t("3 columns") to 3, t("4 columns") to 4, t("5 columns") to 5)
+                AlertDialog.Builder(this).setTitle(t("Tile columns"))
                     .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
                         RatioPrefs.setTilesColumns(this, opts[i].second); render()
                     }.show()
             })
             val hiddenCount = RatioPrefs.hiddenApps(this).size
-            screen.addView(Lcd.row(this, p, "Hidden apps", "$hiddenCount >") {
+            screen.addView(Lcd.row(this, p, t("Hidden apps"), "$hiddenCount >") {
                 val hidden = RatioPrefs.hiddenApps(this).sorted()
                 if (hidden.isEmpty()) {
-                    Toast.makeText(this, "No hidden apps", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("No hidden apps"), Toast.LENGTH_SHORT).show()
                 } else {
-                    AlertDialog.Builder(this).setTitle("Tap to unhide")
+                    AlertDialog.Builder(this).setTitle(t("Tap to unhide"))
                         .setItems(hidden.toTypedArray()) { _, i ->
                             RatioPrefs.unhideApp(this, hidden[i]); render()
                         }.show()
                 }
             })
         }
-        screen.addView(Lcd.row(this, p, "Theme", ThemeManager.themes[ThemeManager.themeIndex(this)].name + " >") {
-            val names = ThemeManager.themes.map { it.name }.toTypedArray()
+        screen.addView(Lcd.row(this, p, t("Theme"), t(ThemeManager.themes[ThemeManager.themeIndex(this)].name) + " >") {
+            val names = ThemeManager.themes.map { t(it.name) }.toTypedArray()
             AlertDialog.Builder(this).setSingleChoiceItems(names, ThemeManager.themeIndex(this)) { d, i ->
                 ThemeManager.saveTheme(this, i); d.dismiss(); render()
             }.show()
         })
-        screen.addView(Lcd.text(this, "Colors", 17f, p.fg).apply { setPadding(0, Lcd.dp(this@SettingsActivity, 6), 0, 0) })
+        screen.addView(Lcd.text(this, t("Colors"), 17f, p.fg).apply { setPadding(0, Lcd.dp(this@SettingsActivity, 6), 0, 0) })
         val mode = ThemeManager.mode(this)
-        screen.addView(Lcd.keyRow(this, p, ThemeManager.modes.mapIndexed { i, m -> if (i == mode) "[$m]" else m }, 15f) { key ->
-            ThemeManager.saveMode(this, ThemeManager.modes.indexOf(key.trim('[', ']'))); render()
+        screen.addView(Lcd.keyRow(this, p, ThemeManager.modes.mapIndexed { i, m ->
+            val label = t(m)
+            if (i == mode) "[$label]" else label
+        }, 15f) { key ->
+            val idx = ThemeManager.modes.indexOfFirst { t(it) == key.trim('[', ']') }
+            if (idx >= 0) ThemeManager.saveMode(this, idx)
+            render()
         })
         val c = ThemeManager.contrast(this)
-        screen.addView(Lcd.row(this, p, "Contrast", "$c"))
+        screen.addView(Lcd.row(this, p, t("Contrast"), "$c"))
         screen.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(Lcd.key(this@SettingsActivity, p, "-") { ThemeManager.saveContrast(this@SettingsActivity, c - 1); render() })
@@ -74,98 +79,101 @@ class SettingsActivity : LcdScreen() {
             addView(Lcd.key(this@SettingsActivity, p, "+") { ThemeManager.saveContrast(this@SettingsActivity, c + 1); render() })
         })
         val hide = ThemeManager.hideBar(this)
-        screen.addView(Lcd.row(this, p, "Hide the notification bar", if (hide) "ON" else "OFF") {
+        screen.addView(Lcd.row(this, p, t("Hide the notification bar"), if (hide) t("ON") else t("OFF")) {
             ThemeManager.saveHideBar(this, !hide); render()
         })
-        screen.addView(Lcd.row(this, p, "Key sounds", if (Sounds.on(this)) "ON" else "OFF") { Sounds.setOn(this, !Sounds.on(this)); render() })
+        screen.addView(Lcd.row(this, p, t("Key sounds"), if (Sounds.on(this)) t("ON") else t("OFF")) { Sounds.setOn(this, !Sounds.on(this)); render() })
         add(screen)
 
-        val lock = Lcd.box(this, p, "Lock screen")
-        lock.addView(Lcd.row(this, p, "Wallpaper", Wallpapers.names[wallpaper] + " >") {
+        val lock = Lcd.box(this, p, t("Lock screen"))
+        lock.addView(Lcd.row(this, p, t("Wallpaper"), t(Wallpapers.names[wallpaper]) + " >") {
             wallpaper = (wallpaper + 1) % Wallpapers.names.size; render()
         })
         val art = Wallpapers.art(this, Wallpapers.names[wallpaper], p)
         lock.addView(ImageView(this).apply {
             setImageDrawable(BitmapDrawable(resources, art).apply { isFilterBitmap = false })
             background = Lcd.border(this@SettingsActivity, p)
-            contentDescription = "Wallpaper preview"
+            contentDescription = t("Wallpaper preview")
         }, LinearLayout.LayoutParams(Lcd.dp(this, 90), Lcd.dp(this, 90) * art.height / art.width).apply {
             gravity = Gravity.CENTER_HORIZONTAL; topMargin = Lcd.dp(this@SettingsActivity, 4)
         })
-        lock.addView(Lcd.keyRow(this, p, listOf("Set lock screen", "Lock + home"), 15f) { key ->
-            Toast.makeText(this, "Setting wallpaper…", Toast.LENGTH_SHORT).show()
-            Wallpapers.apply(this, Wallpapers.names[wallpaper], p, key == "Lock + home") { r ->
-                Toast.makeText(this, if (r.isSuccess) "Wallpaper set" else "Could not set wallpaper", Toast.LENGTH_SHORT).show()
+        lock.addView(Lcd.keyRow(this, p, listOf(t("Set lock screen"), t("Lock + home")), 15f) { key ->
+            Toast.makeText(this, t("Setting wallpaper…"), Toast.LENGTH_SHORT).show()
+            Wallpapers.apply(this, Wallpapers.names[wallpaper], p, key == t("Lock + home")) { r ->
+                Toast.makeText(this, if (r.isSuccess) t("Wallpaper set") else t("Could not set wallpaper"), Toast.LENGTH_SHORT).show()
             }
         })
         add(lock)
 
         val pins = ThemeManager.pins(this).size
-        val home = Lcd.box(this, p, "Home")
-        home.addView(Lcd.row(this, p, "Pages and apps", "${ThemeManager.pages(this).size} pages, " + (if (pins == 0) "first ${ThemeManager.DEFAULT_HOME}" else "$pins apps") + " >") {
+        val home = Lcd.box(this, p, t("Home"))
+        val homeRight = if (pins == 0) t("first {0}", ThemeManager.DEFAULT_HOME) else t("{0} apps", pins)
+        home.addView(Lcd.row(this, p, t("Pages and apps"), t("{0} pages", ThemeManager.pages(this).size) + ", " + homeRight + " >") {
             startActivity(Intent(this, HomeAppsActivity::class.java))
         })
-        home.addView(Lcd.row(this, p, "Add all Liliput apps", "${MiniApps.all.size} >") {
+        home.addView(Lcd.row(this, p, t("Add all Liliput apps"), "${MiniApps.all.size} >") {
             val added = ThemeManager.pinAll(this, MiniApps.packages())
-            Toast.makeText(this, if (added > 0) "Added $added to Home" else "Already on Home, or Home is full", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (added > 0) t("Added {0} to Home", added) else t("Already on Home, or Home is full"), Toast.LENGTH_SHORT).show()
             render()
         })
-        home.addView(Lcd.row(this, p, "Focus", "${Focus.guarded(this).size} with code >") {
+        home.addView(Lcd.row(this, p, t("Focus"), t("{0} with code", Focus.guarded(this).size) + " >") {
             startActivity(Intent(this, FocusAppsActivity::class.java))
         })
-        home.addView(Lcd.row(this, p, "Weather city", (Weather.city(this) ?: "not set") + " >") { askCity() })
-        home.addView(Lcd.row(this, p, "Temperature", "°" + Weather.unit(this) + " >") {
+        home.addView(Lcd.row(this, p, t("Weather city"), (Weather.city(this) ?: t("not set")) + " >") { askCity() })
+        home.addView(Lcd.row(this, p, t("Temperature"), "°" + Weather.unit(this) + " >") {
             Weather.setFahrenheit(this, !Weather.fahrenheit(this)); render()
         })
         add(home)
 
-        val phone = Lcd.box(this, p, "Your phone")
-        phone.addView(Lcd.row(this, p, "Home app", "Change >") {
+        val phone = Lcd.box(this, p, t("Your phone"))
+        phone.addView(Lcd.row(this, p, t("Home app"), t("Change >")) {
             try {
                 startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
             } catch (e: Exception) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose launcher"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), t("Choose launcher")))
             }
         })
-        phone.addView(Lcd.row(this, p, "Insights", ">") { startActivity(Intent(this, InsightsActivity::class.java)) })
-        phone.addView(Lcd.row(this, p, "Wellbeing & Detox", ">") { startActivity(Intent(this, WellbeingActivity::class.java)) })
-        phone.addView(Lcd.row(this, p, "Permissions", ">") {
+        phone.addView(Lcd.row(this, p, t("Insights"), ">") { startActivity(Intent(this, InsightsActivity::class.java)) })
+        phone.addView(Lcd.row(this, p, t("Wellbeing & Detox"), ">") { startActivity(Intent(this, WellbeingActivity::class.java)) })
+        phone.addView(Lcd.row(this, p, t("Permissions"), ">") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
         })
-        phone.addView(Lcd.row(this, p, "System settings", ">") { startActivity(Intent(Settings.ACTION_SETTINGS)) })
+        phone.addView(Lcd.row(this, p, t("System settings"), ">") { startActivity(Intent(Settings.ACTION_SETTINGS)) })
         add(phone)
 
-        val identity = Lcd.box(this, p, "Identity")
-        identity.addView(Lcd.row(this, p, "Freenet number", (MessagesKey.number(this)?.let { RadicaMath.short(it) } ?: "none") + " >") {
+        val identity = Lcd.box(this, p, t("Identity"))
+        identity.addView(Lcd.row(this, p, t("Freenet number"), (MessagesKey.number(this)?.let { RadicaMath.short(it) } ?: t("none")) + " >") {
             startActivity(Intent(this, IdentityActivity::class.java))
         })
         add(identity)
 
-        val backup = Lcd.box(this, p, "Backup")
-        backup.addView(Lcd.row(this, p, "Export data", ">") {
+        val backup = Lcd.box(this, p, t("Backup"))
+        backup.addView(Lcd.row(this, p, t("Export data"), ">") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/json").putExtra(Intent.EXTRA_TITLE, Backup.fileName()), REQ_EXPORT)
         })
-        backup.addView(Lcd.row(this, p, "Import data", ">") {
+        backup.addView(Lcd.row(this, p, t("Import data"), ">") {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*"), REQ_IMPORT)
         })
-        backup.addView(Lcd.text(this, "Settings, Home, mini-app data, alarms and presets in one file. " +
-            "It is not encrypted: keep it somewhere private.", 13f, p.dim))
+        backup.addView(Lcd.text(this, t("Settings, Home, mini-app data, alarms and presets in one file. " +
+            "It is not encrypted: keep it somewhere private."), 13f, p.dim))
         add(backup)
 
-        val about = Lcd.box(this, p, "About")
+        add(NativeApps.buildBox(this, p))
+
+        val about = Lcd.box(this, p, t("About"))
         about.addView(Lcd.brandBadge(this, p, "v${BuildConfig.VERSION_NAME}"))
-        about.addView(Lcd.row(this, p, "Welcome guide", ">") { startActivity(Intent(this, WelcomeActivity::class.java)) })
-        listOf("Source code" to "https://github.com/scobru/liliput",
-            "About me" to "https://scobru.github.io/",
-            "Buy me a coffee" to "https://buymeacoffee.com/scobru").forEach { (label, url) ->
+        about.addView(Lcd.row(this, p, t("Welcome guide"), ">") { startActivity(Intent(this, WelcomeActivity::class.java)) })
+        listOf(t("Source code") to "https://github.com/scobru/liliput",
+            t("About me") to "https://scobru.github.io/",
+            t("Buy me a coffee") to "https://buymeacoffee.com/scobru").forEach { (label, url) ->
             about.addView(Lcd.row(this, p, label, ">") {
                 try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                 catch (e: android.content.ActivityNotFoundException) { Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
             })
         }
-        about.addView(Lcd.text(this, "Liliput is free and open source. Donations keep it going.", 13f, p.dim))
+        about.addView(Lcd.text(this, t("Liliput is free and open source. Donations keep it going."), 13f, p.dim))
         add(about)
     }
 
@@ -176,18 +184,18 @@ class SettingsActivity : LcdScreen() {
         if (resultCode != RESULT_OK) return
         when (requestCode) {
             REQ_EXPORT -> Net.async({ Backup.export(this, uri) }) { r ->
-                Toast.makeText(this, if (r.isSuccess) "Exported" else "Export failed: ${r.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, if (r.isSuccess) t("Exported") else t("Export failed: {0}", r.exceptionOrNull()?.message), Toast.LENGTH_LONG).show()
             }
             REQ_IMPORT -> AlertDialog.Builder(this)
-                .setMessage("Replace Liliput's settings and data with this backup?")
-                .setPositiveButton("Import") { _, _ ->
+                .setMessage(t("Replace Liliput's settings and data with this backup?"))
+                .setPositiveButton(t("Import")) { _, _ ->
                     Net.async({ Backup.import(this, uri) }) { r ->
-                        Toast.makeText(this, if (r.isSuccess) "Imported" else "Import failed: ${r.exceptionOrNull()?.message}",
+                        Toast.makeText(this, if (r.isSuccess) t("Imported") else t("Import failed: {0}", r.exceptionOrNull()?.message),
                             Toast.LENGTH_LONG).show()
                         render()
                     }
                 }
-                .setNegativeButton("Cancel", null).show()
+                .setNegativeButton(t("Cancel"), null).show()
         }
     }
 
@@ -196,21 +204,36 @@ class SettingsActivity : LcdScreen() {
         private const val REQ_IMPORT = 42
     }
 
-    private fun askCity() {
-        val field = Lcd.input(this, ThemeManager.themes[7], "City, e.g. Milan") // Paper: readable on the default dialog
+    private fun askLanguage() {
+        val opts = I18n.options(this)
+        val cur = I18n.preference(this)
+        val checked = opts.indexOfFirst { it.first == cur }.coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Weather city")
+            .setTitle(t("Language"))
+            .setSingleChoiceItems(opts.map { it.second }.toTypedArray(), checked) { d, i ->
+                I18n.setPreference(this, opts[i].first)
+                d.dismiss()
+                render()
+            }
+            .setNegativeButton(t("Cancel"), null)
+            .show()
+    }
+
+    private fun askCity() {
+        val field = Lcd.input(this, ThemeManager.themes[7], t("City, e.g. Milan")) // Paper: readable on the default dialog
+        AlertDialog.Builder(this)
+            .setTitle(t("Weather city"))
             .setView(field)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(t("Save")) { _, _ ->
                 val name = field.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
                 Weather.setCity(this, name) { r ->
-                    Toast.makeText(this, r.getOrNull()?.let { "Weather for $it" } ?: "City not found or offline", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, r.getOrNull()?.let { t("Weather for {0}", it) } ?: t("City not found or offline"), Toast.LENGTH_SHORT).show()
                     render()
                 }
             }
-            .setNeutralButton("Remove") { _, _ -> Weather.clearCity(this); render() }
-            .setNegativeButton("Cancel", null)
+            .setNeutralButton(t("Remove")) { _, _ -> Weather.clearCity(this); render() }
+            .setNegativeButton(t("Cancel"), null)
             .show()
     }
 }
@@ -220,12 +243,12 @@ class RootWidgetsActivity : LcdScreen() {
     override val screenTitle = "Root widgets"
 
     override fun build() {
-        add(Lcd.text(this, "Tap to show or hide. Use ^ / v to reorder sections on Modern Home.", 13f, p.dim))
+        add(Lcd.text(this, t("Tap to show or hide. Use ^ / v to reorder sections on Modern Home."), 13f, p.dim))
         val order = RatioPrefs.rootOrder(this)
-        val box = Lcd.box(this, p, "Sections")
+        val box = Lcd.box(this, p, t("Sections"))
         order.forEachIndexed { idx, key ->
             val visible = RatioPrefs.isSectionVisible(this, key)
-            val row = Lcd.row(this, p, (if (visible) "[x] " else "[ ] ") + RatioPrefs.sectionLabel(key), "") {
+            val row = Lcd.row(this, p, (if (visible) "[x] " else "[ ] ") + t(RatioPrefs.sectionLabel(key)), "") {
                 RatioPrefs.setSectionVisible(this, key, !visible); render()
             }
             listOf("^" to -1, "v" to 1).forEach { (arrow, delta) ->

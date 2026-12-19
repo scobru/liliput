@@ -46,9 +46,8 @@ class LcdTextView @JvmOverloads constructor(
     }
 
     fun setSizeSp(sp: Float) {
-        val modern = ThemeManager.modern(context)
         if (!customFont) {
-            paint.typeface = if (modern && sp >= 20f) interMedium(context) else font(context)
+            paint.typeface = if (!ThemeManager.retro(context) && sp >= 20f) interMedium(context) else font(context)
         }
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp * ThemeManager.textScale(context), resources.displayMetrics)
         requestLayout()
@@ -88,23 +87,26 @@ class LcdTextView @JvmOverloads constructor(
         private fun assetFont(context: Context, path: String): Typeface =
             runCatching { Typeface.createFromAsset(context.assets, path) }.getOrDefault(Typeface.SANS_SERIF)
 
-        fun interLight(context: Context): Typeface =
-            cachedLight ?: assetFont(context, "fonts/inter_light.ttf").also { cachedLight = it }
+        private fun vt323(context: Context): Typeface =
+            cachedVt ?: Typeface.createFromAsset(context.assets, "vt323.ttf").also { cachedVt = it }
 
-        fun interRegular(context: Context): Typeface =
-            cachedRegular ?: assetFont(context, "fonts/inter_regular.ttf").also { cachedRegular = it }
+        fun interLight(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else cachedLight ?: assetFont(context, "fonts/inter_light.ttf").also { cachedLight = it }
 
-        fun interMedium(context: Context): Typeface =
-            cachedMedium ?: assetFont(context, "fonts/inter_medium.ttf").also { cachedMedium = it }
+        fun interRegular(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else cachedRegular ?: assetFont(context, "fonts/inter_regular.ttf").also { cachedRegular = it }
 
-        fun interSemibold(context: Context): Typeface =
-            cachedSemibold ?: assetFont(context, "fonts/inter_semibold.ttf").also { cachedSemibold = it }
+        fun interMedium(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else cachedMedium ?: assetFont(context, "fonts/inter_medium.ttf").also { cachedMedium = it }
 
-        fun ratioLight(context: Context): Typeface =
-            cachedRatioLight ?: assetFont(context, "fonts/ratio_light.ttf").also { cachedRatioLight = it }
+        fun interSemibold(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else cachedSemibold ?: assetFont(context, "fonts/inter_semibold.ttf").also { cachedSemibold = it }
 
-        /** VT323 in the Retro style, Inter Regular in Modern. */
-        fun font(context: Context): Typeface = if (ThemeManager.modern(context)) interRegular(context)
-            else cachedVt ?: Typeface.createFromAsset(context.assets, "vt323.ttf").also { cachedVt = it }
+        fun ratioLight(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else cachedRatioLight ?: assetFont(context, "fonts/ratio_light.ttf").also { cachedRatioLight = it }
+
+        /** VT323 in Retro mode, Inter Regular otherwise. */
+        fun font(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
+            else interRegular(context)
     }
 }

@@ -77,44 +77,43 @@ class MusicActivity : LcdScreen() {
 
     override fun build() {
         if (!allowed()) {
-            add(Lcd.text(this, "Music needs access to the songs saved on your phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow music")) { requestPermissions(arrayOf(permission), 1) })
+            add(Lcd.text(this, t("Music needs access to the songs saved on your phone."), 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf(t("Allow music"))) { requestPermissions(arrayOf(permission), 1) })
             return
         }
         val cur = MusicService.current()
         shown = cur?.id
         shownPlaying = MusicService.playing
-        val now = Lcd.box(this, p, "Now playing")
-        now.addView(Lcd.text(this, cur?.title ?: "Nothing", 20f, p.fg))
+        val now = Lcd.box(this, p, t("Now playing"))
+        now.addView(Lcd.text(this, cur?.title ?: t("Nothing"), 20f, p.fg))
         if (cur != null) now.addView(Lcd.text(this, "${cur.artist} - ${cur.album}", 14f, p.dim))
         posView = Lcd.text(this, progress(), 16f, p.dim).apply { centered = true }
         now.addView(posView)
-        now.addView(Lcd.keyRow(this, p, listOf("|<", if (MusicService.playing) "Pause" else "Play", ">|"), 20f) { key ->
+        now.addView(Lcd.keyRow(this, p, listOf("|<", if (MusicService.playing) t("Pause") else t("Play"), ">|"), 20f) { key ->
             send(when (key) { "|<" -> MusicService.PREV; ">|" -> MusicService.NEXT; else -> MusicService.TOGGLE })
         })
-        now.addView(Lcd.keyRow(this, p, listOf(
-            "Shuffle " + (if (MusicService.shuffle) "on" else "off"),
-            "Repeat " + (if (MusicService.repeat) "on" else "off")
-        ), 15f) { key ->
-            if (key.startsWith("Shuffle")) MusicService.shuffle = !MusicService.shuffle else MusicService.repeat = !MusicService.repeat
+        val shuffleLbl = if (MusicService.shuffle) t("Shuffle on") else t("Shuffle off")
+        val repeatLbl = if (MusicService.repeat) t("Repeat on") else t("Repeat off")
+        now.addView(Lcd.keyRow(this, p, listOf(shuffleLbl, repeatLbl), 15f) { key ->
+            if (key == shuffleLbl) MusicService.shuffle = !MusicService.shuffle else MusicService.repeat = !MusicService.repeat
             render()
         })
         add(now)
 
-        val field = Lcd.input(this, p, "Search songs, artists, albums").apply { setText(query) }
+        val field = Lcd.input(this, p, t("Search songs, artists, albums")).apply { setText(query) }
         add(field)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
             list.removeAllViews()
             val hits = MusicMath.filter(songs, query)
-            if (hits.isNotEmpty()) list.addView(Lcd.row(this, p, "Play all (${hits.size})", ">") { play(hits, 0) })
+            if (hits.isNotEmpty()) list.addView(Lcd.row(this, p, t("Play all ({0})", hits.size), ">") { play(hits, 0) })
             // shortcut: rows for the first 200 matches only; search narrows the rest.
             hits.take(200).forEachIndexed { i, s ->
                 list.addView(Lcd.row(this, p, s.title.take(24), s.artist.take(12)) { play(hits, i) }.apply {
-                    contentDescription = "${s.title} by ${s.artist}"
+                    contentDescription = "${s.title} - ${s.artist}"
                 })
             }
-            if (hits.isEmpty()) list.addView(Lcd.text(this, if (songs.isEmpty()) "No songs on this phone" else "No match", 15f, p.dim))
+            if (hits.isEmpty()) list.addView(Lcd.text(this, if (songs.isEmpty()) t("No songs on this phone") else t("No match"), 15f, p.dim))
         }
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -155,7 +154,7 @@ class MusicActivity : LcdScreen() {
                 MediaStore.Audio.Media.ARTIST + ", " + MediaStore.Audio.Media.ALBUM + ", " + MediaStore.Audio.Media.TRACK
             )?.use { c ->
                 while (c.moveToNext()) {
-                    out.add(Song(c.getLong(0), c.getString(1) ?: "Untitled", c.getString(2)?.takeIf { it != "<unknown>" } ?: "Unknown",
+                    out.add(Song(c.getLong(0), c.getString(1) ?: t("Untitled"), c.getString(2)?.takeIf { it != "<unknown>" } ?: t("Unknown"),
                         c.getString(3) ?: "", c.getLong(4)))
                 }
             }
@@ -251,7 +250,7 @@ class MusicService : Service() {
         }
         if (runCatching { mp.setDataSource(this, song.uri); mp.prepare() }.isFailure) {
             mp.release()
-            Toast.makeText(applicationContext, "Cannot play ${song.title}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(applicationContext, t("Cannot play {0}", song.title), Toast.LENGTH_SHORT).show()
             update() // a service started in the foreground must show its notification before stopping
             stopAll()
             return
@@ -319,7 +318,7 @@ class MusicService : Service() {
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("music", t("Music"), NotificationManager.IMPORTANCE_LOW))
             Notification.Builder(this, "music")
         } else {
             @Suppress("DEPRECATION") Notification.Builder(this)
@@ -331,9 +330,9 @@ class MusicService : Service() {
             .setContentText(song.artist)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MusicActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setDeleteIntent(PendingIntent.getService(this, 9, Intent(this, MusicService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(action("Prev", PREV, 1))
-            .addAction(action(if (playing) "Pause" else "Play", TOGGLE, 2))
-            .addAction(action("Next", NEXT, 3))
+            .addAction(action(t("Prev"), PREV, 1))
+            .addAction(action(if (playing) t("Pause") else t("Play"), TOGGLE, 2))
+            .addAction(action(t("Next"), NEXT, 3))
             .setStyle(Notification.MediaStyle().setMediaSession(s.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(playing)

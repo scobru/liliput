@@ -500,3 +500,25 @@ class CallLogMathTest {
         assertEquals("Missed voice", CallLogMath.directionLabel("missed", "audio"))
     }
 }
+
+class I18nMathTest {
+    @Test fun resolveCodeHandlesSystemAndFallbacks() {
+        val avail = setOf("en", "it")
+        assertEquals("it", I18nMath.resolveCode("system", "it-IT", avail))
+        assertEquals("it", I18nMath.resolveCode("system", "it", avail))
+        assertEquals("en", I18nMath.resolveCode("system", "fr", avail))
+        assertEquals("it", I18nMath.resolveCode("it", "en", avail))
+        assertEquals("en", I18nMath.resolveCode("de", "it", avail))
+    }
+
+    @Test fun formatSubstitutesPlaceholdersWithoutDoubleReplacing() {
+        assertEquals("Synced: {1} to Orto", I18nMath.format("Synced: {0} to Orto", "{1}"))
+        assertEquals("Page 2 of 5", I18nMath.format("Page {0} of {1}", 2, 5))
+    }
+
+    @Test fun parseFlatJsonHandlesEscapes() {
+        val parsed = I18nMath.parseFlatJson("""{"Hello\n\"World\"": "Ciao\n\"Mondo\"", "A\\B": "C\\D"}""")
+        assertEquals("Ciao\n\"Mondo\"", parsed["Hello\n\"World\""])
+        assertEquals("C\\D", parsed["A\\B"])
+    }
+}

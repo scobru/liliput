@@ -44,13 +44,13 @@ object Calls {
 
     fun open(activity: Activity, intent: Intent) {
         runCatching { activity.startActivity(intent) }
-            .onFailure { Toast.makeText(activity, "No app for this", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(activity, activity.t("No app for this"), Toast.LENGTH_SHORT).show() }
     }
 
     fun allowed(context: Context, permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     fun time(context: Context, date: Date): String =
-        if (DateFormat.is24HourFormat(context)) SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+        if (DateFormat.is24HourFormat(context)) SimpleDateFormat("HH:mm", I18n.locale(context)).format(date)
         else SimpleDateFormat("h:mma", Locale.US).format(date).lowercase().dropLast(1)
 }
 
@@ -83,13 +83,13 @@ class ContactsActivity : LcdScreen() {
 
     override fun build() {
         if (!Calls.allowed(this, Manifest.permission.READ_CONTACTS)) {
-            add(Lcd.text(this, "Contacts needs access to your address book. Nothing leaves the phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow contacts")) { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 1) })
+            add(Lcd.text(this, t("Contacts needs access to your address book. Nothing leaves the phone."), 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf(t("Allow contacts"))) { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 1) })
             return
         }
         open?.let { detail(it); return }
 
-        val field = Lcd.input(this, p, "Search").apply { setText(query) }
+        val field = Lcd.input(this, p, t("Search")).apply { setText(query) }
         add(field)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
@@ -102,14 +102,14 @@ class ContactsActivity : LcdScreen() {
                     open = person; render()
                 })
             }
-            if (hits.isEmpty()) list.addView(Lcd.text(this, if (people.isEmpty()) "No contacts yet" else "No match", 15f, p.dim))
+            if (hits.isEmpty()) list.addView(Lcd.text(this, if (people.isEmpty()) t("No contacts yet") else t("No match"), 15f, p.dim))
         }
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) { query = s.toString(); fill() }
         })
-        add(Lcd.keyRow(this, p, listOf("+ New contact"), 16f) {
+        add(Lcd.keyRow(this, p, listOf(t("+ New contact")), 16f) {
             Calls.open(this, Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
         })
         fill()
@@ -118,15 +118,15 @@ class ContactsActivity : LcdScreen() {
 
     private fun detail(person: Person) {
         add(Lcd.text(this, (if (person.starred) "* " else "") + person.name, 26f, p.fg))
-        val box = Lcd.box(this, p, "Numbers")
-        person.numbers.forEach { n -> box.addView(Lcd.row(this, p, n, "call >") { Calls.call(this, n) }) }
+        val box = Lcd.box(this, p, t("Numbers"))
+        person.numbers.forEach { n -> box.addView(Lcd.row(this, p, n, t("call >")) { Calls.call(this, n) }) }
         add(box)
         val first = person.numbers.firstOrNull().orEmpty()
-        add(Lcd.keyRow(this, p, listOf("Call", "Text")) { key ->
-            if (key == "Call") Calls.call(this, first) else Calls.text(this, first)
+        add(Lcd.keyRow(this, p, listOf(t("Call"), t("Text"))) { key ->
+            if (key == t("Call")) Calls.call(this, first) else Calls.text(this, first)
         })
-        add(Lcd.keyRow(this, p, listOf("Edit", "Back"), 16f) { key ->
-            if (key == "Edit") Calls.open(this, Intent(Intent.ACTION_EDIT,
+        add(Lcd.keyRow(this, p, listOf(t("Edit"), t("Back")), 16f) { key ->
+            if (key == t("Edit")) Calls.open(this, Intent(Intent.ACTION_EDIT,
                 ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, person.id)))
             else { open = null; render() }
         })
@@ -169,17 +169,17 @@ class PhoneActivity : LcdScreen() {
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("*", "0", "#")).forEach { row ->
             add(Lcd.keyRow(this, p, row, 26f) { press(it) })
         }
-        add(Lcd.keyRow(this, p, listOf("+", "Call", "Del"), 22f) { key ->
+        add(Lcd.keyRow(this, p, listOf("+", t("Call"), t("Del")), 22f) { key ->
             when (key) {
-                "Call" -> Calls.call(this, number)
-                "Del" -> press(null)
+                t("Call") -> Calls.call(this, number)
+                t("Del") -> press(null)
                 else -> press("+")
             }
         })
 
-        val recent = Lcd.box(this, p, "Recent")
+        val recent = Lcd.box(this, p, t("Recent"))
         if (!Calls.allowed(this, Manifest.permission.READ_CALL_LOG)) {
-            recent.addView(Lcd.row(this, p, "Show recent calls", "allow >") {
+            recent.addView(Lcd.row(this, p, t("Show recent calls"), t("allow >")) {
                 requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 1)
             })
         } else {
@@ -192,8 +192,8 @@ class PhoneActivity : LcdScreen() {
                     contentDescription = "${markName(mark)} $who, ${numberAndTime.second}"
                 })
             }
-            if (calls.isEmpty()) recent.addView(Lcd.text(this, "No calls yet", 15f, p.dim))
-            recent.addView(Lcd.text(this, "Tap to call back, long-press to edit the number", 13f, p.dim))
+            if (calls.isEmpty()) recent.addView(Lcd.text(this, t("No calls yet"), 15f, p.dim))
+            recent.addView(Lcd.text(this, t("Tap to call back, long-press to edit the number"), 13f, p.dim))
         }
         add(recent)
     }
@@ -211,7 +211,7 @@ class PhoneActivity : LcdScreen() {
 
     private fun update() { display?.setText(number.ifEmpty { " " }) }
 
-    private fun markName(mark: String) = when (mark) { "<" -> "Incoming"; ">" -> "Outgoing"; else -> "Missed" }
+    private fun markName(mark: String) = when (mark) { "<" -> t("Incoming"); ">" -> t("Outgoing"); else -> t("Missed") }
 
     /** Last 30 calls: mark (< in, > out, ! missed), name or number, then number and when. */
     private fun recents(): List<Triple<String, String, Pair<String, String>>> {
@@ -232,7 +232,7 @@ class PhoneActivity : LcdScreen() {
                     }
                     val date = Date(c.getLong(3))
                     val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
-                    val whenText = if (day == today) Calls.time(this, date) else SimpleDateFormat("MMM d", Locale.getDefault()).format(date)
+                    val whenText = if (day == today) Calls.time(this, date) else SimpleDateFormat("MMM d", I18n.locale(this)).format(date)
                     out.add(Triple(mark, c.getString(1)?.takeIf { it.isNotBlank() } ?: num, num to whenText))
                 }
             }
@@ -266,21 +266,23 @@ class ClockActivity : LcdScreen() {
         add(dateView!!)
 
         val next = (getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock
-        val alarms = Lcd.box(this, p, "Alarms")
-        alarms.addView(Lcd.row(this, p, "Next", next?.let {
-            SimpleDateFormat("EEE", Locale.getDefault()).format(Date(it.triggerTime)) + " " + Calls.time(this, Date(it.triggerTime))
-        } ?: "none") { Calls.open(this, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
+        val alarms = Lcd.box(this, p, t("Alarms"))
+        alarms.addView(Lcd.row(this, p, t("Next"), next?.let {
+            SimpleDateFormat("EEE", I18n.locale(this)).format(Date(it.triggerTime)) + " " + Calls.time(this, Date(it.triggerTime))
+        } ?: t("none")) { Calls.open(this, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
         Alarms.all(this).forEach { a ->
-            alarms.addView(Lcd.row(this, p, "%02d:%02d  %s".format(a.h, a.m, AlarmMath.label(a.days)), if (a.on) "ON" else "off") {
+            val daysLabel = alarmDaysLabel(a.days)
+            val stateLabel = if (a.on) t("ON") else t("off")
+            alarms.addView(Lcd.row(this, p, "%02d:%02d  %s".format(a.h, a.m, daysLabel), stateLabel) {
                 Alarms.update(this, a.copy(on = !a.on)); render()
             }.apply {
-                setOnLongClickListener { Lcd.confirm(this@ClockActivity, "Delete this alarm?") { Alarms.delete(this@ClockActivity, a.id); render() }; true }
-                contentDescription = "Alarm %d:%02d, %s, %s. Tap to switch, long-press to delete".format(
-                    a.h, a.m, AlarmMath.label(a.days), if (a.on) "on" else "off")
+                setOnLongClickListener { Lcd.confirm(this@ClockActivity, t("Delete this alarm?")) { Alarms.delete(this@ClockActivity, a.id); render() }; true }
+                contentDescription = t("Alarm {0}, {1}, {2}. Tap to switch, long-press to delete",
+                    "%d:%02d".format(a.h, a.m), daysLabel, if (a.on) t("on") else t("off"))
             })
         }
         if (Build.VERSION.SDK_INT >= 34 && !(getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()) {
-            alarms.addView(Lcd.row(this, p, "Show alarms on lock screen", "allow >") {
+            alarms.addView(Lcd.row(this, p, t("Show alarms on lock screen"), t("allow >")) {
                 Calls.open(this, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
             })
         }
@@ -291,20 +293,20 @@ class ClockActivity : LcdScreen() {
         }
         // Repeat days for the next alarm: upper case = selected.
         alarms.addView(Lcd.keyRow(this, p, (0..6).map { i ->
-            AlarmMath.dayName(i).let { if (newDays and (1 shl i) != 0) it.uppercase() else it.lowercase() }
+            t(AlarmMath.dayName(i)).let { if (newDays and (1 shl i) != 0) it.uppercase() else it.lowercase() }
         }, 14f) { key ->
-            val i = (0..6).first { AlarmMath.dayName(it).equals(key, true) }
+            val i = (0..6).first { t(AlarmMath.dayName(it)).equals(key, true) }
             newDays = newDays xor (1 shl i); render()
         })
-        alarms.addView(Lcd.keyRow(this, p, listOf("Del", "Add alarm", "In Clock app"), 15f) { key ->
-            if (key == "Del") { digits = digits.dropLast(1); showDigits(); return@keyRow }
+        alarms.addView(Lcd.keyRow(this, p, listOf(t("Del"), t("Add alarm"), t("In Clock app")), 15f) { key ->
+            if (key == t("Del")) { digits = digits.dropLast(1); showDigits(); return@keyRow }
             val hm = ClockMath.parseAlarm(digits)
-            if (hm == null) { Toast.makeText(this, "Type a time like 0730", Toast.LENGTH_SHORT).show(); return@keyRow }
-            if (key == "Add alarm") {
+            if (hm == null) { Toast.makeText(this, t("Type a time like 0730"), Toast.LENGTH_SHORT).show(); return@keyRow }
+            if (key == t("Add alarm")) {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
                 val ok = Alarms.add(this, hm.first, hm.second, newDays)
-                Toast.makeText(this, if (ok) "Alarm set for %d:%02d".format(hm.first, hm.second)
-                    else "Android blocked exact alarms for Liliput", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (ok) t("Alarm set for {0}", "%d:%02d".format(hm.first, hm.second))
+                    else t("Android blocked exact alarms for Liliput"), Toast.LENGTH_SHORT).show()
                 digits = ""; newDays = 0
                 render()
             } else {
@@ -319,7 +321,7 @@ class ClockActivity : LcdScreen() {
         add(alarms)
         showDigits()
 
-        val world = Lcd.box(this, p, "World")
+        val world = Lcd.box(this, p, t("World"))
         worldViews.clear()
         val zones = load("world_clocks")
         for (i in 0 until zones.length()) {
@@ -330,21 +332,29 @@ class ClockActivity : LcdScreen() {
             worldViews.add(id to (row.getChildAt(1) as LcdTextView))
             world.addView(row)
         }
-        val field = Lcd.input(this, p, "City, e.g. Tokyo")
+        val field = Lcd.input(this, p, t("City, e.g. Tokyo"))
         world.addView(field)
-        world.addView(Lcd.keyRow(this, p, listOf("Add city"), 16f) {
+        world.addView(Lcd.keyRow(this, p, listOf(t("Add city")), 16f) {
             val id = ClockMath.findZone(field.text.toString(), TimeZone.getAvailableIDs())
             when {
-                id == null -> Toast.makeText(this, "City not found", Toast.LENGTH_SHORT).show()
-                zones.length() >= 6 -> Toast.makeText(this, "Six cities max", Toast.LENGTH_SHORT).show()
+                id == null -> Toast.makeText(this, t("City not found"), Toast.LENGTH_SHORT).show()
+                zones.length() >= 6 -> Toast.makeText(this, t("Six cities max"), Toast.LENGTH_SHORT).show()
                 else -> { zones.put(id); save("world_clocks", zones); render() }
             }
         })
-        if (zones.length() > 0) world.addView(Lcd.text(this, "Long-press a city to remove it", 13f, p.dim))
+        if (zones.length() > 0) world.addView(Lcd.text(this, t("Long-press a city to remove it"), 13f, p.dim))
         add(world)
 
-        add(Lcd.row(this, p, "Stopwatch and timer", ">") { startActivity(Intent(this, TimerActivity::class.java)) })
+        add(Lcd.row(this, p, t("Stopwatch and timer"), ">") { startActivity(Intent(this, TimerActivity::class.java)) })
         tick()
+    }
+
+    private fun alarmDaysLabel(days: Int): String = when (days) {
+        0 -> t("once")
+        0x7F -> t("every day")
+        0x1F -> t("weekdays")
+        0x60 -> t("weekends")
+        else -> (0..6).filter { days and (1 shl it) != 0 }.joinToString(" ") { t(AlarmMath.dayName(it)) }
     }
 
     private fun showDigits() {
@@ -355,9 +365,9 @@ class ClockActivity : LcdScreen() {
     private fun tick() {
         val now = Date()
         timeView?.setText(Calls.time(this, now))
-        dateView?.setText(SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(now))
+        dateView?.setText(SimpleDateFormat("EEEE d MMMM", I18n.locale(this)).format(now))
         worldViews.forEach { (id, view) ->
-            val f = SimpleDateFormat(if (DateFormat.is24HourFormat(this)) "EEE HH:mm" else "EEE h:mm a", Locale.getDefault())
+            val f = SimpleDateFormat(if (DateFormat.is24HourFormat(this)) "EEE HH:mm" else "EEE h:mm a", I18n.locale(this))
             f.timeZone = TimeZone.getTimeZone(id)
             view.setText(f.format(now))
         }

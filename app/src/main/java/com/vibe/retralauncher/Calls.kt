@@ -118,16 +118,16 @@ class CallsActivity : LcdScreen() {
         targetField?.let { targetText = it.text.toString() }
         val who = MessagesKey.who(this)
         if (who == null) {
-            val box = Lcd.box(this, p, "Your number")
-            box.addView(Lcd.wrapped(this, "Calls need a Freenet number: your identity on Freenet. Make one, import a key or use your Viso persona in Settings, Identity.", p.fg))
-            box.addView(Lcd.keyRow(this, p, listOf("Identity"), 15f) { startActivity(Intent(this, IdentityActivity::class.java)) })
+            val box = Lcd.box(this, p, t("Your number"))
+            box.addView(Lcd.wrapped(this, t("Calls need a Freenet number: your identity on Freenet. Make one, import a key or use your Viso persona in Settings, Identity."), p.fg))
+            box.addView(Lcd.keyRow(this, p, listOf(t("Identity")), 15f) { startActivity(Intent(this, IdentityActivity::class.java)) })
             add(box)
             return
         }
 
         if (!RtcService.available(this)) {
-            val box = Lcd.box(this, p, "Calls unavailable")
-            box.addView(Lcd.wrapped(this, "The peer-to-peer call node is not included in this build.", p.dim))
+            val box = Lcd.box(this, p, t("Calls unavailable"))
+            box.addView(Lcd.wrapped(this, t("The peer-to-peer call node is not included in this build."), p.dim))
             add(box)
             return
         }
@@ -138,46 +138,46 @@ class CallsActivity : LcdScreen() {
             val peer = cur.optString("peer")
             val media = cur.optString("media", "audio")
             val label = when (st) {
-                "incoming" -> "Incoming ${if (media == "video") "video " else ""}call: ${nameOf(peer)}"
-                "ringing" -> "Calling ${nameOf(peer)}…"
-                else -> "Active ${if (media == "video") "video " else ""}call: ${nameOf(peer)}"
+                "incoming" -> if (media == "video") t("Incoming video call: {0}", nameOf(peer)) else t("Incoming call: {0}", nameOf(peer))
+                "ringing" -> t("Calling {0}…", nameOf(peer))
+                else -> if (media == "video") t("Active video call: {0}", nameOf(peer)) else t("Active call: {0}", nameOf(peer))
             }
-            val activeBox = Lcd.box(this, p, "On call")
-            activeBox.addView(Lcd.row(this, p, label, "Open >") {
+            val activeBox = Lcd.box(this, p, t("On call"))
+            activeBox.addView(Lcd.row(this, p, label, t("Open >")) {
                 startActivity(Intent(this, CallActivity::class.java))
             })
             add(activeBox)
         }
 
-        val newCall = Lcd.box(this, p, "New call")
-        val input = Lcd.input(this, p, "Number or Radica link").apply { setText(targetText) }
+        val newCall = Lcd.box(this, p, t("New call"))
+        val input = Lcd.input(this, p, t("Number or Radica link")).apply { setText(targetText) }
         targetField = input
         newCall.addView(input)
-        newCall.addView(Lcd.keyRow(this, p, listOf("Voice", "Video"), 15f) { key ->
+        newCall.addView(Lcd.keyRow(this, p, listOf(t("Voice"), t("Video")), 15f) { key ->
             targetText = input.text.toString()
             val peer = RadicaMath.ownerKey(targetText)
-            if (peer == null) toast("Paste a 64-character number")
-            else CallActivity.start(this, peer, if (key == "Video") "video" else "audio")
+            if (peer == null) toast(t("Paste a 64-character number"))
+            else CallActivity.start(this, peer, if (key == t("Video")) "video" else "audio")
         })
         add(newCall)
 
         val recent = CallLog.list(this)
-        val recBox = Lcd.box(this, p, "Recent calls")
+        val recBox = Lcd.box(this, p, t("Recent calls"))
         if (recent.isEmpty()) {
-            recBox.addView(Lcd.wrapped(this, "No calls yet.", p.dim))
+            recBox.addView(Lcd.wrapped(this, t("No calls yet."), p.dim))
         } else {
             recent.take(30).forEachIndexed { idx, entry ->
-                val title = "${nameOf(entry.peer).take(20)} · ${CallLogMath.directionLabel(entry.dir, entry.media)}"
+                val title = "${nameOf(entry.peer).take(20)} · ${t(CallLogMath.directionLabel(entry.dir, entry.media))}"
                 val whenStr = RadicaMath.date(entry.ts).takeLast(11)
                 recBox.addView(Lcd.row(this, p, title, "$whenStr >") { recentMenu(idx, entry) })
             }
-            recBox.addView(Lcd.keyRow(this, p, listOf("Clear history"), 14f) {
-                Lcd.confirm(this, "Clear all recent calls?") { CallLog.clear(this); render() }
+            recBox.addView(Lcd.keyRow(this, p, listOf(t("Clear history")), 14f) {
+                Lcd.confirm(this, t("Clear all recent calls?")) { CallLog.clear(this); render() }
             })
         }
         add(recBox)
 
-        val peopleBox = Lcd.box(this, p, "Contacts & chats")
+        val peopleBox = Lcd.box(this, p, t("Contacts & chats"))
         if (conversations == null && busy == null && error == null) {
             root.post { if (busy == null && conversations == null) refreshConversations(who) }
         }
@@ -195,37 +195,39 @@ class CallsActivity : LcdScreen() {
             }
         }
         if (peopleMap.isEmpty()) {
-            peopleBox.addView(Lcd.wrapped(this, "No saved Radica contacts or conversations yet.", p.dim))
+            peopleBox.addView(Lcd.wrapped(this, t("No saved Radica contacts or conversations yet."), p.dim))
         } else {
             peopleMap.entries.forEach { (k, name) ->
-                peopleBox.addView(Lcd.row(this, p, name.take(24), "Call >") { peerMenu(k, name) })
+                peopleBox.addView(Lcd.row(this, p, name.take(24), t("Call >")) { peerMenu(k, name) })
             }
         }
-        peopleBox.addView(Lcd.keyRow(this, p, listOf("Refresh"), 15f) { refreshConversations(who) })
+        peopleBox.addView(Lcd.keyRow(this, p, listOf(t("Refresh")), 15f) { refreshConversations(who) })
         add(peopleBox)
 
-        val settingsBox = Lcd.box(this, p, "Call settings")
+        val settingsBox = Lcd.box(this, p, t("Call settings"))
         val bg = CallService.background(this)
         val relay = CallService.relay(this)
         settingsBox.addView(Lcd.wrapped(this,
-            (if (bg) "Liliput rings for calls even with Calls closed. " else "Calls ring while Calls or Messages is open. ") +
-                (if (relay) "Your phone relays calls for others when reachable from the internet." else "Your phone does not relay for others."),
+            (if (bg) t("Liliput rings for calls even with Calls closed. ") else t("Calls ring while Calls or Messages is open. ")) +
+                (if (relay) t("Your phone relays calls for others when reachable from the internet.") else t("Your phone does not relay for others.")),
             p.dim, 14f))
-        settingsBox.addView(Lcd.keyRow(this, p, listOf(if (bg) "Background: on" else "Background: off", if (relay) "Relay: on" else "Relay: off"), 15f) { k ->
-            if (k.startsWith("Background")) {
+        val bgLbl = if (bg) t("Background: on") else t("Background: off")
+        val relayLbl = if (relay) t("Relay: on") else t("Relay: off")
+        settingsBox.addView(Lcd.keyRow(this, p, listOf(bgLbl, relayLbl), 15f) { k ->
+            if (k == bgLbl) {
                 CallService.setBackground(this, !bg)
                 if (!bg) askBatteryExemption()
             } else {
                 CallService.setRelay(this, !relay)
-                toast("The relay setting applies the next time calls start")
+                toast(t("The relay setting applies the next time calls start"))
             }
             render()
         })
         val me = MessagesKey.number(this).orEmpty()
         if (me.isNotEmpty()) {
-            settingsBox.addView(Lcd.keyRow(this, p, listOf("Share number", "Identity"), 14f) { k ->
-                if (k == "Share number") startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "My Liliput number (Radica key): $me"), "Share your number"))
+            settingsBox.addView(Lcd.keyRow(this, p, listOf(t("Share number"), t("Identity")), 14f) { k ->
+                if (k == t("Share number")) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, t("My Liliput number (Radica key): {0}", me)), t("Share your number")))
                 else startActivity(Intent(this, IdentityActivity::class.java))
             })
         }
@@ -236,7 +238,7 @@ class CallsActivity : LcdScreen() {
     }
 
     private fun recentMenu(idx: Int, entry: CallLogMath.CallEntry) {
-        val items = arrayOf("Voice call", "Video call", "Messages", "Remove")
+        val items = arrayOf(t("Voice call"), t("Video call"), t("Messages"), t("Remove"))
         AlertDialog.Builder(this).setTitle(nameOf(entry.peer)).setItems(items) { _, which ->
             when (which) {
                 0 -> CallActivity.start(this, entry.peer, "audio")
@@ -248,7 +250,7 @@ class CallsActivity : LcdScreen() {
     }
 
     private fun peerMenu(key: String, name: String) {
-        val items = arrayOf("Voice call", "Video call", "Messages")
+        val items = arrayOf(t("Voice call"), t("Video call"), t("Messages"))
         AlertDialog.Builder(this).setTitle(name).setItems(items) { _, which ->
             when (which) {
                 0 -> CallActivity.start(this, key, "audio")
@@ -259,12 +261,12 @@ class CallsActivity : LcdScreen() {
     }
 
     private fun refreshConversations(who: JSONObject) {
-        busy = "Loading contacts…"; error = null; render()
+        busy = t("Loading contacts…"); error = null; render()
         engine.call("conversations", JSONArray().put(who)) { r ->
             if (isDestroyed) return@call
             busy = null
             r.onSuccess { conversations = JSONArray(it) }
-                .onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+                .onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
             render()
         }
     }

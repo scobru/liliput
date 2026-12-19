@@ -62,11 +62,11 @@ class GalleryActivity : LcdScreen() {
 
     override fun build() {
         if (!allowed()) {
-            add(Lcd.text(this, "Gallery needs access to your photos and videos. Nothing leaves the phone.", 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf("Allow photos")) { requestPermissions(permissions, 1) })
+            add(Lcd.text(this, t("Gallery needs access to your photos and videos. Nothing leaves the phone."), 15f, p.dim))
+            add(Lcd.keyRow(this, p, listOf(t("Allow photos"))) { requestPermissions(permissions, 1) })
             return
         }
-        if (photos.isEmpty()) { add(Lcd.text(this, "No photos or videos yet", 16f, p.dim)); return }
+        if (photos.isEmpty()) { add(Lcd.text(this, t("No photos or videos yet"), 16f, p.dim)); return }
         viewing?.let { viewer(it); return }
         root.addView(GridView(this).apply {
             numColumns = 3
@@ -90,30 +90,30 @@ class GalleryActivity : LcdScreen() {
                 setOnPreparedListener { start() }
                 setOnCompletionListener { playing = false; render() }
                 setOnClickListener { if (isPlaying) pause() else start() }
-                contentDescription = "Video ${i + 1} of ${photos.size}, tap to pause"
+                contentDescription = t("Video {0} of {1}, tap to pause", i + 1, photos.size)
             }, area)
         }
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "${if (photo.video) "Video" else "Photo"} ${i + 1} of ${photos.size}"
+            contentDescription = if (photo.video) t("Video {0} of {1}", i + 1, photos.size) else t("Photo {0} of {1}", i + 1, photos.size)
         }
         if (!(photo.video && playing)) root.addView(image, area)
-        val length = if (photo.video) " · video ${photo.duration / 60000}:${"%02d".format(photo.duration / 1000 % 60)}" else ""
+        val length = if (photo.video) t(" · video {0}:{1}", photo.duration / 60000, "%02d".format(photo.duration / 1000 % 60)) else ""
         add(Lcd.text(this, "${i + 1} / ${photos.size}$length", 14f, p.dim).apply { centered = true })
-        add(Lcd.keyRow(this, p, listOf("<", if (photo.video) (if (playing) "Stop" else "Play") else if (colors) "LCD" else "Colors", ">")) { key ->
+        add(Lcd.keyRow(this, p, listOf("<", if (photo.video) (if (playing) t("Stop") else t("Play")) else if (colors) "LCD" else t("Colors"), ">")) { key ->
             when (key) {
                 "<" -> { viewing = (i - 1 + photos.size) % photos.size; playing = false }
                 ">" -> { viewing = (i + 1) % photos.size; playing = false }
-                "Play", "Stop" -> playing = !playing
+                t("Play"), t("Stop") -> playing = !playing
                 else -> colors = !colors
             }
             render()
         })
-        add(Lcd.keyRow(this, p, listOf("Share", "Open", "Grid"), 16f) { key ->
+        add(Lcd.keyRow(this, p, listOf(t("Share"), t("Open"), t("Grid")), 16f) { key ->
             when (key) {
-                "Share" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime)
-                    .putExtra(Intent.EXTRA_STREAM, photo.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
-                "Open" -> runCatching {
+                t("Share") -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, photo.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), t("Share")))
+                t("Open") -> runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(photo.uri, mime)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }
@@ -153,7 +153,7 @@ class GalleryActivity : LcdScreen() {
                 layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, side)
             }
             v.tag = photo.key
-            v.contentDescription = "${if (photo.video) "Video" else "Photo"} ${position + 1}"
+            v.contentDescription = if (photo.video) t("Video {0}", position + 1) else t("Photo {0}", position + 1)
             val hit = cache.get(photo.key)
             if (hit != null) { v.background = null; v.setImageDrawable(crisp(hit)); return v }
             v.setImageDrawable(null)

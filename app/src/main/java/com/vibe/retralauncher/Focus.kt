@@ -28,7 +28,7 @@ object Launch {
         try {
             activity.startActivity(app.launch)
         } catch (e: Exception) {
-            Toast.makeText(activity, "Cannot open " + app.label, Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.t("Cannot open {0}", app.label), Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -42,27 +42,27 @@ object AppMenu {
         }.getOrDefault(true)
         val pinned = app.pkg in ThemeManager.pins(activity)
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items += (if (pinned) "Remove from Home" else "Add to Home") to {
+        items += (if (pinned) activity.t("Remove from Home") else activity.t("Add to Home")) to {
             if (!ThemeManager.togglePin(activity, app.pkg) && !pinned) {
-                Toast.makeText(activity, "Home is full (${ThemeManager.MAX_PINS})", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, activity.t("Home is full ({0})", ThemeManager.MAX_PINS), Toast.LENGTH_SHORT).show()
             }
             changed()
         }
-        if (pinned) items += "Move to page…" to { HomePages.choose(activity, app.pkg, changed) }
+        if (pinned) items += activity.t("Move to page…") to { HomePages.choose(activity, app.pkg, changed) }
         if (app.pkg.startsWith(WebApps.PREFIX)) {
-            items += "Remove web app" to { WebApps.remove(activity, app.pkg); changed() }
+            items += activity.t("Remove web app") to { WebApps.remove(activity, app.pkg); changed() }
         } else if (app.pkg.startsWith(Shortcuts.PREFIX)) {
-            items += "Remove shortcut" to { Shortcuts.remove(activity, app.pkg); changed() }
+            items += activity.t("Remove shortcut") to { Shortcuts.remove(activity, app.pkg); changed() }
         } else if (!builtIn) {
-            items += (if (Focus.isGuarded(activity, app.pkg)) "Focus: no code" else "Focus: ask a code") to {
+            items += (if (Focus.isGuarded(activity, app.pkg)) activity.t("Focus: no code") else activity.t("Focus: ask a code")) to {
                 Focus.toggle(activity, app.pkg); changed()
             }
-            items += "App info" to {
+            items += activity.t("App info") to {
                 activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.parse("package:" + app.pkg)))
             }
             // System apps can only be disabled from App info, not uninstalled.
-            if (!system) items += "Uninstall" to {
+            if (!system) items += activity.t("Uninstall") to {
                 activity.startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.pkg)))
             }
         }
@@ -78,10 +78,10 @@ object HomePages {
     /** Long-press menu of a Home widget. */
     fun menu(activity: Activity, item: String, name: String, changed: () -> Unit) {
         val items = listOf<Pair<String, () -> Unit>>(
-            "Move to page…" to { choose(activity, item, changed) },
-            "Move up" to { ThemeManager.movePin(activity, item, -1); changed() },
-            "Move down" to { ThemeManager.movePin(activity, item, 1); changed() },
-            "Remove from Home" to { ThemeManager.savePages(activity, PageMath.remove(ThemeManager.pages(activity), item)); changed() }
+            activity.t("Move to page…") to { choose(activity, item, changed) },
+            activity.t("Move up") to { ThemeManager.movePin(activity, item, -1); changed() },
+            activity.t("Move down") to { ThemeManager.movePin(activity, item, 1); changed() },
+            activity.t("Remove from Home") to { ThemeManager.savePages(activity, PageMath.remove(ThemeManager.pages(activity), item)); changed() }
         )
         android.app.AlertDialog.Builder(activity).setTitle(name)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
@@ -91,8 +91,8 @@ object HomePages {
     fun choose(activity: Activity, item: String, changed: () -> Unit) {
         val pages = ThemeManager.pages(activity)
         val here = PageMath.pageOf(pages, item)
-        val names = pages.indices.map { "Page ${it + 1}" + if (it == here) " (here)" else "" } + "New page"
-        android.app.AlertDialog.Builder(activity).setTitle("Move to")
+        val names = pages.indices.map { activity.t("Page {0}", it + 1) + if (it == here) activity.t(" (here)") else "" } + activity.t("New page")
+        android.app.AlertDialog.Builder(activity).setTitle(activity.t("Move to"))
             .setItems(names.toTypedArray()) { _, i -> if (i != here) { ThemeManager.moveToPage(activity, item, i); changed() } }.show()
     }
 }
@@ -145,7 +145,7 @@ class FocusActivity : LcdScreen() {
         val size = Lcd.dp(this, 36)
         top.addView(GlyphView(this).apply { set(Glyphs.forApp(target.label, target.pkg), p.fg) }, LinearLayout.LayoutParams(size, size))
         top.addView(Lcd.text(this, target.label, 20f, p.fg).apply { centered = true }, fill())
-        top.addView(Lcd.text(this, "TYPE THIS CODE", 12f, p.dim).apply { centered = true; setPadding(0, Lcd.dp(this@FocusActivity, 30), 0, 0) }, fill())
+        top.addView(Lcd.text(this, t("TYPE THIS CODE"), 12f, p.dim).apply { centered = true; setPadding(0, Lcd.dp(this@FocusActivity, 30), 0, 0) }, fill())
         top.addView(Lcd.text(this, code.toCharArray().joinToString(" "), 34f, p.bg).apply {
             setBackgroundColor(p.fg)
             val pad = Lcd.dp(this@FocusActivity, 10)
@@ -166,18 +166,18 @@ class FocusActivity : LcdScreen() {
                 if (typed == code) {
                     Focus.broke(this)
                     try { startActivity(target.launch) } catch (e: Exception) {
-                        Toast.makeText(this, "Cannot open " + target.label, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, t("Cannot open {0}", target.label), Toast.LENGTH_SHORT).show()
                     }
                     finish()
                 } else if (typed.length == 4) {
-                    Toast.makeText(this, "Wrong code", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("Wrong code"), Toast.LENGTH_SHORT).show()
                     typed = ""
                     entry.setText(entryText())
                 }
             })
         }
-        add(Lcd.text(this, "Streak ${FocusMath.duration(Focus.streak(this))}: opening resets it", 13f, p.dim).apply { centered = true; layoutParams = fill() })
-        add(Lcd.row(this, p, "NOT NOW", "") { finish() })
+        add(Lcd.text(this, t("Streak {0}: opening resets it", FocusMath.duration(Focus.streak(this))), 13f, p.dim).apply { centered = true; layoutParams = fill() })
+        add(Lcd.row(this, p, t("NOT NOW"), "") { finish() })
     }
 
     private fun entryText() = (0 until 4).joinToString(" ") { typed.getOrNull(it)?.toString() ?: "_" }
@@ -191,14 +191,14 @@ class FocusAppsActivity : LcdScreen() {
     private var apps: List<AppInfo> = emptyList()
 
     override fun build() {
-        add(Lcd.text(this, "Marked apps ask you to type a code before they open. Only from this launcher.", 14f, p.dim))
+        add(Lcd.text(this, t("Marked apps ask you to type a code before they open. Only from this launcher."), 14f, p.dim))
         if (Focus.guarded(this).isNotEmpty()) {
             val ms = Focus.streak(this)
-            val box = Lcd.box(this, p, "Streak")
-            box.addView(Lcd.row(this, p, "Level ${FocusMath.level(ms)}", FocusMath.duration(ms)))
+            val box = Lcd.box(this, p, t("Streak"))
+            box.addView(Lcd.row(this, p, t("Level {0}", FocusMath.level(ms)), FocusMath.duration(ms)))
             box.addView(Lcd.text(this, FocusMath.bar(FocusMath.progress(ms), 16), 22f, p.fg))
-            box.addView(Lcd.wrapped(this, "Best: ${FocusMath.duration(Focus.best(this))}. The bar fills while you leave marked apps closed; " +
-                "each level takes longer (1h, 3h, 6h, 12h, 1d, 2d, 3d, 1 week). Opening one starts it again.", p.dim, 13f))
+            box.addView(Lcd.wrapped(this, t("Best: {0}. The bar fills while you leave marked apps closed; " +
+                "each level takes longer (1h, 3h, 6h, 12h, 1d, 2d, 3d, 1 week). Opening one starts it again.", FocusMath.duration(Focus.best(this))), p.dim, 13f))
             add(box)
         }
         if (apps.isEmpty()) {
@@ -206,7 +206,7 @@ class FocusAppsActivity : LcdScreen() {
             return
         }
         val guarded = Focus.guarded(this)
-        val box = Lcd.box(this, p, "${guarded.size} with a code")
+        val box = Lcd.box(this, p, t("{0} with a code", guarded.size))
         apps.forEach { app ->
             box.addView(Lcd.row(this, p, (if (app.pkg in guarded) "[x] " else "[ ] ") + app.label, "") {
                 Focus.toggle(this, app.pkg); render()
@@ -215,7 +215,7 @@ class FocusAppsActivity : LcdScreen() {
         add(box)
     }
 
-    override fun headerRight() = "${Focus.guarded(this).size} on"
+    override fun headerRight() = t("{0} on", Focus.guarded(this).size)
 }
 
 /** Home pages: reorder, move between pages or remove apps and widgets. */
@@ -228,25 +228,25 @@ class HomeAppsActivity : LcdScreen() {
             Net.async({ AppLoader.load(this) }) { r -> apps = r.getOrDefault(emptyList()).associateBy { it.pkg }; render() }
         }
         val pins = ThemeManager.pins(this)
-        add(Lcd.row(this, p, "+ Add apps", "${pins.size}/${ThemeManager.MAX_PINS} >") {
+        add(Lcd.row(this, p, t("+ Add apps"), "${pins.size}/${ThemeManager.MAX_PINS} >") {
             startActivity(Intent(this, AppListActivity::class.java))
         })
-        add(Lcd.row(this, p, "+ All Liliput apps", "${MiniApps.all.size} >") {
+        add(Lcd.row(this, p, t("+ All Liliput apps"), "${MiniApps.all.size} >") {
             val added = ThemeManager.pinAll(this, MiniApps.packages())
-            Toast.makeText(this, if (added > 0) "Added $added" else "Already on Home, or Home is full", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (added > 0) t("Added {0}", added) else t("Already on Home, or Home is full"), Toast.LENGTH_SHORT).show()
             render()
         })
         val pages = ThemeManager.pages(this)
         val gone = PageMath.WIDGETS.filter { PageMath.pageOf(pages, it) < 0 }
-        if (gone.isNotEmpty()) add(Lcd.row(this, p, "+ Restore widgets", "${gone.size} >") {
+        if (gone.isNotEmpty()) add(Lcd.row(this, p, t("+ Restore widgets"), "${gone.size} >") {
             ThemeManager.savePages(this, listOf(gone + pages[0]) + pages.drop(1)); render()
         })
         pages.forEachIndexed { i, page ->
-            val caption = "Page ${i + 1}" + if (i == 0 && pins.isEmpty()) ": no pins, shows the first ${ThemeManager.DEFAULT_HOME} apps" else ""
+            val caption = t("Page {0}", i + 1) + if (i == 0 && pins.isEmpty()) t(": no pins, shows the first {0} apps", ThemeManager.DEFAULT_HOME) else ""
             val box = Lcd.box(this, p, caption)
-            if (page.isEmpty()) box.addView(Lcd.row(this, p, "Empty", ""))
+            if (page.isEmpty()) box.addView(Lcd.row(this, p, t("Empty"), ""))
             page.forEach { item ->
-                val label = when (item) { "w:strip" -> "[Time, steps, alarm]"; "w:today" -> "[Today]"; "w:weather" -> "[Weather]"; else -> apps[item]?.label ?: item }
+                val label = when (item) { "w:strip" -> "[${t("Time, steps, alarm")}]"; "w:today" -> "[${t("Today")}]"; "w:weather" -> "[${t("Weather")}]"; else -> apps[item]?.label ?: item }
                 // tap the name to move it to another page
                 val row = Lcd.row(this, p, label.take(18), "") { HomePages.choose(this, item) { render() } }
                 listOf("^" to -1, "v" to 1, "x" to 0).forEach { (k, d) ->
@@ -261,6 +261,6 @@ class HomeAppsActivity : LcdScreen() {
             }
             add(box)
         }
-        add(Lcd.text(this, "Tap a name to move it to another page. On Home: swipe sideways, long-press to move.", 13f, p.dim))
+        add(Lcd.text(this, t("Tap a name to move it to another page. On Home: swipe sideways, long-press to move."), 13f, p.dim))
     }
 }

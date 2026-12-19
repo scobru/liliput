@@ -51,11 +51,11 @@ object OrtoSync {
         error?.let { box.addView(Lcd.wrapped(screen, it, p.dim)) }
         val id = OrtoKey.id(screen)
         if (id == null) {
-            box.addView(Lcd.row(screen, p, "Connect your Orto account", ">") {
+            box.addView(Lcd.row(screen, p, screen.t("Connect your Orto account"), ">") {
                 screen.startActivity(Intent(screen, OrtoActivity::class.java))
             })
         } else {
-            box.addView(Lcd.row(screen, p, "Sync with Orto", ">") { onSync(id) })
+            box.addView(Lcd.row(screen, p, screen.t("Sync with Orto"), ">") { onSync(id) })
             box.addView(Lcd.text(screen, hint, 13f, p.dim))
         }
         return box
@@ -80,7 +80,7 @@ class OrtoActivity : LcdScreen() {
     private var busy: String? = null
     private var error: String? = null
 
-    override fun headerRight() = tab
+    override fun headerRight() = t(tab)
 
     override fun build() {
         val id = OrtoKey.id(this) ?: return setup()
@@ -90,29 +90,30 @@ class OrtoActivity : LcdScreen() {
             status()
             return
         }
-        add(Lcd.keyRow(this, p, listOf("Notes", "Calendar", "Refresh"), 15f) {
+        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Refresh")), 15f) {
             when (it) {
-                "Refresh" -> reload(id)
-                else -> { tab = it; render() }
+                t("Refresh") -> reload(id)
+                t("Notes") -> { tab = "Notes"; render() }
+                else -> { tab = "Calendar"; render() }
             }
         })
         status()
         if (tab == "Notes") notesList(id) else calendarList(id)
-        add(Lcd.row(this, p, "Orto account", ">") { accountMenu() })
+        add(Lcd.row(this, p, t("Orto account"), ">") { accountMenu() })
     }
 
     private fun setup() {
-        val box = Lcd.box(this, p, "Connect Orto")
-        box.addView(Lcd.wrapped(this, "Your Orto notes and calendar, the same here and in Orto. Liliput opens your Orto " +
-            "vault on Freenet with the same identity as Orto: your Viso persona, or Orto's own Freenet key.", p.fg))
+        val box = Lcd.box(this, p, t("Connect Orto"))
+        box.addView(Lcd.wrapped(this, t("Your Orto notes and calendar, the same here and in Orto. Liliput opens your Orto " +
+            "vault on Freenet with the same identity as Orto: your Viso persona, or Orto's own Freenet key."), p.fg))
         val who = MessagesKey.who(this)
         val seed = who != null && who.has("rk") && who.has("persona") // a Viso persona whose key this phone holds
-        val keys = (if (seed) listOf("My Viso persona") else emptyList()) + listOf("Sign in with Viso", "Orto key")
+        val keys = (if (seed) listOf(t("My Viso persona")) else emptyList()) + listOf(t("Sign in with Viso"), t("Orto key"))
         keys.forEach { k ->
             box.addView(Lcd.row(this, p, k, ">") {
                 when (k) {
-                    "My Viso persona" -> ask("Opening your Orto vault…", "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
-                    "Sign in with Viso" -> {
+                    t("My Viso persona") -> ask(t("Opening your Orto vault…"), "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
+                    t("Sign in with Viso") -> {
                         error = null
                         VisoSignIn.start(this, engine, ORTO, { busy = it; render() }) { r -> r.onSuccess(::connect).onFailure(::fail) }
                     }
@@ -120,21 +121,21 @@ class OrtoActivity : LcdScreen() {
                 }
             })
         }
-        box.addView(Lcd.text(this, "The key stays on this phone and is never in Liliput's backup.", 13f, p.dim))
+        box.addView(Lcd.text(this, t("The key stays on this phone and is never in Liliput's backup."), 13f, p.dim))
         add(box)
         status()
     }
 
     private fun pasteKey() {
-        val f = Lcd.input(this, p, "64 hex characters")
-        AlertDialog.Builder(this).setTitle("Orto key")
-            .setMessage("In Orto on Freenet: Settings, Copy secret key. Anyone who has it can read and change your Orto data.")
+        val f = Lcd.input(this, p, t("64 hex characters"))
+        AlertDialog.Builder(this).setTitle(t("Orto key"))
+            .setMessage(t("In Orto on Freenet: Settings, Copy secret key. Anyone who has it can read and change your Orto data."))
             .setView(f)
-            .setPositiveButton("Connect") { _, _ ->
+            .setPositiveButton(t("Connect")) { _, _ ->
                 val s = f.text.toString().trim().lowercase()
-                if (!s.matches(Regex("[0-9a-f]{64}"))) toast("An Orto key is 64 hex characters") else connect(JSONObject().put("secret", s))
+                if (!s.matches(Regex("[0-9a-f]{64}"))) toast(t("An Orto key is 64 hex characters")) else connect(JSONObject().put("secret", s))
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     private fun connect(id: JSONObject) {
@@ -144,8 +145,8 @@ class OrtoActivity : LcdScreen() {
     }
 
     private fun accountMenu() {
-        AlertDialog.Builder(this).setItems(arrayOf("Disconnect Orto on this phone")) { _, _ ->
-            Lcd.confirm(this, "Disconnect? Your Orto data stays on Freenet; connect again to see it here.") {
+        AlertDialog.Builder(this).setItems(arrayOf(t("Disconnect Orto on this phone"))) { _, _ ->
+            Lcd.confirm(this, t("Disconnect? Your Orto data stays on Freenet; connect again to see it here.")) {
                 OrtoKey.save(this, null); notes = null; events = null; render()
             }
         }.show()
@@ -154,32 +155,32 @@ class OrtoActivity : LcdScreen() {
     // ---- notes ----
 
     private fun notesList(id: JSONObject) {
-        add(Lcd.row(this, p, "+ New note", "") { edit(JSONObject()) })
+        add(Lcd.row(this, p, t("+ New note"), "") { edit(JSONObject()) })
         val list = notes
         if (list == null && busy == null && error == null) root.post { if (busy == null && notes == null) reload(id) } // not inside this render
         if (list != null) {
             val shown = list.objects().filter { !it.optBoolean("trash") }
                 .sortedWith(compareByDescending<JSONObject> { it.optBoolean("pinned") }.thenByDescending { it.optLong("timestamp") })
-            val box = Lcd.box(this, p, "${shown.size} notes")
-            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, "No notes in Orto yet.", p.dim))
+            val box = Lcd.box(this, p, t("{0} notes", shown.size))
+            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, t("No notes in Orto yet."), p.dim))
             shown.forEach { n ->
-                val title = n.optString("title").ifBlank { n.optString("body").lineSequence().first() }.ifBlank { "(empty)" }
+                val title = n.optString("title").ifBlank { n.optString("body").lineSequence().first() }.ifBlank { t("(empty)") }
                 box.addView(Lcd.row(this, p, (if (n.optBoolean("pinned")) "* " else "") + title.take(30), ">") { edit(n) })
             }
             add(box)
-            add(Lcd.row(this, p, "Copy Liliput's notes to Orto", ">") { copyLocalNotes(id) })
+            add(Lcd.row(this, p, t("Copy Liliput's notes to Orto"), ">") { copyLocalNotes(id) })
         }
     }
 
     private fun noteEditor(id: JSONObject, n: JSONObject) {
-        val title = field("title", "Title", n.optString("title"))
-        val body = field("body", "Write a note…", n.optString("body"), multiline = true)
+        val title = field("title", t("Title"), n.optString("title"))
+        val body = field("body", t("Write a note…"), n.optString("body"), multiline = true)
         add(title); add(body)
-        add(Lcd.keyRow(this, p, if (n.has("soul")) listOf("Save", "Delete", "Cancel") else listOf("Save", "Cancel"), 15f) { k ->
+        add(Lcd.keyRow(this, p, if (n.has("soul")) listOf(t("Save"), t("Delete"), t("Cancel")) else listOf(t("Save"), t("Cancel")), 15f) { k ->
             when (k) {
-                "Cancel" -> close()
-                "Delete" -> Lcd.confirm(this, "Move this note to Orto's trash?") { saveNote(id, n, n.optString("title"), n.optString("body"), trash = true) }
-                else -> if (title.text.isBlank() && body.text.isBlank()) toast("Write something first")
+                t("Cancel") -> close()
+                t("Delete") -> Lcd.confirm(this, t("Move this note to Orto's trash?")) { saveNote(id, n, n.optString("title"), n.optString("body"), trash = true) }
+                else -> if (title.text.isBlank() && body.text.isBlank()) toast(t("Write something first"))
                     else saveNote(id, n, title.text.toString(), body.text.toString(), trash = false)
             }
         })
@@ -191,14 +192,14 @@ class OrtoActivity : LcdScreen() {
         if (!v.has("cat")) v.put("cat", "general")
         if (!v.has("pinned")) v.put("pinned", false)
         if (!v.has("projectId")) v.put("projectId", "")
-        write(id, "vault", JSONArray().put(item(n, v)), if (trash) "Moved to trash" else "Saved in Orto")
+        write(id, "vault", JSONArray().put(item(n, v)), if (trash) t("Moved to trash") else t("Saved in Orto"))
     }
 
     /** Liliput's own Notes become Orto notes (first line as title); the Liliput copies stay. */
     private fun copyLocalNotes(id: JSONObject) {
         val local = load("notes")
-        if (local.length() == 0) return toast("Liliput's Notes is empty")
-        Lcd.confirm(this, "Copy ${local.length()} notes from Liliput's Notes into Orto?") {
+        if (local.length() == 0) return toast(t("Liliput's Notes is empty"))
+        Lcd.confirm(this, t("Copy {0} notes from Liliput's Notes into Orto?", local.length())) {
             val now = System.currentTimeMillis()
             val items = JSONArray()
             for (i in 0 until local.length()) {
@@ -207,56 +208,56 @@ class OrtoActivity : LcdScreen() {
                     .put("body", lines.drop(1).joinToString("\n").trim()).put("cat", "general").put("pinned", false)
                     .put("trash", false).put("projectId", "").put("timestamp", now + i)))
             }
-            write(id, "vault", items, "Copied to Orto")
+            write(id, "vault", items, t("Copied to Orto"))
         }
     }
 
     // ---- calendar ----
 
     private fun calendarList(id: JSONObject) {
-        add(Lcd.row(this, p, "+ New event", "") { edit(JSONObject()) })
+        add(Lcd.row(this, p, t("+ New event"), "") { edit(JSONObject()) })
         val list = events
         if (list == null && busy == null && error == null) root.post { if (busy == null && events == null) reload(id) } // not inside this render
         if (list != null) {
             val from = OrtoMath.today()
             val shown = list.objects().filter { !it.optBoolean("trash") && (showPast || it.optLong("end", it.optLong("start")) >= from) }
                 .sortedBy { it.optLong("start") }
-            val box = Lcd.box(this, p, if (showPast) "All events" else "From today")
-            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, "Nothing on the calendar.", p.dim))
+            val box = Lcd.box(this, p, if (showPast) t("All events") else t("From today"))
+            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, t("Nothing on the calendar."), p.dim))
             shown.forEach { e ->
                 box.addView(Lcd.text(this, OrtoMath.label(e.optLong("start"), e.optBoolean("allDay")), 13f, p.dim)
                     .apply { setPadding(0, Lcd.dp(this@OrtoActivity, 8), 0, 0) })
                 box.addView(Lcd.row(this, p, e.optString("title").take(30), ">") { edit(e) })
             }
             add(box)
-            add(Lcd.row(this, p, if (showPast) "Hide past events" else "Show past events", "") { showPast = !showPast; render() })
+            add(Lcd.row(this, p, if (showPast) t("Hide past events") else t("Show past events"), "") { showPast = !showPast; render() })
         }
     }
 
     private fun eventEditor(id: JSONObject, e: JSONObject) {
         val start = e.optLong("start", OrtoMath.today())
-        val title = field("title", "Title", e.optString("title"))
-        val date = field("date", "Date: yyyy-mm-dd", OrtoMath.date(start))
-        val time = field("time", "Time: hh:mm (empty: all day)", if (e.has("start") && !e.optBoolean("allDay")) OrtoMath.time(start) else "")
-        val notesField = field("notes", "Notes", e.optString("notes"), multiline = true)
+        val title = field("title", t("Title"), e.optString("title"))
+        val date = field("date", t("Date: yyyy-mm-dd"), OrtoMath.date(start))
+        val time = field("time", t("Time: hh:mm (empty: all day)"), if (e.has("start") && !e.optBoolean("allDay")) OrtoMath.time(start) else "")
+        val notesField = field("notes", t("Notes"), e.optString("notes"), multiline = true)
         listOf(title, date, time, notesField).forEach(::add)
-        add(Lcd.keyRow(this, p, if (e.has("soul")) listOf("Save", "Delete", "Cancel") else listOf("Save", "Cancel"), 15f) { k ->
+        add(Lcd.keyRow(this, p, if (e.has("soul")) listOf(t("Save"), t("Delete"), t("Cancel")) else listOf(t("Save"), t("Cancel")), 15f) { k ->
             when (k) {
-                "Cancel" -> close()
-                "Delete" -> Lcd.confirm(this, "Move this event to Orto's trash?") {
-                    write(id, "calendar", JSONArray().put(item(e, JSONObject(e.toString()).put("trash", true))), "Moved to trash")
+                t("Cancel") -> close()
+                t("Delete") -> Lcd.confirm(this, t("Move this event to Orto's trash?")) {
+                    write(id, "calendar", JSONArray().put(item(e, JSONObject(e.toString()).put("trash", true))), t("Moved to trash"))
                 }
                 else -> {
                     val s = OrtoMath.start(date.text.toString(), time.text.toString())
                     when {
-                        title.text.isBlank() -> toast("Give the event a title")
-                        s == null -> toast("Date as 2026-12-31, time as 14:30")
+                        title.text.isBlank() -> toast(t("Give the event a title"))
+                        s == null -> toast(t("Date as 2026-12-31, time as 14:30"))
                         else -> {
                             val allDay = time.text.isBlank()
                             val length = if (e.has("start")) e.optLong("end", start) - start else if (allDay) 0L else 3_600_000L
                             val v = JSONObject(e.toString()).put("title", title.text.toString().trim()).put("start", s)
                                 .put("end", s + maxOf(0L, length)).put("allDay", allDay).put("notes", notesField.text.toString()).put("trash", false)
-                            write(id, "calendar", JSONArray().put(item(e, v)), "Saved in Orto")
+                            write(id, "calendar", JSONArray().put(item(e, v)), t("Saved in Orto"))
                         }
                     }
                 }
@@ -278,12 +279,12 @@ class OrtoActivity : LcdScreen() {
 
     private fun reload(id: JSONObject) {
         val coll = if (tab == "Notes") "vault" else "calendar"
-        val label = if (notes == null && events == null) "Opening your Orto vault… (the first time takes a few seconds)" else "Reading Orto…"
+        val label = if (notes == null && events == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
         ask(label, "ortoList", JSONArray().put(id).put(coll)) { if (coll == "vault") notes = JSONArray(it) else events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) } }
     }
 
     private fun write(id: JSONObject, coll: String, items: JSONArray, done: String) =
-        ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put(coll).put(items)) {
+        ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put(coll).put(items)) {
             toast(done)
             editing = null; fields.clear()
             if (coll == "vault") notes = null else events = null // read again, with Orto's other changes
@@ -307,7 +308,7 @@ class OrtoActivity : LcdScreen() {
 
     private fun fail(e: Throwable) {
         busy = null
-        error = "${e.message}. Is the Freenet node running? (Freenet app, Node)"
+        error = t("{0}. Is the Freenet node running? (Freenet app, Node)", e.message)
         render()
     }
 

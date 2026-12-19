@@ -74,10 +74,10 @@ class NodeService : Service() {
 
     private fun runNode() {
         try {
-            if (portBusy()) { detail = "Another Freenet node already answers on $PORT"; return }
+            if (portBusy()) { detail = t("Another Freenet node already answers on {0}", PORT); return }
             val root = File(filesDir, "node").apply { mkdirs() }
             val config = File(root, "config").apply { mkdirs() }
-            detail = "Fetching the gateway list…"
+            detail = t("Fetching the gateway list…")
             writeGateways(root, File(config, "gateways.toml"))
             if (stopping) return
             val b = ProcessBuilder(binary(this).path, "network",
@@ -95,13 +95,13 @@ class NodeService : Service() {
             val p = b.start()
             proc = p
             if (stopping) p.destroy()
-            detail = "Starting…"
+            detail = t("Starting…")
             // drain the output (a full pipe would block the node) and keep its last line for the screen
             p.inputStream.bufferedReader().forEachLine { line -> if (line.isNotBlank()) detail = line.take(160) }
             val code = p.waitFor()
-            detail = if (stopping) "Stopped" else "Node stopped (exit $code): $detail"
+            detail = if (stopping) t("Stopped") else t("Node stopped (exit {0}): {1}", code, detail)
         } catch (e: Exception) {
-            detail = "Could not start the node: ${e.message}"
+            detail = t("Could not start the node: {0}", e.message)
         } finally {
             proc = null
             running = false
@@ -146,13 +146,13 @@ class NodeService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, FreenetActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("node", "Freenet node", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("node", t("Freenet node"), NotificationManager.IMPORTANCE_LOW))
             Notification.Builder(this, "node")
         } else {
             @Suppress("DEPRECATION") Notification.Builder(this)
         }
-        val n = builder.setSmallIcon(R.drawable.ic_launcher).setContentTitle("Freenet node running")
-            .setContentText("Liliput's node, on this phone").setContentIntent(open).setOngoing(true).build()
+        val n = builder.setSmallIcon(R.drawable.ic_launcher).setContentTitle(t("Freenet node running"))
+            .setContentText(t("Liliput's node, on this phone")).setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(5, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(5, n)
     }
