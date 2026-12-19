@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 /** Small builders shared by the LCD screens. */
 object Lcd {
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+    fun dpF(context: Context, value: Float): Float = value * context.resources.displayMetrics.density
 
     fun text(context: Context, value: String, sp: Float, color: Int) = LcdTextView(context).apply {
         setText(value)
@@ -22,10 +23,47 @@ object Lcd {
         setColor(color)
     }
 
-    /** Retro: 1px frame in the text color. Modern: rounded filled card. */
+    /** Retro: 1px frame in the text color. Modern: Ratio-style 10dp surface with 0.5dp hairline stroke. */
     fun border(context: Context, p: ThemeManager.Palette) = GradientDrawable().apply {
-        if (ThemeManager.modern(context)) { cornerRadius = dp(context, 22).toFloat(); setColor(p.card) }
-        else setStroke(dp(context, 1), p.fg)
+        if (ThemeManager.modern(context)) {
+            cornerRadius = dpF(context, 10f)
+            setColor(p.card)
+            setStroke(maxOf(1, dpF(context, 0.75f).toInt()), p.divider)
+        } else {
+            setStroke(dp(context, 1), p.fg)
+        }
+    }
+
+    /** Ratio-style tile background (10dp corners, subtle fill + thin border). */
+    fun tileBg(context: Context, p: ThemeManager.Palette, radiusDp: Float = 10f, filled: Boolean = false) = GradientDrawable().apply {
+        cornerRadius = dpF(context, radiusDp)
+        setColor(if (filled) p.accent else p.tileFill)
+        if (!filled) setStroke(maxOf(1, dpF(context, 0.75f).toInt()), p.tileStroke)
+    }
+
+    /** Ratio-style floating pill background. */
+    fun pillBg(context: Context, p: ThemeManager.Palette) = GradientDrawable().apply {
+        cornerRadius = dpF(context, 24f)
+        setColor(p.dockBg)
+        setStroke(maxOf(1, dpF(context, 0.75f).toInt()), p.tileStroke)
+    }
+
+    /** Thin horizontal hairline divider matching Ratio's 0.5dp dividers. */
+    fun hairline(context: Context, p: ThemeManager.Palette, horizontalMarginDp: Int = 24) = View(context).apply {
+        setBackgroundColor(p.divider)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            maxOf(1, dpF(context, 0.75f).toInt())
+        ).apply {
+            val m = dp(context, horizontalMarginDp)
+            marginStart = m
+            marginEnd = m
+        }
+    }
+
+    /** Uppercase tracked section header (10sp Inter Medium, letterSpacing 0.2) used in Ratio Root. */
+    fun sectionLabel(context: Context, p: ThemeManager.Palette, title: String) = text(context, title.uppercase(), 12f, p.tertiary).apply {
+        setFont(LcdTextView.interMedium(context), 0.2f)
     }
 
     /** Bordered vertical section with an optional small caption. */
@@ -37,8 +75,13 @@ object Lcd {
             val pad = dp(context, if (modern) 16 else 8)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(context, if (modern) 14 else 10) }
-            if (caption != null) addView(if (modern) text(context, caption, 15f, p.dim) else text(context, caption.uppercase(), 11f, p.dim))
+                .apply { topMargin = dp(context, if (modern) 12 else 10) }
+            if (caption != null) {
+                addView(
+                    if (modern) sectionLabel(context, p, caption).apply { setPadding(0, 0, 0, dp(context, 6)) }
+                    else text(context, caption.uppercase(), 11f, p.dim)
+                )
+            }
         }
 
     /** Label on the left, value on the right, whole row tappable when [onClick] is set. */

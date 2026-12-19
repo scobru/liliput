@@ -8,10 +8,20 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.random.Random
 
-/** Opens apps, putting a code screen in front of the ones marked for Focus. */
+/** Opens apps, enforcing Detox Mode, App Timers, Focus Hours and Focus code locks. */
 object Launch {
     fun open(activity: Activity, app: AppInfo) {
-        if (Focus.isGuarded(activity, app.pkg)) {
+        if (!DetoxMode.isAppAllowed(activity, app.pkg)) {
+            Toast.makeText(activity, "Blocked — Detox mode active", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (AppTimers.isLimitReached(activity, app.pkg)) {
+            Toast.makeText(activity, "Daily limit reached for ${app.label}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val focusGate = Focus.isGuarded(activity, app.pkg) ||
+            (FocusHours.isActiveNow(activity) && !app.pkg.startsWith("liliput.") && app.pkg !in DetoxMode.allowedApps(activity))
+        if (focusGate) {
             activity.startActivity(Intent(activity, FocusActivity::class.java).putExtra("pkg", app.pkg))
             return
         }

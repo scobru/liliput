@@ -48,8 +48,8 @@ object Weather {
         val unit = if (fahrenheit(context)) "&temperature_unit=fahrenheit" else ""
         val body = Net.get(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code" +
-                "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
+                "&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
                 "&timezone=auto&forecast_days=4$unit"
         )
         JSONObject(body) // validate before caching
@@ -71,6 +71,18 @@ object Weather {
 
     fun currentTemp(context: Context): Int? =
         data(context)?.optJSONObject("current")?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+
+    fun currentCondition(context: Context): String? =
+        data(context)?.optJSONObject("current")?.optInt("weather_code", -1)?.takeIf { it >= 0 }?.let { describe(it) }
+
+    fun humidity(context: Context): Int? =
+        data(context)?.optJSONObject("current")?.optDouble("relative_humidity_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+
+    fun windKmh(context: Context): Int? =
+        data(context)?.optJSONObject("current")?.optDouble("wind_speed_10m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
+
+    fun rainChance(context: Context): Int? =
+        data(context)?.optJSONObject("daily")?.optJSONArray("precipitation_probability_max")?.optInt(0, -1)?.takeIf { it >= 0 }
 
     fun days(context: Context): List<Day> {
         val daily = data(context)?.optJSONObject("daily") ?: return emptyList()

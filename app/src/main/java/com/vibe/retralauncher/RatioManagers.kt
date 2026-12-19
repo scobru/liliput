@@ -1,0 +1,461 @@
+package com.vibe.retralauncher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+object RatioPrefs {
+    private const val PREFS = "ratio_prefs"
+    private const val KEY_COLUMNS = "tiles_columns"
+    private const val KEY_HIDDEN = "hidden_apps"
+    private const val KEY_CAT_ORDER = "category_order"
+    private const val KEY_ROOT_ORDER = "root_order"
+    private const val KEY_DOCK = "dock_packages"
+    private const val PREFS_CATS = "ratio_app_categories"
+    private const val PREFS_COLLAPSED = "ratio_collapsed_cats"
+
+    val DEFAULT_ROOT_ORDER = listOf(
+        "screen_time", "media", "weather", "today", "notes", "toggles", "suggestions", "pomodoro", "pins"
+    )
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun tilesColumns(c: Context): Int = prefs(c).getInt(KEY_COLUMNS, 4).coerceIn(3, 5)
+    fun setTilesColumns(c: Context, cols: Int) = prefs(c).edit().putInt(KEY_COLUMNS, cols.coerceIn(3, 5)).apply()
+
+    fun hiddenApps(c: Context): Set<String> = prefs(c).getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()
+    fun hideApp(c: Context, pkg: String) {
+        val s = hiddenApps(c).toMutableSet(); s.add(pkg)
+        prefs(c).edit().putStringSet(KEY_HIDDEN, s).apply()
+    }
+    fun unhideApp(c: Context, pkg: String) {
+        val s = hiddenApps(c).toMutableSet(); s.remove(pkg)
+        prefs(c).edit().putStringSet(KEY_HIDDEN, s).apply()
+    }
+
+    fun customCategories(c: Context): Map<String, String> =
+        c.getSharedPreferences(PREFS_CATS, Context.MODE_PRIVATE).all.mapValues { it.value.toString() }
+
+    fun setAppCategory(c: Context, pkg: String, category: String?) {
+        val e = c.getSharedPreferences(PREFS_CATS, Context.MODE_PRIVATE).edit()
+        if (category.isNullOrBlank()) e.remove(pkg) else e.putString(pkg, category)
+        e.apply()
+    }
+
+    fun isCategoryExpanded(c: Context, cat: String): Boolean =
+        !c.getSharedPreferences(PREFS_COLLAPSED, Context.MODE_PRIVATE).getBoolean(cat, false)
+
+    fun setCategoryExpanded(c: Context, cat: String, expanded: Boolean) {
+        c.getSharedPreferences(PREFS_COLLAPSED, Context.MODE_PRIVATE).edit().putBoolean(cat, !expanded).apply()
+    }
+
+    fun setAllCategoriesExpanded(c: Context, categories: List<String>, expanded: Boolean) {
+        val e = c.getSharedPreferences(PREFS_COLLAPSED, Context.MODE_PRIVATE).edit()
+        categories.forEach { e.putBoolean(it, !expanded) }
+        e.apply()
+    }
+
+    fun categoryOrder(c: Context): List<String> = runCatching {
+        val a = JSONArray(prefs(c).getString(KEY_CAT_ORDER, "[]") ?: "[]")
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun setCategoryOrder(c: Context, order: List<String>) {
+        prefs(c).edit().putString(KEY_CAT_ORDER, JSONArray(order).toString()).apply()
+    }
+
+    fun rootOrder(c: Context): List<String> {
+        val saved = runCatching {
+            val a = JSONArray(prefs(c).getString(KEY_ROOT_ORDER, "[]") ?: "[]")
+            (0 until a.length()).map { a.getString(it) }
+        }.getOrDefault(emptyList())
+        return (saved + DEFAULT_ROOT_ORDER).distinct().filter { it in DEFAULT_ROOT_ORDER }
+    }
+
+    fun setRootOrder(c: Context, order: List<String>) {
+        prefs(c).edit().putString(KEY_ROOT_ORDER, JSONArray(order).toString()).apply()
+    }
+
+    fun isSectionVisible(c: Context, key: String): Boolean {
+        val default = when (key) {
+            "pomodoro" -> false // opt-in on Home, or auto-shown when running!
+            else -> true
+        }
+        return prefs(c).getBoolean("show_$key", default)
+    }
+
+    fun setSectionVisible(c: Context, key: String, visible: Boolean) {
+        prefs(c).edit().putBoolean("show_$key", visible).apply()
+    }
+
+    fun sectionLabel(key: String): String = when (key) {
+        "screen_time" -> "Screen time"
+        "media" -> "Now playing"
+        "weather" -> "Weather"
+        "today" -> "Today"
+        "notes" -> "Notes"
+        "toggles" -> "Quick toggles"
+        "suggestions" -> "Suggested apps"
+        "pomodoro" -> "Pomodoro timer"
+        "pins" -> "Pinned apps"
+        else -> key
+    }
+
+    fun dockPackages(c: Context): List<String> {
+        val raw = prefs(c).getString(KEY_DOCK, null) ?: return emptyList()
+        return raw.split('|').filter { it.isNotEmpty() }
+    }
+
+    fun saveDockPackages(c: Context, list: List<String>) {
+        prefs(c).edit().putString(KEY_DOCK, list.take(DockMath.MAX_DOCK).joinToString("|")).apply()
+    }
+
+    fun resolvedDock(c: Context, apps: List<AppInfo>): List<AppInfo> {
+        val byPkg = apps.associateBy { it.pkg }
+        if (prefs(c).contains(KEY_DOCK)) {
+            return dockPackages(c).mapNotNull { byPkg[it] }
+        }
+        if (apps.isEmpty()) return emptyList()
+        val defaults = listOf("liliput.phone", "liliput.chats", "liliput.messages", "liliput.notes", "liliput.clock")
+        val seeded = defaults.mapNotNull { byPkg[it] }.take(4).ifEmpty { apps.take(4) }
+        saveDockPackages(c, seeded.map { it.pkg })
+        return seeded
+    }
+
+    fun appCategory(c: Context, app: AppInfo, custom: Map<String, String>): String {
+        custom[app.pkg]?.let { return it }
+        val sysCat = if (Build.VERSION.SDK_INT >= 26 && !app.pkg.startsWith("liliput.") &&
+            !app.pkg.startsWith("web.") && !app.pkg.startsWith("shortcut.")
+        ) {
+            runCatching { c.packageManager.getApplicationInfo(app.pkg, 0).category }.getOrDefault(-1)
+        } else -1
+        return AppCategorizer.categorize(sysCat, app.label, app.pkg)
+    }
+}
+
+object RatioMedia {
+    enum class Source { MUSIC, RADIO, SYSTEM }
+
+    data class NowPlaying(
+        val title: String,
+        val artist: String,
+        val isPlaying: Boolean,
+        val source: Source,
+        val controller: MediaController? = null
+    )
+
+    fun current(c: Context): NowPlaying? {
+        MusicService.current()?.let { s ->
+            return NowPlaying(s.title, s.artist, MusicService.playing, Source.MUSIC)
+        }
+        RadioService.playing?.let { station ->
+            return NowPlaying(RadioService.track ?: station, station, true, Source.RADIO)
+        }
+        if (NotifyService.enabled(c)) {
+            runCatching {
+                val msm = c.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+                val controllers = msm.getActiveSessions(ComponentName(c, NotifyService::class.java))
+                val active = controllers.firstOrNull {
+                    val st = it.playbackState?.state
+                    st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_PAUSED
+                } ?: controllers.firstOrNull()
+                if (active != null) {
+                    val meta = active.metadata
+                    val title = meta?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+                    if (!title.isNullOrBlank()) {
+                        val artist = meta.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+                        val playing = active.playbackState?.state == PlaybackState.STATE_PLAYING
+                        return NowPlaying(title, artist, playing, Source.SYSTEM, active)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun togglePlay(c: Context, np: NowPlaying) {
+        when (np.source) {
+            Source.MUSIC -> sendMusic(c, MusicService.TOGGLE)
+            Source.RADIO -> c.startService(Intent(c, RadioService::class.java).setAction(RadioService.STOP))
+            Source.SYSTEM -> np.controller?.transportControls?.let {
+                if (np.isPlaying) it.pause() else it.play()
+            }
+        }
+    }
+
+    fun prev(c: Context, np: NowPlaying) {
+        when (np.source) {
+            Source.MUSIC -> sendMusic(c, MusicService.PREV)
+            Source.RADIO -> {}
+            Source.SYSTEM -> np.controller?.transportControls?.skipToPrevious()
+        }
+    }
+
+    fun next(c: Context, np: NowPlaying) {
+        when (np.source) {
+            Source.MUSIC -> sendMusic(c, MusicService.NEXT)
+            Source.RADIO -> {}
+            Source.SYSTEM -> np.controller?.transportControls?.skipToNext()
+        }
+    }
+
+    private fun sendMusic(c: Context, action: String) {
+        c.startService(Intent(c, MusicService::class.java).setAction(action))
+    }
+}
+
+object RatioToggles {
+    @Volatile
+    var flashOn: Boolean = false
+        private set
+
+    @SuppressLint("MissingPermission")
+    fun isWifiOn(c: Context): Boolean = runCatching {
+        val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wm.isWifiEnabled
+    }.getOrDefault(false)
+
+    fun toggleWifi(c: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI)
+        else Intent(Settings.ACTION_WIFI_SETTINGS)
+        runCatching { c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun isBluetoothOn(c: Context): Boolean = runCatching {
+        val bm = c.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        bm.adapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    fun toggleBluetooth(c: Context) {
+        runCatching { c.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun toggleFlash(c: Context, done: () -> Unit) {
+        runCatching {
+            val cm = c.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return
+            flashOn = !flashOn
+            cm.setTorchMode(id, flashOn)
+            done()
+        }
+    }
+
+    fun isDndOn(c: Context): Boolean =
+        if (NotifyService.connected()) NotifyService.dndOn() else false
+
+    fun toggleDnd(c: Context, done: () -> Unit) {
+        if (NotifyService.connected()) {
+            NotifyService.setDnd(!NotifyService.dndOn())
+            Handler(Looper.getMainLooper()).postDelayed(done, 200)
+        } else {
+            val intent = if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_VOLUME)
+            else Intent(Settings.ACTION_SETTINGS)
+            runCatching { c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+}
+
+object RatioAppTiles {
+    fun buildIconView(context: Context, app: AppInfo, p: ThemeManager.Palette, sizeDp: Int): View {
+        val pm = context.packageManager
+        val themed = ThemeManager.themedIcons(context)
+        val icon = runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()
+        val sizePx = Lcd.dp(context, sizeDp)
+        val view: View = if (icon != null) {
+            ImageView(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                if (themed) {
+                    val mono = if (Build.VERSION.SDK_INT >= 33) (icon as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome else null
+                    setImageDrawable(mono?.mutate()?.apply { setTint(p.fg) } ?: icon.mutate().apply {
+                        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    })
+                } else {
+                    setImageDrawable(icon)
+                }
+            }
+        } else {
+            GlyphView(context).apply {
+                set(Glyphs.forApp(app.label, app.pkg), p.fg)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
+        view.layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        return view
+    }
+
+    fun buildTile(
+        activity: Activity,
+        app: AppInfo,
+        p: ThemeManager.Palette,
+        allCategories: List<String>,
+        onChanged: () -> Unit
+    ): View {
+        val outer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = Lcd.tileBg(activity, p, 10f)
+            setPadding(Lcd.dp(activity, 4), Lcd.dp(activity, 11), Lcd.dp(activity, 4), Lcd.dp(activity, 11))
+            contentDescription = app.label
+        }
+        outer.addView(buildIconView(activity, app, p, 24))
+        outer.addView(TextView(activity).apply {
+            text = app.label
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = LcdTextView.interLight(activity)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, Lcd.dp(activity, 6), 0, 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        outer.setOnClickListener {
+            Sounds.key(activity)
+            Launch.open(activity, app)
+        }
+        outer.setOnLongClickListener {
+            showMenu(activity, app, allCategories, onChanged)
+            true
+        }
+        return outer
+    }
+
+    fun showMenu(activity: Activity, app: AppInfo, allCategories: List<String>, onChanged: () -> Unit) {
+        val builtIn = app.pkg.startsWith("liliput.")
+        val system = !builtIn && runCatching {
+            (activity.packageManager.getApplicationInfo(app.pkg, 0).flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        }.getOrDefault(true)
+        val dock = RatioPrefs.dockPackages(activity)
+        val inDock = app.pkg in dock
+        val pinned = app.pkg in ThemeManager.pins(activity)
+
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += (if (inDock) "Remove from dock" else "Add to dock") to {
+            val next = if (inDock) DockMath.remove(dock, app.pkg) else DockMath.add(dock, app.pkg)
+            if (!inDock && next.size == dock.size) {
+                Toast.makeText(activity, "Dock is full (${DockMath.MAX_DOCK})", Toast.LENGTH_SHORT).show()
+            } else {
+                RatioPrefs.saveDockPackages(activity, next)
+            }
+            onChanged()
+        }
+        items += "Move to category…" to { pickCategory(activity, app, allCategories, onChanged) }
+        if (!builtIn) {
+            val limit = AppTimers.getLimit(activity, app.pkg)
+            items += (if (limit != null) "App timer (${limit}m)" else "Set app timer") to {
+                pickTimer(activity, app, onChanged)
+            }
+            items += (if (Focus.isGuarded(activity, app.pkg)) "Focus: no code" else "Focus: ask a code") to {
+                Focus.toggle(activity, app.pkg); onChanged()
+            }
+        }
+        items += (if (pinned) "Remove from Home pins" else "Pin to Home") to {
+            ThemeManager.togglePin(activity, app.pkg); onChanged()
+        }
+        if (app.pkg.startsWith(WebApps.PREFIX)) {
+            items += "Remove web app" to { WebApps.remove(activity, app.pkg); onChanged() }
+        } else if (app.pkg.startsWith(Shortcuts.PREFIX)) {
+            items += "Remove shortcut" to { Shortcuts.remove(activity, app.pkg); onChanged() }
+        } else if (!builtIn) {
+            items += "Hide app" to {
+                RatioPrefs.hideApp(activity, app.pkg)
+                Toast.makeText(activity, "${app.label} hidden", Toast.LENGTH_SHORT).show()
+                onChanged()
+            }
+            items += "App info" to {
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+            }
+            if (!system) {
+                items += "Uninstall" to {
+                    activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
+                }
+            }
+        }
+
+        AlertDialog.Builder(activity)
+            .setTitle(app.label)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    private fun pickCategory(activity: Activity, app: AppInfo, categories: List<String>, onChanged: () -> Unit) {
+        val list = (categories + AppCategorizer.DEFAULT_ORDER).distinct().toMutableList()
+        list.add("+ New category")
+        list.add("Reset to auto")
+        AlertDialog.Builder(activity)
+            .setTitle("Move ${app.label} to")
+            .setItems(list.toTypedArray()) { _, which ->
+                when (which) {
+                    list.lastIndex -> { RatioPrefs.setAppCategory(activity, app.pkg, null); onChanged() }
+                    list.lastIndex - 1 -> {
+                        val field = EditText(activity).apply { hint = "Category name" }
+                        AlertDialog.Builder(activity)
+                            .setTitle("New category")
+                            .setView(field)
+                            .setPositiveButton("Save") { _, _ ->
+                                val name = field.text.toString().trim()
+                                if (name.isNotEmpty()) {
+                                    RatioPrefs.setAppCategory(activity, app.pkg, name)
+                                    onChanged()
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    else -> {
+                        RatioPrefs.setAppCategory(activity, app.pkg, list[which])
+                        onChanged()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun pickTimer(activity: Activity, app: AppInfo, onChanged: () -> Unit) {
+        val opts = listOf("15 min" to 15, "30 min" to 30, "1 hour" to 60, "2 hours" to 120, "Remove limit" to 0)
+        AlertDialog.Builder(activity)
+            .setTitle("Daily timer: ${app.label}")
+            .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
+                val min = opts[i].second
+                if (min == 0) AppTimers.removeLimit(activity, app.pkg)
+                else AppTimers.setLimit(activity, app.pkg, min)
+                onChanged()
+            }
+            .show()
+    }
+}
