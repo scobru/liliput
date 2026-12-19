@@ -99,10 +99,11 @@ object Lcd {
 
     /** "< Title" bar that closes the activity, with an optional value on the right. */
     fun header(activity: Activity, p: ThemeManager.Palette, title: String, right: String = ""): View =
-        row(activity, p, "< $title", right) { activity.finish() }.apply {
+        row(activity, p, "< $title", right, onClick = null).apply {
             val padV = dp(activity, 10)
             setPadding(0, padV, 0, padV)
             (getChildAt(0) as LcdTextView).setSizeSp(22f)
+            setOnClickListener { Sounds.back(activity); activity.finish() }
         }
 
     /** Text field in the LCD font with a border. */

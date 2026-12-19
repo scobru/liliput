@@ -9,20 +9,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 
 /** System alarm for the Timer countdown, so it rings with the app closed or the screen off. */
 class TimerAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val sound = Sounds.uri(context, R.raw.liliput_timer_bell)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("timer", "Timer", NotificationManager.IMPORTANCE_HIGH).apply {
+            nm.createNotificationChannel(NotificationChannel("timer_bell", "Timer", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
                 enableVibration(true)
             })
-            Notification.Builder(context, "timer")
+            Notification.Builder(context, "timer_bell")
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setSound(sound).setPriority(Notification.PRIORITY_MAX)
