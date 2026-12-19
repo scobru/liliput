@@ -9,31 +9,41 @@ import android.widget.LinearLayout
 class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var home: LcdHome
+    private lateinit var root: LinearLayout
+    private var retroHome: LcdHome? = null
+    private var ratioHome: RatioHome? = null
+    private var apps: List<AppInfo> = emptyList()
 
     private val clockRunnable = object : Runnable {
         override fun run() {
-            home.tick()
+            ratioHome?.tick() ?: retroHome?.tick()
             handler.postDelayed(this, 1000)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = Lcd.dp(this@MainActivity, 14)
-            setPadding(pad, Lcd.dp(this@MainActivity, 18), pad, pad)
-        }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(root)
-        home = LcdHome(this, root)
         WelcomeActivity.once(this)
         CallService.boot(this) // being the launcher, Liliput starts with the phone: calls in the background start here
     }
 
     override fun onResume() {
         super.onResume()
-        home.render()
+        if (ThemeManager.modern(this)) {
+            retroHome = null
+            if (ratioHome == null) ratioHome = RatioHome(this, root)
+            ratioHome!!.render()
+            if (apps.isNotEmpty()) ratioHome!!.showApps(apps)
+        } else {
+            ratioHome = null
+            val pad = Lcd.dp(this, 14)
+            root.setPadding(pad, Lcd.dp(this, 18), pad, pad)
+            if (retroHome == null) retroHome = LcdHome(this, root)
+            retroHome!!.render()
+            if (apps.isNotEmpty()) retroHome!!.showApps(apps)
+        }
         loadApps()
         Steps.start(this)
         handler.post(clockRunnable)
@@ -48,15 +58,21 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == LcdHome.REQ_STEPS) Steps.start(this)
-        home.render()
+        ratioHome?.render() ?: retroHome?.render()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Home screen: ignore back so the launcher stays.
+        // In Ratio Modern mode, Back returns from Tree/Tiles to Root.
+        ratioHome?.onBackPressed()
     }
 
     private fun loadApps() {
-        Net.async({ AppLoader.load(this) }) { r -> r.getOrNull()?.let { home.showApps(it) } }
+        Net.async({ AppLoader.load(this) }) { r ->
+            r.getOrNull()?.let { loaded ->
+                apps = loaded
+                ratioHome?.showApps(loaded) ?: retroHome?.showApps(loaded)
+            }
+        }
     }
 }

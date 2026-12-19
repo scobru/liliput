@@ -27,6 +27,31 @@ class SettingsActivity : LcdScreen() {
             screen.addView(Lcd.row(this, p, "App icons", (if (themed) "One color" else "Colored") + " >") {
                 ThemeManager.saveThemedIcons(this, !themed); render()
             })
+            screen.addView(Lcd.row(this, p, "Clock style", RatioClockPrefs.style(this).displayName + " >") {
+                startActivity(Intent(this, ClockPickerActivity::class.java))
+            })
+            screen.addView(Lcd.row(this, p, "Root widgets", "Order & visibility >") {
+                startActivity(Intent(this, RootWidgetsActivity::class.java))
+            })
+            screen.addView(Lcd.row(this, p, "Tile columns", "${RatioPrefs.tilesColumns(this)} >") {
+                val opts = listOf("3 columns" to 3, "4 columns" to 4, "5 columns" to 5)
+                AlertDialog.Builder(this).setTitle("Tile columns")
+                    .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
+                        RatioPrefs.setTilesColumns(this, opts[i].second); render()
+                    }.show()
+            })
+            val hiddenCount = RatioPrefs.hiddenApps(this).size
+            screen.addView(Lcd.row(this, p, "Hidden apps", "$hiddenCount >") {
+                val hidden = RatioPrefs.hiddenApps(this).sorted()
+                if (hidden.isEmpty()) {
+                    Toast.makeText(this, "No hidden apps", Toast.LENGTH_SHORT).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle("Tap to unhide")
+                        .setItems(hidden.toTypedArray()) { _, i ->
+                            RatioPrefs.unhideApp(this, hidden[i]); render()
+                        }.show()
+                }
+            })
         }
         screen.addView(Lcd.row(this, p, "Theme", ThemeManager.themes[ThemeManager.themeIndex(this)].name + " >") {
             val names = ThemeManager.themes.map { it.name }.toTypedArray()
@@ -103,6 +128,7 @@ class SettingsActivity : LcdScreen() {
             }
         })
         phone.addView(Lcd.row(this, p, "Insights", ">") { startActivity(Intent(this, InsightsActivity::class.java)) })
+        phone.addView(Lcd.row(this, p, "Wellbeing & Detox", ">") { startActivity(Intent(this, WellbeingActivity::class.java)) })
         phone.addView(Lcd.row(this, p, "Permissions", ">") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
         })
@@ -185,5 +211,37 @@ class SettingsActivity : LcdScreen() {
             .setNeutralButton("Remove") { _, _ -> Weather.clearCity(this); render() }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+}
+
+/** Toggle visibility and reorder sections on Ratio Modern Home (Root). */
+class RootWidgetsActivity : LcdScreen() {
+    override val screenTitle = "Root widgets"
+
+    override fun build() {
+        add(Lcd.text(this, "Tap to show or hide. Use ^ / v to reorder sections on Modern Home.", 13f, p.dim))
+        val order = RatioPrefs.rootOrder(this)
+        val box = Lcd.box(this, p, "Sections")
+        order.forEachIndexed { idx, key ->
+            val visible = RatioPrefs.isSectionVisible(this, key)
+            val row = Lcd.row(this, p, (if (visible) "[x] " else "[ ] ") + RatioPrefs.sectionLabel(key), "") {
+                RatioPrefs.setSectionVisible(this, key, !visible); render()
+            }
+            listOf("^" to -1, "v" to 1).forEach { (arrow, delta) ->
+                row.addView(Lcd.key(this, p, arrow, 15f) {
+                    val j = idx + delta
+                    if (j in order.indices) {
+                        val next = order.toMutableList()
+                        val tmp = next[idx]; next[idx] = next[j]; next[j] = tmp
+                        RatioPrefs.setRootOrder(this, next)
+                        render()
+                    }
+                }, LinearLayout.LayoutParams(Lcd.dp(this, 38), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = Lcd.dp(this@RootWidgetsActivity, 4)
+                })
+            }
+            box.addView(row)
+        }
+        add(box)
     }
 }

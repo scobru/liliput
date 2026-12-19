@@ -1,0 +1,1360 @@
+package com.vibe.retralauncher
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.AlertDialog
+import android.app.Notification
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.provider.CalendarContract
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Scroller
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+/** Zero-dependency horizontal snap pager for Tree <-> Root <-> Tiles. */
+class RatioPagerView(context: Context) : ViewGroup(context) {
+    private val scroller = Scroller(context)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var velocityTracker: VelocityTracker? = null
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    var currentPage: Int = 0
+        private set
+    var onPageChanged: ((Int) -> Unit)? = null
+
+    fun setPages(views: List<View>, initialPage: Int) {
+        removeAllViews()
+        views.forEach { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+        currentPage = initialPage.coerceIn(0, (childCount - 1).coerceAtLeast(0))
+        post { snapToPage(currentPage, animate = false) }
+    }
+
+    fun snapToPage(page: Int, animate: Boolean = true) {
+        if (childCount == 0) return
+        val target = page.coerceIn(0, childCount - 1)
+        val changed = target != currentPage
+        currentPage = target
+        val dx = target * width - scrollX
+        if (animate && width > 0) {
+            scroller.startScroll(scrollX, 0, dx, 0, 260)
+            invalidate()
+        } else {
+            scroller.abortAnimation()
+            scrollTo(target * width, 0)
+        }
+        if (changed) onPageChanged?.invoke(currentPage)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        val childW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val childH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+        for (i in 0 until childCount) {
+            getChildAt(i).measure(childW, childH)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val h = b - t
+        for (i in 0 until childCount) {
+            getChildAt(i).layout(i * w, 0, (i + 1) * w, h)
+        }
+        if (changed && w > 0) {
+            scrollTo(currentPage * w, 0)
+        }
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (childCount <= 1) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastX = ev.x
+                lastY = ev.y
+                dragging = !scroller.isFinished
+                if (dragging) scroller.abortAnimation()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(ev.x - lastX)
+                val dy = abs(ev.y - lastY)
+                if (dx > touchSlop && dx > dy * 1.15f) {
+                    dragging = true
+                    lastX = ev.x
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+        }
+        return dragging
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (childCount <= 1) return false
+        if (velocityTracker == null) velocityTracker = VelocityTracker.obtain()
+        velocityTracker?.addMovement(event)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!scroller.isFinished) scroller.abortAnimation()
+                lastX = event.x
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (lastX - event.x).toInt()
+                lastX = event.x
+                val maxScroll = ((childCount - 1) * width).coerceAtLeast(0)
+                val targetX = (scrollX + dx).coerceIn(0, maxScroll)
+                scrollTo(targetX, 0)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val vt = velocityTracker
+                vt?.computeCurrentVelocity(1000)
+                val vx = vt?.xVelocity ?: 0f
+                val target = when {
+                    vx < -500f && currentPage < childCount - 1 -> currentPage + 1
+                    vx > 500f && currentPage > 0 -> currentPage - 1
+                    width > 0 -> ((scrollX + width / 2) / width).coerceIn(0, childCount - 1)
+                    else -> 0
+                }
+                snapToPage(target, animate = true)
+                dragging = false
+                velocityTracker?.recycle()
+                velocityTracker = null
+            }
+        }
+        return true
+    }
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            scrollTo(scroller.currX, scroller.currY)
+            postInvalidateOnAnimation()
+        }
+    }
+}
+
+/** Ratio Tiles app drawer: search bar + collapsible categories + 4-column tile grid. */
+class RatioTilesView(
+    private val activity: Activity,
+    private val onAppsChanged: () -> Unit,
+    private val onOpenSettings: (() -> Unit)? = null
+) : LinearLayout(activity) {
+
+    private var apps: List<AppInfo> = emptyList()
+    private var query: String = ""
+    private var p = ThemeManager.current(activity)
+    private val listContainer = LinearLayout(activity).apply { orientation = VERTICAL }
+    private lateinit var searchInput: EditText
+    private lateinit var clearBtn: TextView
+
+    init {
+        orientation = VERTICAL
+        buildShell()
+    }
+
+    fun update(newApps: List<AppInfo>) {
+        apps = newApps
+        p = ThemeManager.current(activity)
+        setBackgroundColor(p.bg)
+        rebuildShellColors()
+        rebuildList()
+    }
+
+    fun clearSearch() {
+        query = ""
+        if (::searchInput.isInitialized && searchInput.text.isNotEmpty()) {
+            searchInput.setText("")
+        }
+        rebuildList()
+    }
+
+    private fun buildShell() {
+        val topPad = Lcd.dp(activity, 14)
+        val sidePad = Lcd.dp(activity, 16)
+
+        val searchRow = LinearLayout(activity).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = Lcd.dpF(activity, 22f)
+                setColor(p.card)
+                setStroke(maxOf(1, Lcd.dpF(activity, 0.75f).toInt()), p.divider)
+            }
+            setPadding(Lcd.dp(activity, 14), 0, Lcd.dp(activity, 8), 0)
+        }
+
+        searchInput = EditText(activity).apply {
+            hint = "Search apps…"
+            setSingleLine()
+            background = null
+            typeface = LcdTextView.interLight(activity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(p.fg)
+            setHintTextColor(p.tertiary)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                    query = s?.toString().orEmpty()
+                    clearBtn.visibility = if (query.isNotEmpty()) VISIBLE else GONE
+                    rebuildList()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        searchRow.addView(searchInput, LayoutParams(0, Lcd.dp(activity, 44), 1f))
+
+        clearBtn = TextView(activity).apply {
+            text = "×"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextColor(p.dim)
+            gravity = Gravity.CENTER
+            visibility = GONE
+            setPadding(Lcd.dp(activity, 8), 0, Lcd.dp(activity, 8), 0)
+            setOnClickListener { clearSearch() }
+        }
+        searchRow.addView(clearBtn)
+
+        val menuBtn = TextView(activity).apply {
+            text = "⋮"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextColor(p.dim)
+            gravity = Gravity.CENTER
+            setPadding(Lcd.dp(activity, 10), Lcd.dp(activity, 6), Lcd.dp(activity, 8), Lcd.dp(activity, 6))
+            setOnClickListener { showDrawerMenu() }
+        }
+        searchRow.addView(menuBtn)
+
+        addView(searchRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = topPad
+            marginStart = sidePad
+            marginEnd = sidePad
+            bottomMargin = Lcd.dp(activity, 8)
+        })
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        listContainer.setPadding(Lcd.dp(activity, 12), 0, Lcd.dp(activity, 12), Lcd.dp(activity, 32))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun rebuildShellColors() {
+        searchInput.setTextColor(p.fg)
+        searchInput.setHintTextColor(p.tertiary)
+        clearBtn.setTextColor(p.dim)
+    }
+
+    private fun rebuildList() {
+        listContainer.removeAllViews()
+        val hidden = RatioPrefs.hiddenApps(activity)
+        val customCats = RatioPrefs.customCategories(activity)
+        val q = query.trim().lowercase()
+
+        val visibleApps = apps.filter { it.pkg !in hidden }
+            .filter { q.isEmpty() || it.label.lowercase().contains(q) }
+
+        if (visibleApps.isEmpty()) {
+            listContainer.addView(TextView(activity).apply {
+                text = if (apps.isEmpty()) "Loading apps…" else "No matching apps"
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = LcdTextView.interLight(activity)
+                gravity = Gravity.CENTER
+                setPadding(0, Lcd.dp(activity, 32), 0, 0)
+            })
+            return
+        }
+
+        val grouped = visibleApps.groupBy { RatioPrefs.appCategory(activity, it, customCats) }
+        val sortedCats = AppCategorizer.sortCategories(grouped.keys, RatioPrefs.categoryOrder(activity))
+        val cols = RatioPrefs.tilesColumns(activity)
+
+        sortedCats.forEach { cat ->
+            val catApps = grouped[cat].orEmpty().sortedBy { it.label.lowercase() }
+            val expanded = q.isNotEmpty() || RatioPrefs.isCategoryExpanded(activity, cat)
+
+            val header = LinearLayout(activity).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(Lcd.dp(activity, 6), Lcd.dp(activity, 12), Lcd.dp(activity, 6), Lcd.dp(activity, 8))
+                setOnClickListener {
+                    if (q.isEmpty()) {
+                        Sounds.key(activity)
+                        RatioPrefs.setCategoryExpanded(activity, cat, !expanded)
+                        rebuildList()
+                    }
+                }
+                setOnLongClickListener {
+                    showDrawerMenu()
+                    true
+                }
+            }
+            header.addView(TextView(activity).apply {
+                text = if (expanded) "▾" else "▸"
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, Lcd.dp(activity, 8), 0)
+            })
+            header.addView(TextView(activity).apply {
+                text = cat
+                setTextColor(p.fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = LcdTextView.interLight(activity)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(TextView(activity).apply {
+                text = catApps.size.toString()
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = LcdTextView.interLight(activity)
+            })
+            listContainer.addView(header)
+
+            if (expanded) {
+                val grid = GridLayout(activity).apply { columnCount = cols }
+                catApps.forEachIndexed { idx, app ->
+                    val tile = RatioAppTiles.buildTile(activity, app, p, sortedCats) { onAppsChanged() }
+                    val lp = GridLayout.LayoutParams().apply {
+                        width = 0
+                        height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        columnSpec = GridLayout.spec(idx % cols, 1f)
+                        val m = Lcd.dp(activity, 3)
+                        setMargins(m, m, m, m)
+                    }
+                    grid.addView(tile, lp)
+                }
+                listContainer.addView(grid)
+            }
+        }
+    }
+
+    private fun showDrawerMenu() {
+        val hidden = RatioPrefs.hiddenApps(activity)
+        val cats = apps.map { RatioPrefs.appCategory(activity, it, RatioPrefs.customCategories(activity)) }.distinct()
+        val items = mutableListOf<Pair<String, () -> Unit>>(
+            "Expand all categories" to { RatioPrefs.setAllCategoriesExpanded(activity, cats, true); rebuildList() },
+            "Collapse all categories" to { RatioPrefs.setAllCategoriesExpanded(activity, cats, false); rebuildList() },
+            "Columns (${RatioPrefs.tilesColumns(activity)})" to { pickColumns() },
+            "Hidden apps (${hidden.size})" to { showHiddenApps() },
+            "Settings" to { onOpenSettings?.invoke() ?: activity.startActivity(Intent(activity, SettingsActivity::class.java)) }
+        )
+        AlertDialog.Builder(activity)
+            .setTitle("Tiles")
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    private fun pickColumns() {
+        val opts = listOf("3 columns" to 3, "4 columns" to 4, "5 columns" to 5)
+        AlertDialog.Builder(activity).setTitle("Tile columns")
+            .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
+                RatioPrefs.setTilesColumns(activity, opts[i].second)
+                rebuildList()
+            }.show()
+    }
+
+    private fun showHiddenApps() {
+        val hidden = RatioPrefs.hiddenApps(activity)
+        if (hidden.isEmpty()) {
+            Toast.makeText(activity, "No hidden apps", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val byPkg = apps.associateBy { it.pkg }
+        val list = hidden.sortedBy { byPkg[it]?.label ?: it }
+        AlertDialog.Builder(activity).setTitle("Tap to unhide")
+            .setItems(list.map { byPkg[it]?.label ?: it }.toTypedArray()) { _, i ->
+                RatioPrefs.unhideApp(activity, list[i])
+                onAppsChanged()
+            }.show()
+    }
+}
+
+/** Ratio Tree view (left swipe page in Full flavor): grouped chats & live notifications. */
+class RatioTreeView(private val activity: Activity) : LinearLayout(activity) {
+    private val content = LinearLayout(activity).apply { orientation = VERTICAL }
+    private var p = ThemeManager.current(activity)
+
+    init {
+        orientation = VERTICAL
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            isFillViewport = true
+            addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        refresh()
+    }
+
+    fun refresh() {
+        p = ThemeManager.current(activity)
+        setBackgroundColor(p.bg)
+        content.removeAllViews()
+        val padH = Lcd.dp(activity, 24)
+        content.setPadding(padH, Lcd.dp(activity, 24), padH, Lcd.dp(activity, 48))
+
+        val headerRow = LinearLayout(activity).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, Lcd.dp(activity, 16))
+        }
+        headerRow.addView(TextView(activity).apply {
+            text = "Tree"
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            typeface = LcdTextView.ratioLight(activity)
+        }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        headerRow.addView(TextView(activity).apply {
+            text = "CHATS"
+            setTextColor(p.accentText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = LcdTextView.interMedium(activity)
+            letterSpacing = 0.15f
+            setPadding(Lcd.dp(activity, 10), Lcd.dp(activity, 6), 0, Lcd.dp(activity, 6))
+            setOnClickListener { activity.startActivity(Intent(activity, ChatsActivity::class.java)) }
+        })
+        content.addView(headerRow)
+
+        if (!NotifyService.enabled(activity)) {
+            content.addView(TextView(activity).apply {
+                text = "Unified messages & notifications"
+                setTextColor(p.fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = LcdTextView.interRegular(activity)
+                setPadding(0, Lcd.dp(activity, 24), 0, Lcd.dp(activity, 6))
+            })
+            content.addView(TextView(activity).apply {
+                text = "Grant notification access so Tree can group incoming chats and alerts here."
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = LcdTextView.interLight(activity)
+                setPadding(0, 0, 0, Lcd.dp(activity, 18))
+            })
+            content.addView(TextView(activity).apply {
+                text = "Allow notification access"
+                setTextColor(p.onAccent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = LcdTextView.interMedium(activity)
+                gravity = Gravity.CENTER
+                background = Lcd.tileBg(activity, p, 22f, filled = true)
+                setPadding(Lcd.dp(activity, 20), Lcd.dp(activity, 12), Lcd.dp(activity, 20), Lcd.dp(activity, 12))
+                setOnClickListener { Calls.open(activity, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            return
+        }
+
+        val chatsObj = ChatStore.load(activity)
+        val chats = chatsObj.keys().asSequence()
+            .map { it to chatsObj.getJSONObject(it) }
+            .sortedByDescending { it.second.optLong("last") }
+            .take(15)
+            .toList()
+
+        if (chats.isNotEmpty()) {
+            content.addView(Lcd.sectionLabel(activity, p, "Conversations").apply {
+                setPadding(0, Lcd.dp(activity, 4), 0, Lcd.dp(activity, 8))
+            })
+            chats.forEach { (k, c) ->
+                val unread = c.optBoolean("unread")
+                val last = ChatStore.messages(c).lastOrNull()
+                val title = c.optString("title")
+                val card = LinearLayout(activity).apply {
+                    orientation = VERTICAL
+                    background = Lcd.tileBg(activity, p, 10f)
+                    setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 12), Lcd.dp(activity, 14), Lcd.dp(activity, 12))
+                    setOnClickListener {
+                        ChatStore.markRead(activity, k)
+                        activity.startActivity(Intent(activity, ChatsActivity::class.java))
+                    }
+                    setOnLongClickListener {
+                        AlertDialog.Builder(activity).setTitle(title)
+                            .setItems(arrayOf("Delete chat")) { _, _ -> ChatStore.remove(activity, k); refresh() }.show()
+                        true
+                    }
+                }
+                val top = LinearLayout(activity).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                top.addView(TextView(activity).apply {
+                    text = (if (unread) "● " else "") + title
+                    setTextColor(if (unread) p.accentText else p.fg)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = LcdTextView.interMedium(activity)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                top.addView(TextView(activity).apply {
+                    text = Calls.time(activity, Date(c.optLong("last")))
+                    setTextColor(p.tertiary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    typeface = LcdTextView.interLight(activity)
+                })
+                card.addView(top)
+                if (last != null) {
+                    card.addView(TextView(activity).apply {
+                        text = "${if (last.from == "me") "me" else last.from}: ${last.text}".replace('\n', ' ')
+                        setTextColor(p.dim)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        typeface = LcdTextView.interLight(activity)
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, Lcd.dp(activity, 4), 0, 0)
+                    })
+                }
+                content.addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = Lcd.dp(activity, 8)
+                })
+            }
+        }
+
+        val notifications = NotifyService.list(activity).take(15)
+        if (notifications.isNotEmpty()) {
+            content.addView(Lcd.sectionLabel(activity, p, "Notifications").apply {
+                setPadding(0, Lcd.dp(activity, 12), 0, Lcd.dp(activity, 8))
+            })
+            notifications.forEach { sbn ->
+                val extras = sbn.notification.extras
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+                val appLabel = runCatching {
+                    activity.packageManager.getApplicationLabel(activity.packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+                }.getOrDefault(sbn.packageName)
+
+                val card = LinearLayout(activity).apply {
+                    orientation = VERTICAL
+                    background = Lcd.tileBg(activity, p, 10f)
+                    setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 10), Lcd.dp(activity, 14), Lcd.dp(activity, 10))
+                    setOnClickListener {
+                        val ok = NotifyService.launch(activity, sbn.notification.contentIntent)
+                        if (!ok) activity.packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { Calls.open(activity, it) }
+                    }
+                    setOnLongClickListener {
+                        NotifyService.dismiss(sbn.key)
+                        postDelayed({ refresh() }, 250)
+                        true
+                    }
+                }
+                card.addView(TextView(activity).apply {
+                    text = "$appLabel · ${Calls.time(activity, Date(sbn.postTime))}"
+                    setTextColor(p.tertiary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    typeface = LcdTextView.interMedium(activity)
+                })
+                if (title.isNotEmpty()) {
+                    card.addView(TextView(activity).apply {
+                        text = title
+                        setTextColor(p.fg)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        typeface = LcdTextView.interRegular(activity)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                }
+                if (body.isNotEmpty()) {
+                    card.addView(TextView(activity).apply {
+                        text = body
+                        setTextColor(p.dim)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        typeface = LcdTextView.interLight(activity)
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                }
+                content.addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = Lcd.dp(activity, 8)
+                })
+            }
+        }
+
+        if (chats.isEmpty() && notifications.isEmpty()) {
+            content.addView(TextView(activity).apply {
+                text = "Inbox clear"
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = LcdTextView.interLight(activity)
+                setPadding(0, Lcd.dp(activity, 24), 0, 0)
+            })
+        }
+    }
+}
+
+/** Modern Blloc Ratio home controller: hosts Tree <-> Root <-> Tiles and the floating dock. */
+class RatioHome(private val activity: Activity, private val root: LinearLayout) {
+
+    private var apps: List<AppInfo> = emptyList()
+    private var p = ThemeManager.current(activity)
+    private var pager: RatioPagerView? = null
+    private var treeView: RatioTreeView? = null
+    private var tilesView: RatioTilesView? = null
+    private var rootScrollContent: LinearLayout? = null
+    private var dockRow: LinearLayout? = null
+    private var clockHero: RatioClockHeroView? = null
+    private var pomTimeView: TextView? = null
+    private var pomPhaseView: TextView? = null
+    private var pomBtnView: TextView? = null
+
+    private val rootIndex = if (BuildConfig.NOTIFICATIONS) 1 else 0
+
+    fun showApps(list: List<AppInfo>) {
+        apps = list
+        tilesView?.update(list)
+        renderRoot()
+    }
+
+    fun onBackPressed() {
+        val pg = pager ?: return
+        if (pg.currentPage != rootIndex) {
+            if (tilesView != null && pg.currentPage > rootIndex) tilesView?.clearSearch()
+            pg.snapToPage(rootIndex, animate = true)
+        }
+    }
+
+    fun render() {
+        p = ThemeManager.current(activity)
+        ThemeManager.applyWindow(activity, p)
+        root.setPadding(0, 0, 0, 0)
+        root.background = ColorDrawable(p.bg)
+        root.removeAllViews()
+
+        val pages = mutableListOf<View>()
+        if (BuildConfig.NOTIFICATIONS) {
+            treeView = RatioTreeView(activity)
+            pages.add(treeView!!)
+        } else {
+            treeView = null
+        }
+
+        pages.add(buildRootFrame())
+
+        tilesView = RatioTilesView(
+            activity,
+            onAppsChanged = { renderRoot(); tilesView?.update(apps) },
+            onOpenSettings = { activity.startActivity(Intent(activity, SettingsActivity::class.java)) }
+        ).apply { update(apps) }
+        pages.add(tilesView!!)
+
+        val start = pager?.currentPage?.coerceIn(0, pages.lastIndex) ?: rootIndex
+        pager = RatioPagerView(activity).apply {
+            setPages(pages, start)
+            onPageChanged = { page ->
+                if (page == rootIndex) renderRoot()
+                else if (BuildConfig.NOTIFICATIONS && page == 0) treeView?.refresh()
+            }
+        }
+        root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        renderRoot()
+        Weather.refreshIfStale(activity) { renderRoot() }
+    }
+
+    fun tick() {
+        clockHero?.tick()
+        pomTimeView?.text = PomodoroMath.formatRemaining(Pomodoro.remainingMs(activity))
+        pomPhaseView?.text = "${Pomodoro.phaseLabel(activity).uppercase()} · ${if (Pomodoro.isRunning(activity)) "RUNNING" else "PAUSED"}"
+        pomBtnView?.text = if (Pomodoro.isRunning(activity)) "Pause" else "Start"
+    }
+
+    private fun buildRootFrame(): View {
+        val frame = FrameLayout(activity)
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        rootScrollContent = content
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isFillViewport = true
+            addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        frame.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val dock = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = Lcd.pillBg(activity, p)
+            elevation = Lcd.dpF(activity, 6f)
+            setPadding(Lcd.dp(activity, 12), 0, Lcd.dp(activity, 12), 0)
+        }
+        dockRow = dock
+        frame.addView(dock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Lcd.dp(activity, 50)).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = Lcd.dp(activity, 20)
+        })
+        return frame
+    }
+
+    private fun renderRoot() {
+        val content = rootScrollContent ?: return
+        p = ThemeManager.current(activity)
+        pomTimeView = null
+        pomPhaseView = null
+        pomBtnView = null
+        content.removeAllViews()
+
+        clockHero = RatioClockHeroView(activity, p)
+        content.addView(clockHero)
+
+        buildWellbeingBanners(content)
+
+        val order = RatioPrefs.rootOrder(activity)
+        var sectionsRendered = 0
+        order.forEach { key ->
+            if (!RatioPrefs.isSectionVisible(activity, key)) {
+                if (!(key == "pomodoro" && Pomodoro.isRunning(activity))) return@forEach
+            }
+            val section = when (key) {
+                "screen_time" -> buildScreenTimeSection()
+                "media" -> buildMediaSection()
+                "weather" -> buildWeatherSection()
+                "today" -> buildTodaySection()
+                "notes" -> buildNotesSection()
+                "toggles" -> buildTogglesSection()
+                "suggestions" -> buildSuggestionsSection()
+                "pomodoro" -> buildPomodoroSection()
+                "pins" -> buildPinsSection()
+                else -> null
+            } ?: return@forEach
+
+            if (sectionsRendered > 0) content.addView(Lcd.hairline(activity, p, 28))
+            content.addView(section)
+            sectionsRendered++
+        }
+
+        // Bottom spacer so last widget isn't covered by the floating pill dock
+        content.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 96)))
+        renderDock()
+    }
+
+    private fun buildWellbeingBanners(content: LinearLayout) {
+        val detox = DetoxMode.isActive(activity)
+        val focusNow = FocusHours.isActiveNow(activity)
+        if (!detox && !focusNow) return
+
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(Lcd.dp(activity, 24), 0, Lcd.dp(activity, 24), Lcd.dp(activity, 10))
+        }
+        if (detox) {
+            val rem = DetoxMode.remainingMinutes(activity)
+            val txt = if (rem < 0) "DETOX ACTIVE" else "DETOX · ${rem}m LEFT"
+            row.addView(TextView(activity).apply {
+                text = txt
+                setTextColor(p.onAccent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interSemibold(activity)
+                letterSpacing = 0.12f
+                background = Lcd.tileBg(activity, p, 14f, filled = true)
+                setPadding(Lcd.dp(activity, 12), Lcd.dp(activity, 5), Lcd.dp(activity, 12), Lcd.dp(activity, 5))
+                setOnClickListener { activity.startActivity(Intent(activity, WellbeingActivity::class.java)) }
+            })
+        }
+        if (focusNow) {
+            row.addView(TextView(activity).apply {
+                text = "FOCUS HOURS"
+                setTextColor(p.accentText)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interMedium(activity)
+                letterSpacing = 0.12f
+                background = Lcd.tileBg(activity, p, 14f)
+                setPadding(Lcd.dp(activity, 12), Lcd.dp(activity, 5), Lcd.dp(activity, 12), Lcd.dp(activity, 5))
+                setOnClickListener { activity.startActivity(Intent(activity, WellbeingActivity::class.java)) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (detox) marginStart = Lcd.dp(activity, 8)
+            })
+        }
+        content.addView(row)
+    }
+
+    private fun sectionContainer(horizontalDp: Int = 28, verticalDp: Int = 18): LinearLayout =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Lcd.dp(activity, horizontalDp), Lcd.dp(activity, verticalDp), Lcd.dp(activity, horizontalDp), Lcd.dp(activity, verticalDp))
+        }
+
+    private fun buildScreenTimeSection(): View {
+        val box = sectionContainer(28, 20).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        box.addView(Lcd.sectionLabel(activity, p, "Screen time").apply { centered = true })
+
+        val hasPerm = UsageHelper.hasPermission(activity)
+        val usedMin = if (hasPerm) UsageHelper.todayMinutes(activity) else -1L
+        if (hasPerm && usedMin >= 0) UsageGoals.checkAndNotify(activity, usedMin)
+
+        val timeStr = if (!hasPerm) "Allow access" else UsageMath.format(usedMin.coerceAtLeast(0L) * 60_000L)
+        box.addView(TextView(activity).apply {
+            text = timeStr
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasPerm) 32f else 18f)
+            typeface = LcdTextView.ratioLight(activity)
+            gravity = Gravity.CENTER
+            setPadding(0, Lcd.dp(activity, 4), 0, Lcd.dp(activity, 12))
+        })
+
+        val goalMin = UsageGoals.dailyGoalMinutes(activity)
+        val progress = if (hasPerm && usedMin >= 0) UsageGoals.progress(activity, usedMin) else 0f
+        val barWidth = Lcd.dp(activity, 230)
+        val barContainer = FrameLayout(activity).apply {
+            setBackgroundColor(p.divider)
+        }
+        if (progress > 0f) {
+            barContainer.addView(View(activity).apply {
+                setBackgroundColor(p.accent)
+            }, FrameLayout.LayoutParams((barWidth * progress).toInt().coerceAtLeast(Lcd.dp(activity, 4)), ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        box.addView(barContainer, LinearLayout.LayoutParams(barWidth, Lcd.dp(activity, 4)))
+
+        val subText = when {
+            !hasPerm -> "tap to enable usage stats"
+            goalMin > 0 -> "today · goal ${UsageMath.format(goalMin * 60_000L)}"
+            else -> "today"
+        }
+        box.addView(TextView(activity).apply {
+            text = subText
+            setTextColor(p.tertiary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = LcdTextView.interLight(activity)
+            setPadding(0, Lcd.dp(activity, 6), 0, 0)
+        })
+
+        box.setOnClickListener {
+            Sounds.key(activity)
+            if (!hasPerm) UsageHelper.requestPermission(activity)
+            else activity.startActivity(Intent(activity, InsightsActivity::class.java))
+        }
+        box.setOnLongClickListener {
+            Sounds.key(activity)
+            activity.startActivity(Intent(activity, WellbeingActivity::class.java))
+            true
+        }
+        return box
+    }
+
+    private fun buildMediaSection(): View? {
+        val np = RatioMedia.current(activity) ?: return null
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Lcd.dp(activity, 28), Lcd.dp(activity, 16), Lcd.dp(activity, 28), Lcd.dp(activity, 16))
+        }
+        val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(Lcd.sectionLabel(activity, p, "Now playing"))
+        info.addView(TextView(activity).apply {
+            text = np.title
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = LcdTextView.interRegular(activity)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, Lcd.dp(activity, 4), 0, 0)
+        })
+        if (np.artist.isNotBlank()) {
+            info.addView(TextView(activity).apply {
+                text = np.artist
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = LcdTextView.interLight(activity)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, Lcd.dp(activity, 2), 0, 0)
+            })
+        }
+        info.setOnClickListener {
+            val cls = if (np.source == RatioMedia.Source.RADIO) RadioActivity::class.java else MusicActivity::class.java
+            if (np.source != RatioMedia.Source.SYSTEM) activity.startActivity(Intent(activity, cls))
+        }
+        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        fun ctrl(label: String, accent: Boolean = false, action: () -> Unit) = TextView(activity).apply {
+            text = label
+            setTextColor(if (accent) p.accentText else p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (accent) 18f else 15f)
+            gravity = Gravity.CENTER
+            setOnClickListener {
+                Sounds.key(activity)
+                action()
+                postDelayed({ renderRoot() }, 200)
+            }
+        }
+        if (np.source != RatioMedia.Source.RADIO) {
+            row.addView(ctrl("⏮") { RatioMedia.prev(activity, np) }, LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
+        }
+        row.addView(ctrl(if (np.isPlaying) "⏸" else "▶", accent = true) { RatioMedia.togglePlay(activity, np) },
+            LinearLayout.LayoutParams(Lcd.dp(activity, 38), Lcd.dp(activity, 38)))
+        if (np.source != RatioMedia.Source.RADIO) {
+            row.addView(ctrl("⏭") { RatioMedia.next(activity, np) }, LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
+        }
+        return row
+    }
+
+    private fun buildWeatherSection(): View {
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Weather"))
+
+        val city = Weather.city(activity)
+        val temp = Weather.currentTemp(activity)
+        val unit = Weather.unit(activity)
+        val cond = Weather.currentCondition(activity)
+        val days = Weather.days(activity)
+
+        val hero = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Lcd.dp(activity, 8), 0, 0)
+        }
+        hero.addView(TextView(activity).apply {
+            text = if (temp != null) "$temp°$unit" else "--°"
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+            typeface = LcdTextView.ratioLight(activity)
+        })
+        val meta = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Lcd.dp(activity, 16), 0, 0, 0)
+        }
+        meta.addView(TextView(activity).apply {
+            text = cond ?: if (city == null) "Tap to set city" else "Loading…"
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = LcdTextView.interRegular(activity)
+        })
+        if (city != null) {
+            meta.addView(TextView(activity).apply {
+                text = city
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = LcdTextView.interLight(activity)
+            })
+        }
+        hero.addView(meta)
+        box.addView(hero)
+
+        val hum = Weather.humidity(activity)
+        val wind = Weather.windKmh(activity)
+        val rain = Weather.rainChance(activity)
+        if (hum != null || wind != null || rain != null) {
+            val details = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, Lcd.dp(activity, 14), 0, 0)
+            }
+            fun stat(label: String, value: String) = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(activity).apply {
+                    text = label
+                    setTextColor(p.tertiary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    typeface = LcdTextView.interLight(activity)
+                })
+                addView(TextView(activity).apply {
+                    text = value
+                    setTextColor(p.fg)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = LcdTextView.interRegular(activity)
+                    setPadding(0, Lcd.dp(activity, 2), 0, 0)
+                })
+            }
+            details.addView(stat("humidity", hum?.let { "$it%" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            details.addView(stat("wind", wind?.let { "$it km/h" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            details.addView(stat("rain", rain?.let { "$it%" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(details)
+        }
+
+        if (days.size > 1) {
+            val tomorrow = days[1]
+            box.addView(TextView(activity).apply {
+                text = "Tomorrow  ${tomorrow.max}° / ${tomorrow.min}°  ·  ${tomorrow.text}"
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = LcdTextView.interLight(activity)
+                setPadding(0, Lcd.dp(activity, 12), 0, 0)
+            })
+        }
+
+        box.setOnClickListener {
+            if (city == null) activity.startActivity(Intent(activity, SettingsActivity::class.java))
+            else Weather.refreshIfStale(activity) { renderRoot() }
+        }
+        return box
+    }
+
+    private fun buildTodaySection(): View? {
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Today").apply { setPadding(0, 0, 0, Lcd.dp(activity, 6)) })
+
+        var items = 0
+        fun addRow(left: String, right: String, onClick: () -> Unit) {
+            items++
+            box.addView(Lcd.row(activity, p, left, right, onClick))
+        }
+
+        todayEvents().forEach { (t, title) -> addRow("$t  $title", ">") { open(CalendarActivity::class.java) } }
+        if (!calendarAllowed()) {
+            addRow("Show calendar events", "allow >") {
+                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), LcdHome.REQ_CALENDAR)
+            }
+        }
+        val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
+        if (alarm != null) {
+            val label = SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(alarm))
+            addRow("Next alarm", "$label >") { open(ClockActivity::class.java) }
+        }
+        if (NotifyService.enabled(activity)) {
+            val n = NotifyService.list(activity).size
+            if (n > 0) addRow(if (n == 1) "1 notification" else "$n notifications", ">") { open(NotificationsActivity::class.java) }
+        }
+        if (Focus.guarded(activity).isNotEmpty()) {
+            val ms = Focus.streak(activity)
+            addRow("Focus Lv${FocusMath.level(ms)} · ${FocusMath.duration(ms)}", ">") { open(FocusAppsActivity::class.java) }
+        }
+        habitsSummary()?.let { addRow(it, ">") { open(HabitsActivity::class.java) } }
+        nextDays()?.let { addRow(it, ">") { open(DaysActivity::class.java) } }
+        if (items == 0) {
+            box.addView(TextView(activity).apply {
+                text = "Nothing planned today"
+                setTextColor(p.dim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = LcdTextView.interLight(activity)
+            })
+        }
+        return box
+    }
+
+    private fun buildNotesSection(): View {
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Notes").apply { setPadding(0, 0, 0, Lcd.dp(activity, 8)) })
+
+        val prefs = activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE)
+        val notes = runCatching { JSONArray(prefs.getString("notes", "[]")) }.getOrDefault(JSONArray())
+        val count = minOf(3, notes.length())
+        for (idx in (notes.length() - 1) downTo (notes.length() - count).coerceAtLeast(0)) {
+            val firstLine = notes.optString(idx).lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { "(empty)" }
+            box.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Lcd.tileBg(activity, p, 8f)
+                setPadding(Lcd.dp(activity, 12), Lcd.dp(activity, 9), Lcd.dp(activity, 12), Lcd.dp(activity, 9))
+                addView(TextView(activity).apply {
+                    text = firstLine
+                    setTextColor(p.fg)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = LcdTextView.interLight(activity)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                setOnClickListener { open(NotesActivity::class.java) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Lcd.dp(activity, 6)
+            })
+        }
+
+        val addRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Lcd.dp(activity, 4), 0, 0)
+        }
+        val input = EditText(activity).apply {
+            hint = "Write a note…"
+            setSingleLine()
+            typeface = LcdTextView.interLight(activity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(p.fg)
+            setHintTextColor(p.tertiary)
+            background = Lcd.tileBg(activity, p, 18f)
+            setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 8), Lcd.dp(activity, 14), Lcd.dp(activity, 8))
+            imeOptions = EditorInfo.IME_ACTION_DONE
+        }
+        fun commitNote() {
+            val txt = input.text.toString().trim()
+            if (txt.isEmpty()) return
+            notes.put(txt)
+            prefs.edit().putString("notes", notes.toString()).apply()
+            renderRoot()
+        }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { commitNote(); true } else false
+        }
+        addRow.addView(input, LinearLayout.LayoutParams(0, Lcd.dp(activity, 38), 1f))
+        addRow.addView(TextView(activity).apply {
+            text = "+"
+            setTextColor(p.onAccent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = LcdTextView.interMedium(activity)
+            gravity = Gravity.CENTER
+            background = Lcd.tileBg(activity, p, 19f, filled = true)
+            setOnClickListener { Sounds.key(activity); commitNote() }
+        }, LinearLayout.LayoutParams(Lcd.dp(activity, 38), Lcd.dp(activity, 38)).apply {
+            marginStart = Lcd.dp(activity, 8)
+        })
+        box.addView(addRow)
+        return box
+    }
+
+    private fun buildTogglesSection(): View {
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Toggles").apply { setPadding(0, 0, 0, Lcd.dp(activity, 10)) })
+
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        fun toggle(label: String, active: Boolean, onClick: () -> Unit): TextView = TextView(activity).apply {
+            text = label
+            setTextColor(if (active) p.onAccent else p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = LcdTextView.interMedium(activity)
+            gravity = Gravity.CENTER
+            background = Lcd.tileBg(activity, p, 10f, filled = active)
+            setOnClickListener { Sounds.key(activity); onClick() }
+        }
+        val m = Lcd.dp(activity, 4)
+        row.addView(toggle("WiFi", RatioToggles.isWifiOn(activity)) { RatioToggles.toggleWifi(activity) },
+            LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginEnd = m })
+        row.addView(toggle("BT", RatioToggles.isBluetoothOn(activity)) { RatioToggles.toggleBluetooth(activity) },
+            LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m; marginEnd = m })
+        row.addView(toggle("Flash", RatioToggles.flashOn) { RatioToggles.toggleFlash(activity) { renderRoot() } },
+            LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m; marginEnd = m })
+        row.addView(toggle("DND", RatioToggles.isDndOn(activity)) { RatioToggles.toggleDnd(activity) { renderRoot() } },
+            LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m })
+
+        box.addView(row)
+        return box
+    }
+
+    private fun buildSuggestionsSection(): View? {
+        if (!UsageHelper.hasPermission(activity)) return null
+        val pkgs = UsageHelper.topSuggestedPackages(activity, 4)
+        if (pkgs.isEmpty()) return null
+        val byPkg = apps.associateBy { it.pkg }
+        val suggested = pkgs.mapNotNull { byPkg[it] }
+        if (suggested.isEmpty()) return null
+
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Suggested").apply { setPadding(0, 0, 0, Lcd.dp(activity, 10)) })
+
+        val grid = GridLayout(activity).apply { columnCount = 4 }
+        suggested.forEachIndexed { idx, app ->
+            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList()) { renderRoot(); tilesView?.update(apps) }
+            grid.addView(tile, GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(idx % 4, 1f)
+                val m = Lcd.dp(activity, 3)
+                setMargins(m, 0, m, 0)
+            })
+        }
+        box.addView(grid)
+        return box
+    }
+
+    private fun buildPomodoroSection(): View {
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Pomodoro").apply { setPadding(0, 0, 0, Lcd.dp(activity, 8)) })
+
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val phase = TextView(activity).apply {
+            text = "${Pomodoro.phaseLabel(activity).uppercase()} · ${if (Pomodoro.isRunning(activity)) "RUNNING" else "PAUSED"}"
+            setTextColor(p.tertiary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = LcdTextView.interMedium(activity)
+            letterSpacing = 0.15f
+        }
+        pomPhaseView = phase
+        val time = TextView(activity).apply {
+            text = PomodoroMath.formatRemaining(Pomodoro.remainingMs(activity))
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            typeface = LcdTextView.ratioLight(activity)
+        }
+        pomTimeView = time
+        left.addView(phase)
+        left.addView(time)
+        row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        fun btn(label: String, filled: Boolean, onClick: () -> Unit) = TextView(activity).apply {
+            text = label
+            setTextColor(if (filled) p.onAccent else p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = LcdTextView.interMedium(activity)
+            gravity = Gravity.CENTER
+            background = Lcd.tileBg(activity, p, 16f, filled = filled)
+            setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 8), Lcd.dp(activity, 14), Lcd.dp(activity, 8))
+            setOnClickListener { Sounds.key(activity); onClick(); renderRoot() }
+        }
+        val toggleBtn = btn(if (Pomodoro.isRunning(activity)) "Pause" else "Start", true) { Pomodoro.toggle(activity) }
+        pomBtnView = toggleBtn
+        row.addView(toggleBtn)
+        row.addView(btn("Reset", false) { Pomodoro.reset(activity) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Lcd.dp(activity, 8)
+            })
+        box.addView(row)
+        return box
+    }
+
+    private fun buildPinsSection(): View? {
+        val pins = ThemeManager.pins(activity)
+        if (pins.isEmpty()) return null
+        val byPkg = apps.associateBy { it.pkg }
+        val pinnedApps = pins.mapNotNull { byPkg[it] }
+        if (pinnedApps.isEmpty()) return null
+
+        val box = sectionContainer(28, 16)
+        box.addView(Lcd.sectionLabel(activity, p, "Pinned").apply { setPadding(0, 0, 0, Lcd.dp(activity, 10)) })
+        val cols = RatioPrefs.tilesColumns(activity)
+        val grid = GridLayout(activity).apply { columnCount = cols }
+        pinnedApps.forEachIndexed { idx, app ->
+            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList()) { renderRoot(); tilesView?.update(apps) }
+            grid.addView(tile, GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(idx % cols, 1f)
+                val m = Lcd.dp(activity, 3)
+                setMargins(m, m, m, m)
+            })
+        }
+        box.addView(grid)
+        return box
+    }
+
+    private fun renderDock() {
+        val dock = dockRow ?: return
+        dock.removeAllViews()
+        dock.background = Lcd.pillBg(activity, p)
+
+        val dockApps = RatioPrefs.resolvedDock(activity, apps)
+        dockApps.forEach { app ->
+            val item = FrameLayout(activity).apply {
+                contentDescription = app.label
+                setPadding(Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8))
+                setOnClickListener { Sounds.key(activity); Launch.open(activity, app) }
+                setOnLongClickListener {
+                    RatioAppTiles.showMenu(activity, app, emptyList()) { renderRoot(); tilesView?.update(apps) }
+                    true
+                }
+            }
+            item.addView(RatioAppTiles.buildIconView(activity, app, p, 24),
+                FrameLayout.LayoutParams(Lcd.dp(activity, 24), Lcd.dp(activity, 24), Gravity.CENTER))
+            dock.addView(item, LinearLayout.LayoutParams(Lcd.dp(activity, 44), Lcd.dp(activity, 44)))
+        }
+
+        // Apps button (jumps smoothly to Tiles)
+        dock.addView(TextView(activity).apply {
+            text = "⊞"
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            gravity = Gravity.CENTER
+            contentDescription = "Apps"
+            setOnClickListener { Sounds.key(activity); pager?.snapToPage(rootIndex + 1, animate = true) }
+            setOnLongClickListener { open(SettingsActivity::class.java); true }
+        }, LinearLayout.LayoutParams(Lcd.dp(activity, 40), Lcd.dp(activity, 44)))
+
+        // Settings quick icon
+        dock.addView(TextView(activity).apply {
+            text = "⚙"
+            setTextColor(p.dim)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            gravity = Gravity.CENTER
+            contentDescription = "Settings"
+            setOnClickListener { open(SettingsActivity::class.java) }
+        }, LinearLayout.LayoutParams(Lcd.dp(activity, 36), Lcd.dp(activity, 44)))
+    }
+
+    private fun open(cls: Class<out Activity>) {
+        Sounds.key(activity)
+        activity.startActivity(Intent(activity, cls))
+    }
+
+    private fun calendarAllowed() =
+        activity.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    private fun todayEvents(): List<Pair<String, String>> {
+        if (!calendarAllowed()) return emptyList()
+        val now = System.currentTimeMillis()
+        val end = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
+        }.timeInMillis
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(now.toString()).appendPath(end.toString()).build()
+        val cols = arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.TITLE, CalendarContract.Instances.ALL_DAY)
+        return runCatching {
+            val out = mutableListOf<Pair<String, String>>()
+            activity.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                while (c.moveToNext() && out.size < 3) {
+                    val allDay = c.getInt(2) != 0
+                    val time = if (allDay) "all day" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(c.getLong(0)))
+                    out += time to (c.getString(1) ?: "(no title)").take(24)
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun habitsSummary(): String? {
+        val raw = activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("habits", null) ?: return null
+        return runCatching {
+            val a = JSONArray(raw)
+            if (a.length() == 0) return null
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            var done = 0
+            for (i in 0 until a.length()) {
+                val days = a.getJSONObject(i).optJSONArray("days") ?: continue
+                if ((0 until days.length()).any { days.getString(it) == today }) done++
+            }
+            "Habits: $done/${a.length()} done"
+        }.getOrNull()
+    }
+
+    private fun nextDays(): String? {
+        val raw = activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("days", null) ?: return null
+        return runCatching {
+            val a = JSONArray(raw)
+            if (a.length() == 0) return null
+            val today = DaysMath.today()
+            val list = (0 until a.length()).mapNotNull { i ->
+                val o = a.getJSONObject(i)
+                val target = DaysMath.parse(o.getString("date")) ?: return@mapNotNull null
+                val d = DaysMath.daysFrom(today, target, o.optBoolean("yearly", false))
+                if (d >= 0) d to o.getString("name") else null
+            }.sortedBy { it.first }
+            val (d, name) = list.firstOrNull() ?: return null
+            when (d) {
+                0L -> "${name.take(18)}: today"
+                1L -> "${name.take(18)}: tomorrow"
+                else -> "${name.take(18)}: in ${d}d"
+            }
+        }.getOrNull()
+    }
+}

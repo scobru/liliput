@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -254,6 +255,18 @@
             android:name=".HomeAppsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ClockPickerActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".WellbeingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RootWidgetsActivity"
+            android:exported="false" />
 
         <!-- Liliput's call node (libp2p-rtc's rtc-node), in its own process: the library runs once per process -->
         <service

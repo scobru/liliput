@@ -22,11 +22,30 @@ object ThemeManager {
     const val MAX_PINS = 80 // apps on all Home pages together
     const val DEFAULT_HOME = 20 // apps Home shows before any is pinned
 
-    data class Palette(val name: String, val bg: Int, val fg: Int, val dimT: Float = 0.45f) {
+    data class Palette(
+        val name: String,
+        val bg: Int,
+        val fg: Int,
+        val dimT: Float = 0.45f,
+        val accent: Int = fg
+    ) {
+        val isDark: Boolean get() = luma(bg) <= 140
         /** Secondary text and rules: fg blended toward bg. */
         val dim: Int get() = blend(fg, bg, dimT)
-        /** Fill of the rounded cards in the Modern style: near white on light backgrounds, a lifted grey on dark. */
-        val card: Int get() = if (luma(bg) > 140) blend(bg, Color.WHITE, 0.85f) else blend(bg, fg, 0.1f)
+        /** Tertiary text for Ratio uppercase section labels. */
+        val tertiary: Int get() = blend(fg, bg, 0.62f)
+        /** Thin 0.5dp section divider in Modern (Ratio) mode. */
+        val divider: Int get() = if (isDark) blend(bg, fg, 0.16f) else blend(bg, fg, 0.14f)
+        /** Fill of cards/tiles in Modern mode. */
+        val card: Int get() = if (isDark) blend(bg, fg, 0.06f) else blend(bg, fg, 0.08f)
+        /** Translucent tile fill and stroke matching Ratio's tile_background. */
+        val tileFill: Int get() = if (isDark) Color.argb(21, 255, 255, 255) else Color.argb(18, 0, 0, 0)
+        val tileStroke: Int get() = if (isDark) Color.argb(32, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+        val dockBg: Int get() = if (isDark) Color.argb(210, 28, 28, 28) else Color.argb(225, 238, 238, 238)
+        /** Text color on top of [accent] fills. */
+        val onAccent: Int get() = if (luma(accent) > 140) parse("#0B0B0B") else parse("#F2F2F2")
+        /** Accent legible as foreground text even on light surfaces. */
+        val accentText: Int get() = if (isDark || luma(accent) <= 140) accent else parse("#9A7B00")
     }
 
     val themes: List<Palette> = listOf(
@@ -41,11 +60,13 @@ object ThemeManager {
         Palette("Terminal", parse("#061A0C"), parse("#6FE08B")),
         Palette("Crash", parse("#0A10B0"), parse("#D8DCF5")),
         Palette("Pocket", parse("#C9CE85"), parse("#2A2E1E")),
-        Palette("One UI Light", parse("#F2F2F2"), parse("#111111")),
-        Palette("One UI Dark", parse("#000000"), parse("#F5F5F5"))
+        Palette("Ratio Dark", parse("#0B0B0B"), parse("#F2F2F2"), accent = parse("#FFFC33")),
+        Palette("Ratio Focus", parse("#242424"), parse("#F2F2F2"), accent = parse("#FFFC33")),
+        Palette("Ratio Light", parse("#D9D9D9"), parse("#0B0B0B"), accent = parse("#FFFC33")),
+        Palette("Ratio Sun", parse("#FFFFFF"), parse("#0B0B0B"), accent = parse("#FFFC33"))
     )
 
-    /** Retro: VT323, pixel glyphs, 1px borders. Modern: system sans, app icons, rounded cards (after Samsung's One UI). */
+    /** Retro: VT323, pixel glyphs, 1px borders. Modern: Blloc Ratio aesthetic (Inter font, monochrome + #FFFC33 accent, tiles & dock). */
     val styles = listOf("Retro", "Modern")
 
     /** Colors: as the theme, swapped, or swapped between sunset and sunrise. */
@@ -86,10 +107,15 @@ object ThemeManager {
     fun saveContrast(context: Context, value: Int) = put(context) { putInt(KEY_CONTRAST, value.coerceIn(1, 5)) }
     fun saveHideBar(context: Context, hide: Boolean) = put(context) { putBoolean(KEY_HIDE_BAR, hide) }
 
-    /** Switching to Modern also picks One UI Light, unless a One UI palette is already chosen. */
+    /** Switching to Modern picks Ratio Dark unless a Ratio palette is already chosen; switching back picks Light if on a Ratio palette. */
     fun saveStyle(context: Context, style: Int) {
         put(context) { putInt(KEY_STYLE, style) }
-        if (style == 1 && !themes[themeIndex(context)].name.startsWith("One UI")) saveTheme(context, themes.indexOfFirst { it.name == "One UI Light" })
+        val name = themes[themeIndex(context)].name
+        if (style == 1 && !name.startsWith("Ratio")) {
+            saveTheme(context, themes.indexOfFirst { it.name == "Ratio Dark" }.coerceAtLeast(0))
+        } else if (style == 0 && name.startsWith("Ratio")) {
+            saveTheme(context, 0)
+        }
     }
 
     /** Home pages, each an ordered list of app keys and widget ids (see [PageMath]). */

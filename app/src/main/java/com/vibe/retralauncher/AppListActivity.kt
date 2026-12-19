@@ -16,14 +16,11 @@ class AppListActivity : Activity() {
     private lateinit var root: LinearLayout
     private var apps: List<AppInfo> = emptyList()
     private var query = ""
+    private var ratioTiles: RatioTilesView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = Lcd.dp(this@AppListActivity, 14)
-            setPadding(pad, pad + Lcd.dp(this@AppListActivity, 4), pad, pad)
-        }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(root)
         Net.async({ AppLoader.load(this) }) { r -> apps = r.getOrDefault(emptyList()); render() }
     }
@@ -39,6 +36,21 @@ class AppListActivity : Activity() {
         val p = ThemeManager.current(this)
         ThemeManager.applyWindow(this, p)
         root.setBackgroundColor(p.bg)
+        if (ThemeManager.modern(this)) {
+            root.setPadding(0, 0, 0, 0)
+            if (ratioTiles == null) {
+                ratioTiles = RatioTilesView(this, onAppsChanged = { render() })
+            }
+            if (ratioTiles!!.parent !== root) {
+                root.removeAllViews()
+                root.addView(ratioTiles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            ratioTiles!!.update(apps)
+            return
+        }
+        ratioTiles = null
+        val pad = Lcd.dp(this, 14)
+        root.setPadding(pad, pad + Lcd.dp(this, 4), pad, pad)
         root.removeAllViews()
         root.addView(Lcd.header(this, p, "Apps", if (apps.isEmpty()) "" else apps.size.toString()))
 
