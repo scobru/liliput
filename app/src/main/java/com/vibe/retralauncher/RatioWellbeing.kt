@@ -144,13 +144,13 @@ object AppTimers {
     fun setLimit(c: Context, pkg: String, minutes: Int) {
         val map = getTimers(c).toMutableMap()
         map[pkg] = minutes.coerceAtLeast(1)
-        prefs(c).edit().putString(KEY_TIMERS, JSONObject(map).toString()).apply()
+        prefs(c).edit().putString(KEY_TIMERS, JSONObject(map as Map<*, *>).toString()).apply()
     }
 
     fun removeLimit(c: Context, pkg: String) {
         val map = getTimers(c).toMutableMap()
         map.remove(pkg)
-        prefs(c).edit().putString(KEY_TIMERS, JSONObject(map).toString()).apply()
+        prefs(c).edit().putString(KEY_TIMERS, JSONObject(map as Map<*, *>).toString()).apply()
     }
 
     fun isLimitReached(c: Context, pkg: String): Boolean {

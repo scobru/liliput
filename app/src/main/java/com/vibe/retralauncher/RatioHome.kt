@@ -695,7 +695,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
 
         val scroll = ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
+            overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = true
             addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
