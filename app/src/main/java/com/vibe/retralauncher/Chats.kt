@@ -104,6 +104,11 @@ class ChatsActivity : LcdScreen() {
     private var open: String? = null // chat key
     private var draft: EditText? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        open = intent.getStringExtra("chat_key")?.also { ChatStore.markRead(this, it) }
+    }
+
     override fun onResume() { ChatStore.onChange = { render() }; NotifyService.onChange = { render() }; super.onResume() }
     override fun onPause() { ChatStore.onChange = null; NotifyService.onChange = null; super.onPause() }
 

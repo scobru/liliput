@@ -41,6 +41,38 @@ object MessagesKey {
     fun export(c: Context): String? = who(c)?.let { if (it.length() == 1) it.getString("sk") else it.toString() }
 }
 
+/** Local search cache of Freenet conversations & loaded messages (no-backup storage). */
+object MessagesCache {
+    private fun file(c: Context) = java.io.File(c.noBackupFilesDir, "freenet_msgs.json")
+
+    @Synchronized fun loadRaw(c: Context, me: String?): JSONObject {
+        if (me == null) return JSONObject()
+        val obj = runCatching { JSONObject(file(c).readText()) }.getOrNull() ?: return JSONObject()
+        return if (obj.optString("me") == me) obj else JSONObject()
+    }
+
+    @Synchronized private fun writeRaw(c: Context, obj: JSONObject) {
+        runCatching { file(c).writeText(obj.toString()) }
+    }
+
+    fun saveConversations(c: Context, me: String?, convs: JSONArray) {
+        if (me == null) return
+        val cur = loadRaw(c, me).put("me", me).put("convs", convs)
+        writeRaw(c, cur)
+    }
+
+    fun saveThread(c: Context, me: String?, peer: String, msgs: JSONArray) {
+        if (me == null) return
+        val cur = loadRaw(c, me).put("me", me)
+        val threads = cur.optJSONObject("threads") ?: JSONObject()
+        val tail = JSONArray()
+        for (i in maxOf(0, msgs.length() - 50) until msgs.length()) tail.put(msgs.getJSONObject(i))
+        threads.put(peer, tail)
+        cur.put("threads", threads)
+        writeRaw(c, cur)
+    }
+}
+
 /**
  * Messages: Radica's encrypted direct messages, with this phone's own key as its number. Liliput and Radica
  * Messenger users can write to each other, and call (CallActivity). New messages arrive when the screen opens or on Refresh.
@@ -211,15 +243,20 @@ class MessagesActivity : LcdScreen() {
         if (threads[k] == null) loadThread(who, k) else render()
     }
 
-    private fun refresh(who: JSONObject) = ask(t("Reading your inbox…"), "conversations", JSONArray().put(who)) { conversations = JSONArray(it) }
+    private fun refresh(who: JSONObject) = ask(t("Reading your inbox…"), "conversations", JSONArray().put(who)) {
+        conversations = JSONArray(it).also { arr -> MessagesCache.saveConversations(this, MessagesKey.number(this), arr) }
+    }
 
-    private fun loadThread(who: JSONObject, k: String) = ask(t("Reading messages…"), "messages", JSONArray().put(who).put(k)) { threads[k] = JSONArray(it) }
+    private fun loadThread(who: JSONObject, k: String) = ask(t("Reading messages…"), "messages", JSONArray().put(who).put(k)) {
+        threads[k] = JSONArray(it).also { arr -> MessagesCache.saveThread(this, MessagesKey.number(this), k, arr) }
+    }
 
     private fun send(who: JSONObject, k: String, text: String) =
         ask(t("Sending… (a short proof of work first)"), "send", JSONArray().put(who).put(k).put(text)) {
             draft = ""
             field?.setText("")
-            threads.getOrPut(k) { JSONArray() }.put(JSONObject(it))
+            val arr = threads.getOrPut(k) { JSONArray() }.put(JSONObject(it))
+            MessagesCache.saveThread(this, MessagesKey.number(this), k, arr)
             conversations = null // the list shows this conversation on the next look
         }
 
