@@ -77,7 +77,28 @@ class SettingsActivity : LcdScreen() {
         screen.addView(Lcd.row(this, p, "Hide the notification bar", if (hide) "ON" else "OFF") {
             ThemeManager.saveHideBar(this, !hide); render()
         })
-        screen.addView(Lcd.row(this, p, "Key sounds", if (Sounds.on(this)) "ON" else "OFF") { Sounds.setOn(this, !Sounds.on(this)); render() })
+        screen.addView(Lcd.row(this, p, "Key sounds", if (Sounds.on(this)) "ON" else "OFF") {
+            val next = !Sounds.on(this)
+            Sounds.setOn(this, next)
+            if (next) Sounds.toggle(this, true)
+            render()
+        })
+        if (Sounds.on(this)) {
+            screen.addView(Lcd.row(this, p, "Sound level", Sounds.levelName(this) + " >") {
+                val next = (Sounds.levelIndex(this) + 1) % Sounds.levels.size
+                Sounds.setLevel(this, next)
+                Sounds.key(this)
+                render()
+            })
+        }
+        screen.addView(Lcd.keyRow(this, p, listOf("Chime", "Focus", "Timer"), 14f) { label ->
+            val res = when (label) {
+                "Focus" -> R.raw.liliput_focus_done
+                "Timer" -> R.raw.liliput_timer_bell
+                else -> R.raw.liliput_soft_chime
+            }
+            Sounds.preview(this, res)
+        })
         add(screen)
 
         val lock = Lcd.box(this, p, "Lock screen")

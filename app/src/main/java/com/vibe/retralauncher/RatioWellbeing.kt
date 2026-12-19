@@ -129,7 +129,6 @@ object UsageGoals {
     private const val PREFS = "ratio_usage_goals"
     private const val KEY_GOAL = "daily_goal_minutes"
     private const val KEY_WARNED = "last_warning_date"
-    private const val CHANNEL_ID = "usage_goals"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -153,13 +152,25 @@ object UsageGoals {
         notify(c, "Screen time goal", "$remaining minutes remaining of your daily goal", 3101)
     }
 
-    internal fun notify(c: Context, title: String, text: String, id: Int) {
+    internal fun notify(
+        c: Context,
+        title: String,
+        text: String,
+        id: Int,
+        channelId: String = "wellbeing_calm",
+        channelName: String = "Wellbeing",
+        soundRes: Int = R.raw.liliput_soft_chime
+    ) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val sound = Sounds.uri(c, soundRes)
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Wellbeing", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(sound, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
+            })
         }
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(c)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId)
+        else @Suppress("DEPRECATION") Notification.Builder(c).setSound(sound)
         val n = builder.setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
             .setContentText(text)
@@ -374,7 +385,10 @@ object Pomodoro {
                 c,
                 if (wasWork) "Focus session complete" else "Break over",
                 if (wasWork) "Take a 5 minute break" else "Ready for the next 25m focus session",
-                3102
+                3102,
+                channelId = "pomodoro_calm",
+                channelName = "Pomodoro",
+                soundRes = R.raw.liliput_focus_done
             )
         }
     }
