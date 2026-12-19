@@ -79,6 +79,10 @@ function extractFromKotlin(src) {
     keys.add(unescapeKotlinString(sm[1]));
   }
 
+  const sounds = fs.readFileSync(path.join(SRC_DIR, "Sounds.kt"), "utf8");
+  const sMatch = sounds.match(/val levels\s*=\s*listOf\(([^)]+)\)/);
+  if (sMatch) for (const s of sMatch[1].matchAll(/"([^"]+)"/g)) keys.add(s[1]);
+
   return keys;
 }
 
@@ -111,6 +115,10 @@ function extractCatalogKeys() {
     for (const kind of ["voice", "video"]) keys.add(`${dir} ${kind}`);
   }
   keys.add("off");
+
+  const sounds = fs.readFileSync(path.join(SRC_DIR, "Sounds.kt"), "utf8");
+  const sMatch = sounds.match(/val levels\s*=\s*listOf\(([^)]+)\)/);
+  if (sMatch) for (const s of sMatch[1].matchAll(/"([^"]+)"/g)) keys.add(s[1]);
 
   return keys;
 }

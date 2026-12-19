@@ -1124,8 +1124,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setOnClickListener {
-                    Sounds.key(activity)
                     weatherShowHumidity = !weatherShowHumidity
+                    Sounds.toggle(activity, weatherShowHumidity)
                     renderRoot()
                 }
             }
@@ -1265,23 +1265,26 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         box.addView(Lcd.sectionLabel(activity, p, "Toggles").apply { setPadding(0, 0, 0, Lcd.dp(activity, 10)) })
 
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fun toggle(label: String, active: Boolean, onClick: () -> Unit): TextView = TextView(activity).apply {
+        fun toggle(label: String, active: Boolean, directToggle: Boolean = false, onClick: () -> Unit): TextView = TextView(activity).apply {
             text = label
             setTextColor(if (active) p.onAccent else p.fg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = LcdTextView.interMedium(activity)
             gravity = Gravity.CENTER
             background = Lcd.tileBg(activity, p, 10f, filled = active)
-            setOnClickListener { Sounds.key(activity); onClick() }
+            setOnClickListener {
+                if (directToggle) Sounds.toggle(activity, !active) else Sounds.key(activity)
+                onClick()
+            }
         }
         val m = Lcd.dp(activity, 4)
         row.addView(toggle("WiFi", RatioToggles.isWifiOn(activity)) { RatioToggles.toggleWifi(activity) },
             LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginEnd = m })
         row.addView(toggle("BT", RatioToggles.isBluetoothOn(activity)) { RatioToggles.toggleBluetooth(activity) },
             LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m; marginEnd = m })
-        row.addView(toggle("Flash", RatioToggles.flashOn) { RatioToggles.toggleFlash(activity) { renderRoot() } },
+        row.addView(toggle("Flash", RatioToggles.flashOn, directToggle = true) { RatioToggles.toggleFlash(activity) { renderRoot() } },
             LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m; marginEnd = m })
-        row.addView(toggle("DND", RatioToggles.isDndOn(activity)) { RatioToggles.toggleDnd(activity) { renderRoot() } },
+        row.addView(toggle("DND", RatioToggles.isDndOn(activity), directToggle = NotifyService.connected()) { RatioToggles.toggleDnd(activity) { renderRoot() } },
             LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = m })
 
         box.addView(row)
