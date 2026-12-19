@@ -13,6 +13,7 @@ class MainActivity : Activity() {
     private var retroHome: LcdHome? = null
     private var ratioHome: RatioHome? = null
     private var apps: List<AppInfo> = emptyList()
+    private var lastAppPkgs: List<String> = emptyList()
 
     private val clockRunnable = object : Runnable {
         override fun run() {
@@ -34,8 +35,7 @@ class MainActivity : Activity() {
         if (ThemeManager.modern(this)) {
             retroHome = null
             if (ratioHome == null) ratioHome = RatioHome(this, root)
-            ratioHome!!.render()
-            if (apps.isNotEmpty()) ratioHome!!.showApps(apps)
+            ratioHome!!.render(apps)
         } else {
             ratioHome = null
             val pad = Lcd.dp(this, 14)
@@ -70,8 +70,12 @@ class MainActivity : Activity() {
     private fun loadApps() {
         Net.async({ AppLoader.load(this) }) { r ->
             r.getOrNull()?.let { loaded ->
-                apps = loaded
-                ratioHome?.showApps(loaded) ?: retroHome?.showApps(loaded)
+                val pkgs = loaded.map { it.pkg }
+                if (pkgs != lastAppPkgs) {
+                    apps = loaded
+                    lastAppPkgs = pkgs
+                    ratioHome?.showApps(loaded) ?: retroHome?.showApps(loaded)
+                }
             }
         }
     }

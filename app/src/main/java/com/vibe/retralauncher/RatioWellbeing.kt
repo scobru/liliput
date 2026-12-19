@@ -24,6 +24,12 @@ import java.util.Date
 import java.util.Locale
 
 object UsageHelper {
+    private const val CACHE_MS = 20_000L
+    @Volatile private var cachedTally: UsageMath.Tally? = null
+    @Volatile private var cachedTallyAt = 0L
+    @Volatile private var cachedSuggested: List<String> = emptyList()
+    @Volatile private var cachedSuggestedAt = 0L
+
     fun hasPermission(c: Context): Boolean {
         val ops = c.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         @Suppress("DEPRECATION")
@@ -33,6 +39,41 @@ object UsageHelper {
 
     fun requestPermission(c: Context) {
         c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun peekTodayTally(c: Context): UsageMath.Tally? = if (hasPermission(c)) cachedTally else null
+
+    fun refreshTodayTallyAsync(c: Context, onUpdated: () -> Unit) {
+        if (!hasPermission(c)) return
+        val now = System.currentTimeMillis()
+        if (now - cachedTallyAt < CACHE_MS) return
+        cachedTallyAt = now
+        val app = c.applicationContext
+        Net.async({ tallyToday(app) }) { r ->
+            r.getOrNull()?.let { fresh ->
+                val prevTotal = cachedTally?.total
+                cachedTally = fresh
+                if (prevTotal == null || prevTotal != fresh.total) onUpdated()
+            }
+        }
+    }
+
+    fun peekSuggested(c: Context): List<String> = if (hasPermission(c)) cachedSuggested else emptyList()
+
+    fun refreshSuggestedAsync(c: Context, count: Int = 4, onUpdated: () -> Unit) {
+        if (!hasPermission(c)) return
+        val now = System.currentTimeMillis()
+        if (now - cachedSuggestedAt < CACHE_MS) return
+        cachedSuggestedAt = now
+        val app = c.applicationContext
+        Net.async({ topSuggestedPackages(app, count) }) { r ->
+            r.getOrNull()?.let { fresh ->
+                if (fresh != cachedSuggested) {
+                    cachedSuggested = fresh
+                    onUpdated()
+                }
+            }
+        }
     }
 
     fun tallyToday(c: Context): UsageMath.Tally? {
