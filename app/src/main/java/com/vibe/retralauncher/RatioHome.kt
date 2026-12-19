@@ -176,6 +176,7 @@ class RatioTilesView(
     private var apps: List<AppInfo> = emptyList()
     private var query: String = ""
     private var p = ThemeManager.current(activity)
+    private var lastSignature: String = ""
     private val listContainer = LinearLayout(activity).apply { orientation = VERTICAL }
     private lateinit var searchInput: EditText
     private lateinit var clearBtn: TextView
@@ -185,9 +186,20 @@ class RatioTilesView(
         buildShell()
     }
 
-    fun update(newApps: List<AppInfo>) {
+    fun update(newApps: List<AppInfo>, force: Boolean = false) {
         apps = newApps
         p = ThemeManager.current(activity)
+        val sig = buildString {
+            append(p.bg).append('|').append(p.fg).append('|').append(p.accent).append('|')
+            append(ThemeManager.themedIcons(activity)).append('|')
+            append(RatioPrefs.tilesColumns(activity)).append('|')
+            append(RatioPrefs.hiddenApps(activity).sorted()).append('|')
+            append(RatioPrefs.customCategories(activity).entries.sortedBy { it.key }).append('|')
+            append(RatioPrefs.categoryOrder(activity)).append('|')
+            append(newApps.map { it.pkg }.hashCode())
+        }
+        if (!force && sig == lastSignature) return
+        lastSignature = sig
         setBackgroundColor(p.bg)
         rebuildShellColors()
         rebuildList()
@@ -639,6 +651,9 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private var chipsRow: LinearLayout? = null
     private var weatherShowWeek = false
     private var weatherShowHumidity = false
+    private var builtPalette: ThemeManager.Palette? = null
+    private var cachedEvents: List<Pair<String, String>> = emptyList()
+    private var cachedEventsAt: Long = 0L
 
     private val rootIndex = if (BuildConfig.NOTIFICATIONS) 1 else 0
 
@@ -656,9 +671,21 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
     }
 
-    fun render() {
+    fun render(initialApps: List<AppInfo>? = null) {
+        if (initialApps != null) apps = initialApps
         p = ThemeManager.current(activity)
         ThemeManager.applyWindow(activity, p)
+
+        // Reuse the pager & Tiles view across onResume when the palette didn't change.
+        if (pager != null && builtPalette == p && rootScrollContent != null) {
+            tilesView?.update(apps)
+            if (BuildConfig.NOTIFICATIONS && pager?.currentPage == 0) treeView?.refresh()
+            renderRoot()
+            Weather.refreshIfStale(activity) { renderRoot() }
+            return
+        }
+
+        builtPalette = p
         root.setPadding(0, 0, 0, 0)
         root.background = ColorDrawable(p.bg)
         root.removeAllViews()
@@ -675,9 +702,9 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
 
         tilesView = RatioTilesView(
             activity,
-            onAppsChanged = { renderRoot(); tilesView?.update(apps) },
+            onAppsChanged = { renderRoot(); tilesView?.update(apps, force = true) },
             onOpenSettings = { activity.startActivity(Intent(activity, SettingsActivity::class.java)) }
-        ).apply { update(apps) }
+        ).apply { update(apps, force = true) }
         pages.add(tilesView!!)
 
         val start = pager?.currentPage?.coerceIn(0, pages.lastIndex) ?: rootIndex
@@ -754,6 +781,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     }
 
     private fun renderRoot() {
+        if (activity.isDestroyed || activity.isFinishing) return
         val content = rootScrollContent ?: return
         p = ThemeManager.current(activity)
         pomTimeView = null
@@ -856,7 +884,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private fun buildScreenTimeSection(): View {
         val box = sectionContainer(18, 16)
         val hasPerm = UsageHelper.hasPermission(activity)
-        val tally = if (hasPerm) UsageHelper.tallyToday(activity) else null
+        val tally = UsageHelper.peekTodayTally(activity)
+        if (hasPerm) UsageHelper.refreshTodayTallyAsync(activity) { renderRoot() }
         val usedMin = tally?.let { it.total / 60_000L } ?: -1L
         if (hasPerm && usedMin >= 0) UsageGoals.checkAndNotify(activity, usedMin)
         val goalMin = UsageGoals.dailyGoalMinutes(activity)
@@ -878,11 +907,15 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             gravity = Gravity.BOTTOM
             setPadding(0, Lcd.dp(activity, 8), 0, Lcd.dp(activity, 10))
         }
-        val timeStr = if (!hasPerm) "Allow access" else UsageMath.format(usedMin.coerceAtLeast(0L) * 60_000L)
+        val timeStr = when {
+            !hasPerm -> "Allow access"
+            tally == null -> "Loading…"
+            else -> UsageMath.format(usedMin.coerceAtLeast(0L) * 60_000L)
+        }
         hero.addView(TextView(activity).apply {
             text = timeStr
             setTextColor(p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasPerm) 30f else 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasPerm && tally != null) 30f else 18f)
             typeface = LcdTextView.ratioLight(activity)
         })
         if (tally != null) {
@@ -1249,7 +1282,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
 
     private fun buildSuggestionsSection(): View? {
         if (!UsageHelper.hasPermission(activity)) return null
-        val pkgs = UsageHelper.topSuggestedPackages(activity, 4)
+        UsageHelper.refreshSuggestedAsync(activity, 4) { renderRoot() }
+        val pkgs = UsageHelper.peekSuggested(activity)
         if (pkgs.isEmpty()) return null
         val byPkg = apps.associateBy { it.pkg }
         val suggested = pkgs.mapNotNull { byPkg[it] }
@@ -1453,6 +1487,23 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private fun todayEvents(): List<Pair<String, String>> {
         if (!calendarAllowed()) return emptyList()
         val now = System.currentTimeMillis()
+        if (now - cachedEventsAt >= 30_000L) {
+            cachedEventsAt = now
+            val app = activity.applicationContext
+            Net.async({ queryTodayEvents(app) }) { r ->
+                r.getOrNull()?.let { fresh ->
+                    if (fresh != cachedEvents) {
+                        cachedEvents = fresh
+                        renderRoot()
+                    }
+                }
+            }
+        }
+        return cachedEvents
+    }
+
+    private fun queryTodayEvents(c: Context): List<Pair<String, String>> {
+        val now = System.currentTimeMillis()
         val end = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
         }.timeInMillis
@@ -1461,11 +1512,11 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         val cols = arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.TITLE, CalendarContract.Instances.ALL_DAY)
         return runCatching {
             val out = mutableListOf<Pair<String, String>>()
-            activity.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
-                while (c.moveToNext() && out.size < 3) {
-                    val allDay = c.getInt(2) != 0
-                    val time = if (allDay) "all day" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(c.getLong(0)))
-                    out += time to (c.getString(1) ?: "(no title)").take(24)
+            c.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { cur ->
+                while (cur.moveToNext() && out.size < 3) {
+                    val allDay = cur.getInt(2) != 0
+                    val time = if (allDay) "all day" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(cur.getLong(0)))
+                    out += time to (cur.getString(1) ?: "(no title)").take(24)
                 }
             }
             out

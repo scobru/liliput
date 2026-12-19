@@ -291,10 +291,15 @@ object RatioToggles {
 }
 
 object RatioAppTiles {
+    private val iconCache = android.util.LruCache<String, android.graphics.drawable.Drawable.ConstantState>(256)
+
     fun buildIconView(context: Context, app: AppInfo, p: ThemeManager.Palette, sizeDp: Int): View {
         val pm = context.packageManager
         val themed = ThemeManager.themedIcons(context)
-        val icon = runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()
+        val cached = iconCache.get(app.pkg)?.newDrawable(context.resources)?.mutate()
+        val icon = cached ?: runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()?.also { d ->
+            d.constantState?.let { iconCache.put(app.pkg, it) }
+        }
         val sizePx = Lcd.dp(context, sizeDp)
         val view: View = if (icon != null) {
             ImageView(context).apply {
