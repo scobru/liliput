@@ -27,6 +27,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Scroller
@@ -200,6 +201,15 @@ class RatioTilesView(
         rebuildList()
     }
 
+    fun focusSearch() {
+        if (!::searchInput.isInitialized) return
+        searchInput.requestFocus()
+        searchInput.postDelayed({
+            val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(searchInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, 180)
+    }
+
     private fun buildShell() {
         val topPad = Lcd.dp(activity, 14)
         val sidePad = Lcd.dp(activity, 16)
@@ -214,6 +224,9 @@ class RatioTilesView(
             }
             setPadding(Lcd.dp(activity, 14), 0, Lcd.dp(activity, 8), 0)
         }
+
+        searchRow.addView(RatioIconView(activity, RatioIconKind.SEARCH, p.tertiary, 16),
+            LayoutParams(Lcd.dp(activity, 16), Lcd.dp(activity, 16)).apply { marginEnd = Lcd.dp(activity, 10) })
 
         searchInput = EditText(activity).apply {
             hint = "Search apps…"
@@ -247,15 +260,14 @@ class RatioTilesView(
         }
         searchRow.addView(clearBtn)
 
-        val menuBtn = TextView(activity).apply {
-            text = "⋮"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(p.dim)
-            gravity = Gravity.CENTER
-            setPadding(Lcd.dp(activity, 10), Lcd.dp(activity, 6), Lcd.dp(activity, 8), Lcd.dp(activity, 6))
+        val menuBtn = FrameLayout(activity).apply {
+            setPadding(Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8))
+            contentDescription = "Drawer settings"
             setOnClickListener { showDrawerMenu() }
+            addView(RatioIconView(activity, RatioIconKind.SETTINGS, p.dim, 18),
+                FrameLayout.LayoutParams(Lcd.dp(activity, 18), Lcd.dp(activity, 18), Gravity.CENTER))
         }
-        searchRow.addView(menuBtn)
+        searchRow.addView(menuBtn, LayoutParams(Lcd.dp(activity, 36), Lcd.dp(activity, 36)))
 
         addView(searchRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = topPad
@@ -624,6 +636,9 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private var pomTimeView: TextView? = null
     private var pomPhaseView: TextView? = null
     private var pomBtnView: TextView? = null
+    private var chipsRow: LinearLayout? = null
+    private var weatherShowWeek = false
+    private var weatherShowHumidity = false
 
     private val rootIndex = if (BuildConfig.NOTIFICATIONS) 1 else 0
 
@@ -701,6 +716,26 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
         frame.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
+        val bottomOverlay = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        val chips = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Lcd.dp(activity, 16), 0, Lcd.dp(activity, 16), 0)
+        }
+        chipsRow = chips
+        val chipsScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(chips, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        bottomOverlay.addView(chipsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = Lcd.dp(activity, 10)
+        })
+
         val dock = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -709,9 +744,11 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             setPadding(Lcd.dp(activity, 12), 0, Lcd.dp(activity, 12), 0)
         }
         dockRow = dock
-        frame.addView(dock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Lcd.dp(activity, 50)).apply {
+        bottomOverlay.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Lcd.dp(activity, 50)))
+
+        frame.addView(bottomOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            bottomMargin = Lcd.dp(activity, 20)
+            bottomMargin = Lcd.dp(activity, 18)
         })
         return frame
     }
@@ -724,13 +761,14 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         pomBtnView = null
         content.removeAllViews()
 
-        clockHero = RatioClockHeroView(activity, p)
+        clockHero = RatioClockHeroView(activity, p).apply {
+            setPadding(Lcd.dp(activity, 16), Lcd.dp(activity, 26), Lcd.dp(activity, 16), Lcd.dp(activity, 14))
+        }
         content.addView(clockHero)
 
         buildWellbeingBanners(content)
 
         val order = RatioPrefs.rootOrder(activity)
-        var sectionsRendered = 0
         order.forEach { key ->
             if (!RatioPrefs.isSectionVisible(activity, key)) {
                 if (!(key == "pomodoro" && Pomodoro.isRunning(activity))) return@forEach
@@ -748,13 +786,12 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
                 else -> null
             } ?: return@forEach
 
-            if (sectionsRendered > 0) content.addView(Lcd.hairline(activity, p, 28))
             content.addView(section)
-            sectionsRendered++
         }
 
-        // Bottom spacer so last widget isn't covered by the floating pill dock
-        content.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 96)))
+        // Bottom spacer so last card clears the chips strip + floating pill dock
+        content.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 128)))
+        renderQuickChips()
         renderDock()
     }
 
@@ -799,55 +836,82 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         content.addView(row)
     }
 
-    private fun sectionContainer(horizontalDp: Int = 28, verticalDp: Int = 18): LinearLayout =
+    private fun sectionContainer(horizontalDp: Int = 18, verticalDp: Int = 16): LinearLayout =
         LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = Lcd.dpF(activity, 16f)
+                setColor(p.card)
+                setStroke(maxOf(1, Lcd.dpF(activity, 0.75f).toInt()), p.divider)
+            }
             setPadding(Lcd.dp(activity, horizontalDp), Lcd.dp(activity, verticalDp), Lcd.dp(activity, horizontalDp), Lcd.dp(activity, verticalDp))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                val h = Lcd.dp(activity, 16)
+                marginStart = h
+                marginEnd = h
+                bottomMargin = Lcd.dp(activity, 10)
+            }
         }
 
     private fun buildScreenTimeSection(): View {
-        val box = sectionContainer(28, 20).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        box.addView(Lcd.sectionLabel(activity, p, "Screen time").apply { centered = true })
-
+        val box = sectionContainer(18, 16)
         val hasPerm = UsageHelper.hasPermission(activity)
-        val usedMin = if (hasPerm) UsageHelper.todayMinutes(activity) else -1L
+        val tally = if (hasPerm) UsageHelper.tallyToday(activity) else null
+        val usedMin = tally?.let { it.total / 60_000L } ?: -1L
         if (hasPerm && usedMin >= 0) UsageGoals.checkAndNotify(activity, usedMin)
+        val goalMin = UsageGoals.dailyGoalMinutes(activity)
 
+        val top = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(Lcd.sectionLabel(activity, p, "Screen time"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (hasPerm && goalMin > 0) {
+            top.addView(TextView(activity).apply {
+                text = "goal ${UsageMath.format(goalMin * 60_000L)}"
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interLight(activity)
+            })
+        }
+        box.addView(top)
+
+        val hero = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(0, Lcd.dp(activity, 8), 0, Lcd.dp(activity, 10))
+        }
         val timeStr = if (!hasPerm) "Allow access" else UsageMath.format(usedMin.coerceAtLeast(0L) * 60_000L)
-        box.addView(TextView(activity).apply {
+        hero.addView(TextView(activity).apply {
             text = timeStr
             setTextColor(p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasPerm) 32f else 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasPerm) 30f else 18f)
             typeface = LcdTextView.ratioLight(activity)
-            gravity = Gravity.CENTER
-            setPadding(0, Lcd.dp(activity, 4), 0, Lcd.dp(activity, 12))
         })
+        if (tally != null) {
+            hero.addView(RatioSparkBarsView(activity, tally.buckets, p),
+                LinearLayout.LayoutParams(0, Lcd.dp(activity, 36), 1f).apply { marginStart = Lcd.dp(activity, 16) })
+        }
+        box.addView(hero)
 
-        val goalMin = UsageGoals.dailyGoalMinutes(activity)
         val progress = if (hasPerm && usedMin >= 0) UsageGoals.progress(activity, usedMin) else 0f
-        val barWidth = Lcd.dp(activity, 230)
-        val barContainer = FrameLayout(activity).apply {
+        val barTrack = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 1f
             setBackgroundColor(p.divider)
         }
         if (progress > 0f) {
-            barContainer.addView(View(activity).apply {
-                setBackgroundColor(p.accent)
-            }, FrameLayout.LayoutParams((barWidth * progress).toInt().coerceAtLeast(Lcd.dp(activity, 4)), ViewGroup.LayoutParams.MATCH_PARENT))
+            barTrack.addView(View(activity).apply { setBackgroundColor(p.accent) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, progress.coerceIn(0.02f, 1f)))
         }
-        box.addView(barContainer, LinearLayout.LayoutParams(barWidth, Lcd.dp(activity, 4)))
+        box.addView(barTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 4)))
 
-        val subText = when {
-            !hasPerm -> "tap to enable usage stats"
-            goalMin > 0 -> "today · goal ${UsageMath.format(goalMin * 60_000L)}"
-            else -> "today"
+        if (!hasPerm) {
+            box.addView(TextView(activity).apply {
+                text = "Tap to enable usage stats · long-press for Wellbeing"
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interLight(activity)
+                setPadding(0, Lcd.dp(activity, 6), 0, 0)
+            })
         }
-        box.addView(TextView(activity).apply {
-            text = subText
-            setTextColor(p.tertiary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = LcdTextView.interLight(activity)
-            setPadding(0, Lcd.dp(activity, 6), 0, 0)
-        })
 
         box.setOnClickListener {
             Sounds.key(activity)
@@ -864,18 +928,18 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
 
     private fun buildMediaSection(): View? {
         val np = RatioMedia.current(activity) ?: return null
+        val card = sectionContainer(18, 14)
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(Lcd.dp(activity, 28), Lcd.dp(activity, 16), Lcd.dp(activity, 28), Lcd.dp(activity, 16))
         }
         val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         info.addView(Lcd.sectionLabel(activity, p, "Now playing"))
         info.addView(TextView(activity).apply {
-            text = np.title
+            text = "→ ${np.title}"
             setTextColor(p.fg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = LcdTextView.interRegular(activity)
+            typeface = LcdTextView.interMedium(activity)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, Lcd.dp(activity, 4), 0, 0)
@@ -897,11 +961,9 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        fun ctrl(label: String, accent: Boolean = false, action: () -> Unit) = TextView(activity).apply {
-            text = label
-            setTextColor(if (accent) p.accentText else p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (accent) 18f else 15f)
-            gravity = Gravity.CENTER
+        fun ctrl(kind: RatioIconKind, accent: Boolean = false, action: () -> Unit) = FrameLayout(activity).apply {
+            addView(RatioIconView(activity, kind, if (accent) p.accentText else p.fg, if (accent) 20 else 16),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             setOnClickListener {
                 Sounds.key(activity)
                 action()
@@ -909,97 +971,133 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             }
         }
         if (np.source != RatioMedia.Source.RADIO) {
-            row.addView(ctrl("⏮") { RatioMedia.prev(activity, np) }, LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
+            row.addView(ctrl(RatioIconKind.PREV) { RatioMedia.prev(activity, np) },
+                LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
         }
-        row.addView(ctrl(if (np.isPlaying) "⏸" else "▶", accent = true) { RatioMedia.togglePlay(activity, np) },
+        row.addView(ctrl(if (np.isPlaying) RatioIconKind.PAUSE else RatioIconKind.PLAY, accent = true) { RatioMedia.togglePlay(activity, np) },
             LinearLayout.LayoutParams(Lcd.dp(activity, 38), Lcd.dp(activity, 38)))
         if (np.source != RatioMedia.Source.RADIO) {
-            row.addView(ctrl("⏭") { RatioMedia.next(activity, np) }, LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
+            row.addView(ctrl(RatioIconKind.NEXT) { RatioMedia.next(activity, np) },
+                LinearLayout.LayoutParams(Lcd.dp(activity, 34), Lcd.dp(activity, 34)))
         }
-        return row
+        card.addView(row)
+        return card
     }
 
     private fun buildWeatherSection(): View {
-        val box = sectionContainer(28, 16)
-        box.addView(Lcd.sectionLabel(activity, p, "Weather"))
-
+        val box = sectionContainer(18, 16)
         val city = Weather.city(activity)
         val temp = Weather.currentTemp(activity)
         val unit = Weather.unit(activity)
+        val code = Weather.currentCode(activity)
         val cond = Weather.currentCondition(activity)
         val days = Weather.days(activity)
-
-        val hero = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Lcd.dp(activity, 8), 0, 0)
-        }
-        hero.addView(TextView(activity).apply {
-            text = if (temp != null) "$temp°$unit" else "--°"
-            setTextColor(p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
-            typeface = LcdTextView.ratioLight(activity)
-        })
-        val meta = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(Lcd.dp(activity, 16), 0, 0, 0)
-        }
-        meta.addView(TextView(activity).apply {
-            text = cond ?: if (city == null) "Tap to set city" else "Loading…"
-            setTextColor(p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = LcdTextView.interRegular(activity)
-        })
-        if (city != null) {
-            meta.addView(TextView(activity).apply {
-                text = city
-                setTextColor(p.dim)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = LcdTextView.interLight(activity)
-            })
-        }
-        hero.addView(meta)
-        box.addView(hero)
-
+        val hourly = Weather.hourlyTemps(activity)
         val hum = Weather.humidity(activity)
         val wind = Weather.windKmh(activity)
         val rain = Weather.rainChance(activity)
-        if (hum != null || wind != null || rain != null) {
-            val details = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, Lcd.dp(activity, 14), 0, 0)
-            }
-            fun stat(label: String, value: String) = LinearLayout(activity).apply {
+
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(activity).apply {
+            text = if (weatherShowWeek) "Week ↓" else "Today ↓"
+            setTextColor(p.fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = LcdTextView.interSemibold(activity)
+        })
+        titleCol.addView(TextView(activity).apply {
+            text = city ?: (cond ?: "Tap to set city")
+            setTextColor(p.dim)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = LcdTextView.interRegular(activity)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, Lcd.dp(activity, 2), 0, 0)
+        })
+        header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val rightTemp = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        val tempRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tempRow.addView(TextView(activity).apply {
+            text = if (temp != null) "$temp°" else "--°"
+            setTextColor(p.accentText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            typeface = LcdTextView.interSemibold(activity)
+        })
+        if (code != null) {
+            tempRow.addView(RatioWeatherIconView(activity, code, p),
+                LinearLayout.LayoutParams(Lcd.dp(activity, 28), Lcd.dp(activity, 28)).apply { marginStart = Lcd.dp(activity, 4) })
+        }
+        rightTemp.addView(tempRow)
+        days.firstOrNull()?.let { today ->
+            rightTemp.addView(TextView(activity).apply {
+                text = "↑${today.max}°$unit ↓${today.min}°$unit"
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interLight(activity)
+            })
+        }
+        header.addView(rightTemp)
+        box.addView(header)
+
+        if (!weatherShowWeek && hourly.size >= 2) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            box.addView(RatioWeatherCurveView(activity, hourly, hour, rain, wind, hum, weatherShowHumidity, p),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 112)).apply {
+                    topMargin = Lcd.dp(activity, 8)
+                })
+        } else if (days.isNotEmpty()) {
+            val list = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(activity).apply {
-                    text = label
-                    setTextColor(p.tertiary)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                    typeface = LcdTextView.interLight(activity)
-                })
-                addView(TextView(activity).apply {
-                    text = value
-                    setTextColor(p.fg)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    typeface = LcdTextView.interRegular(activity)
-                    setPadding(0, Lcd.dp(activity, 2), 0, 0)
-                })
+                setPadding(0, Lcd.dp(activity, 10), 0, Lcd.dp(activity, 4))
             }
-            details.addView(stat("humidity", hum?.let { "$it%" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            details.addView(stat("wind", wind?.let { "$it km/h" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            details.addView(stat("rain", rain?.let { "$it%" } ?: "--"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(details)
+            days.forEach { d ->
+                list.addView(Lcd.row(activity, p, "${d.label.padEnd(7)}${d.text}", "${d.max}° / ${d.min}°"))
+            }
+            box.addView(list)
         }
 
-        if (days.size > 1) {
-            val tomorrow = days[1]
-            box.addView(TextView(activity).apply {
-                text = "Tomorrow  ${tomorrow.max}° / ${tomorrow.min}°  ·  ${tomorrow.text}"
-                setTextColor(p.dim)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = LcdTextView.interLight(activity)
-                setPadding(0, Lcd.dp(activity, 12), 0, 0)
+        if (city != null) {
+            val footer = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, Lcd.dp(activity, 10), 0, 0)
+            }
+            footer.addView(TextView(activity).apply {
+                text = if (weatherShowWeek) "Today →" else "Week →"
+                setTextColor(p.fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = LcdTextView.interMedium(activity)
+                setPadding(0, Lcd.dp(activity, 4), Lcd.dp(activity, 12), Lcd.dp(activity, 4))
+                setOnClickListener {
+                    Sounds.key(activity)
+                    weatherShowWeek = !weatherShowWeek
+                    renderRoot()
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+            val switchWrap = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    Sounds.key(activity)
+                    weatherShowHumidity = !weatherShowHumidity
+                    renderRoot()
+                }
+            }
+            switchWrap.addView(RatioPillSwitchView(activity, weatherShowHumidity, p))
+            switchWrap.addView(TextView(activity).apply {
+                text = if (weatherShowHumidity) "hum" else "%"
+                setTextColor(p.tertiary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = LcdTextView.interMedium(activity)
+                setPadding(Lcd.dp(activity, 6), 0, 0, 0)
             })
+            footer.addView(switchWrap)
+            box.addView(footer)
         }
 
         box.setOnClickListener {
@@ -1249,6 +1347,50 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         return box
     }
 
+    private fun renderQuickChips() {
+        val row = chipsRow ?: return
+        row.removeAllViews()
+        val items = listOf(
+            "notes" to { open(NotesActivity::class.java) },
+            "timer" to { open(TimerActivity::class.java) },
+            "converter" to { open(ConverterActivity::class.java) },
+            "radio" to { open(RadioActivity::class.java) },
+            "pomodoro" to {
+                Pomodoro.toggle(activity)
+                renderRoot()
+            },
+            "wellbeing" to { open(WellbeingActivity::class.java) }
+        )
+        items.forEachIndexed { i, (label, action) ->
+            val chip = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = Lcd.dpF(activity, 16f)
+                    setColor(p.card)
+                    setStroke(maxOf(1, Lcd.dpF(activity, 0.75f).toInt()), p.divider)
+                }
+                setPadding(Lcd.dp(activity, 10), Lcd.dp(activity, 6), Lcd.dp(activity, 12), Lcd.dp(activity, 6))
+                setOnClickListener { Sounds.key(activity); action() }
+            }
+            chip.addView(View(activity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (label == "pomodoro" && Pomodoro.isRunning(activity)) p.accent else p.fg)
+                }
+            }, LinearLayout.LayoutParams(Lcd.dp(activity, 6), Lcd.dp(activity, 6)).apply { marginEnd = Lcd.dp(activity, 7) })
+            chip.addView(TextView(activity).apply {
+                text = label
+                setTextColor(p.fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = LcdTextView.interRegular(activity)
+            })
+            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (i > 0) marginStart = Lcd.dp(activity, 6)
+            })
+        }
+    }
+
     private fun renderDock() {
         val dock = dockRow ?: return
         dock.removeAllViews()
@@ -1270,24 +1412,32 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             dock.addView(item, LinearLayout.LayoutParams(Lcd.dp(activity, 44), Lcd.dp(activity, 44)))
         }
 
-        // Apps button (jumps smoothly to Tiles)
-        dock.addView(TextView(activity).apply {
-            text = "⊞"
-            setTextColor(p.fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            gravity = Gravity.CENTER
+        // Crisp 9-dot Apps grid button (Nothing/Ratio style)
+        dock.addView(FrameLayout(activity).apply {
             contentDescription = "Apps"
+            addView(RatioIconView(activity, RatioIconKind.APPS_DOTS, p.fg, 20),
+                FrameLayout.LayoutParams(Lcd.dp(activity, 20), Lcd.dp(activity, 20), Gravity.CENTER))
             setOnClickListener { Sounds.key(activity); pager?.snapToPage(rootIndex + 1, animate = true) }
             setOnLongClickListener { open(SettingsActivity::class.java); true }
         }, LinearLayout.LayoutParams(Lcd.dp(activity, 40), Lcd.dp(activity, 44)))
 
-        // Settings quick icon
-        dock.addView(TextView(activity).apply {
-            text = "⚙"
-            setTextColor(p.dim)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            gravity = Gravity.CENTER
+        // Quick Search icon -> opens Tiles with keyboard
+        dock.addView(FrameLayout(activity).apply {
+            contentDescription = "Search apps"
+            addView(RatioIconView(activity, RatioIconKind.SEARCH, p.dim, 18),
+                FrameLayout.LayoutParams(Lcd.dp(activity, 18), Lcd.dp(activity, 18), Gravity.CENTER))
+            setOnClickListener {
+                Sounds.key(activity)
+                pager?.snapToPage(rootIndex + 1, animate = true)
+                tilesView?.focusSearch()
+            }
+        }, LinearLayout.LayoutParams(Lcd.dp(activity, 36), Lcd.dp(activity, 44)))
+
+        // Settings icon
+        dock.addView(FrameLayout(activity).apply {
             contentDescription = "Settings"
+            addView(RatioIconView(activity, RatioIconKind.SETTINGS, p.dim, 18),
+                FrameLayout.LayoutParams(Lcd.dp(activity, 18), Lcd.dp(activity, 18), Gravity.CENTER))
             setOnClickListener { open(SettingsActivity::class.java) }
         }, LinearLayout.LayoutParams(Lcd.dp(activity, 36), Lcd.dp(activity, 44)))
     }

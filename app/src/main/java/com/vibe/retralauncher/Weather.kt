@@ -49,6 +49,7 @@ object Weather {
         val body = Net.get(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m" +
+                "&hourly=temperature_2m" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
                 "&timezone=auto&forecast_days=4$unit"
         )
@@ -73,7 +74,19 @@ object Weather {
         data(context)?.optJSONObject("current")?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
 
     fun currentCondition(context: Context): String? =
-        data(context)?.optJSONObject("current")?.optInt("weather_code", -1)?.takeIf { it >= 0 }?.let { describe(it) }
+        currentCode(context)?.let { describe(it) }
+
+    fun currentCode(context: Context): Int? =
+        data(context)?.optJSONObject("current")?.optInt("weather_code", -1)?.takeIf { it >= 0 }
+
+    fun hourlyTemps(context: Context): List<Float> {
+        val arr = data(context)?.optJSONObject("hourly")?.optJSONArray("temperature_2m") ?: return emptyList()
+        val count = minOf(24, arr.length())
+        return (0 until count).mapNotNull { i ->
+            val v = arr.optDouble(i, Double.NaN)
+            if (v.isNaN()) null else v.toFloat()
+        }
+    }
 
     fun humidity(context: Context): Int? =
         data(context)?.optJSONObject("current")?.optDouble("relative_humidity_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
