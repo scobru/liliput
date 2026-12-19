@@ -20,65 +20,67 @@ class WelcomeActivity : LcdScreen() {
     }
 
     override fun build() {
-        add(Lcd.brandBadge(this, p, "A calmer home screen"))
+        add(Lcd.brandBadge(this, p, t("A calmer home screen")))
 
-        val styleIdx = if (ThemeManager.modern(this)) 1 else 0
-        val look = Lcd.box(this, p, "Style")
-        look.addView(Lcd.keyRow(this, p, ThemeManager.styles.mapIndexed { i, m -> if (i == styleIdx) "[$m]" else m }, 15f) { key ->
-            ThemeManager.saveStyle(this, ThemeManager.styles.indexOf(key.trim('[', ']'))); render()
-        })
-        look.addView(Lcd.wrapped(
-            this,
-            if (styleIdx == 1) "Modern (Ratio): swipe sideways between Home and Apps, long-press the clock for 7 styles, long-press apps for dock and timers."
-            else "Retro (8-bit LCD): pixel font and glyphs, swipe sideways for Home pages, long-press apps for Home and Focus.",
-            p.dim,
-            13f
-        ))
-        add(look)
+        val what = Lcd.box(this, p, t("What is Liliput"))
+        what.addView(Lcd.wrapped(this, t("A home screen for a calmer phone: clean rounded cards (or retro terminal mode with " +
+            "pixel glyphs), and built-in apps (phone, clock, notes, music, radio and more) that work without any account. " +
+            "Focus puts a code in front of the apps that eat your time."), p.fg, 15f))
+        add(what)
 
-        val steps = Lcd.box(this, p, "Get started")
+        val freenet = Lcd.box(this, p, t("And Freenet?"))
+        freenet.addView(Lcd.wrapped(this, t("Think of Freenet as a peer-to-peer internet and your own personal cloud: " +
+            "a network of computers like yours, with no company or server in the middle. A Freenet node on this phone " +
+            "lets Liliput read Radica (a social network), send encrypted Messages, keep Orto notes and calendar, save an " +
+            "encrypted backup and open Freenet sites. It is optional: everything else works without it."), p.fg, 15f))
+        add(freenet)
+
+        val plain = Lcd.box(this, p, t("In plain words"))
+        listOf(
+            t("Freenet") to t("Think of it like a P2P internet and your own cloud: no company runs it, and your encrypted data belongs only to you."),
+            t("Viso") to t("Think of it like \"Sign in with Google\": one identity you control to log into Freenet apps with your personas."),
+            t("Orto") to t("Think of it like Google Workspace: your private notes, checklists, habits and calendar, synced on Freenet."),
+            t("Radica") to t("Think of it like Instagram or Facebook: a social feed for posts, profiles and people you follow."),
+            t("Messages & Calls") to t("Think of them like WhatsApp: encrypted chats and voice or video calls using your Freenet number."),
+            t("Identity & Key") to t("Your Freenet number is like your phone number or username; its secret key is your master password - keep a backup safe.")
+        ).forEachIndexed { i, (name, desc) ->
+            plain.addView(Lcd.text(this, name, 15f, p.fg).apply {
+                if (i > 0) setPadding(0, Lcd.dp(this@WelcomeActivity, 8), 0, 0)
+            })
+            plain.addView(Lcd.wrapped(this, desc, p.dim, 14f))
+        }
+        add(plain)
+
+        val steps = Lcd.box(this, p, t("First steps"))
         val home = isHome()
         val usage = UsageHelper.hasPermission(this)
-        steps.addView(Lcd.row(this, p, "1 Make Liliput your home", if (home) "done" else "do >") {
+        val node = NodeService.running || FreenetNode.recentlyUp()
+        val number = MessagesKey.number(this) != null
+        steps.addView(Lcd.row(this, p, t("1 Make Liliput your home"), if (home) t("done") else t("do >")) {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose launcher"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), t("Choose launcher")))
             }
         })
-        steps.addView(Lcd.row(this, p, "2 Screen time & Wellbeing", if (usage) "done" else "allow >") {
+        steps.addView(Lcd.row(this, p, t("2 Screen time & Wellbeing"), if (usage) t("done") else t("allow >")) {
             if (usage) startActivity(Intent(this, WellbeingActivity::class.java))
             else UsageHelper.requestPermission(this)
         })
-        steps.addView(Lcd.row(this, p, "3 Lock distracting apps", if (Focus.guarded(this).isNotEmpty()) "done" else "do >") {
-            startActivity(Intent(this, FocusAppsActivity::class.java))
-        })
-        steps.addView(Lcd.text(this, "Built-in phone, clock, notes, music and radio work offline with no account.", 13f, p.dim))
-        add(steps)
-
-        val freenet = Lcd.box(this, p, "Optional · Freenet")
-        val node = NodeService.running || FreenetNode.recentlyUp()
-        val number = MessagesKey.number(this) != null
-        freenet.addView(Lcd.wrapped(
-            this,
-            "Freenet is a peer-to-peer network with no central servers (optional — everything else works without it):\n" +
-                "• Viso: your decentralized identity and personas, used to sign in across apps.\n" +
-                "• Radica: plain-text social feed, encrypted Messages and peer-to-peer Calls.\n" +
-                "• Orto: encrypted vault that syncs your Notes, Checklist, Habits and Calendar.",
-            p.dim,
-            13f
-        ))
-        freenet.addView(Lcd.row(this, p, "Start the Freenet node", if (node) "done" else "do >") {
+        steps.addView(Lcd.row(this, p, t("3 Start the Freenet node"), if (node) t("done") else t("do >")) {
             startActivity(Intent(this, FreenetActivity::class.java))
         })
-        freenet.addView(Lcd.row(this, p, "Create your identity", if (number) "done" else "do >") {
+        steps.addView(Lcd.text(this, t("Freenet, Node, Start: the node runs inside Liliput"), 13f, p.dim))
+        steps.addView(Lcd.row(this, p, t("4 Create your identity"), if (number) t("done") else t("do >")) {
             startActivity(Intent(this, IdentityActivity::class.java))
         })
-        freenet.addView(Lcd.row(this, p, "Viso personas", ">") {
-            startActivity(Intent(this, VisoActivity::class.java))
+        steps.addView(Lcd.text(this, t("Your number on Freenet; copy its key somewhere safe"), 13f, p.dim))
+        steps.addView(Lcd.row(this, p, t("5 Lock distracting apps"), if (Focus.guarded(this).isNotEmpty()) t("done") else t("do >")) {
+            startActivity(Intent(this, FocusAppsActivity::class.java))
         })
-        add(freenet)
+        steps.addView(Lcd.text(this, t("A bar on Home fills while you keep them closed"), 13f, p.dim))
+        add(steps)
 
-        add(Lcd.keyRow(this, p, listOf("Start"), 20f) { finish() })
-        add(Lcd.text(this, "This guide stays in Settings, About", 13f, p.dim))
+        add(Lcd.keyRow(this, p, listOf(t("Start")), 20f) { finish() })
+        add(Lcd.text(this, t("This guide stays in Settings, About"), 13f, p.dim))
     }
 
     private fun isHome() = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)

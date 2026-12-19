@@ -48,7 +48,7 @@ object MiniApps {
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
 
     fun infos(context: Context): List<AppInfo> = all.map { (label, cls) ->
-        AppInfo(label, Intent(context, cls), "liliput." + label.lowercase())
+        AppInfo(context.t(label), Intent(context, cls), "liliput." + label.lowercase())
     }
 }
 
@@ -68,26 +68,26 @@ class NotesActivity : LcdScreen() {
         val notes = load("notes")
         val index = editing
         if (index == null) {
-            add(Lcd.row(this, p, "+ New note", "") { editing = -1; render() })
-            val box = Lcd.box(this, p, "${notes.length()} notes")
+            add(Lcd.row(this, p, t("+ New note"), "") { editing = -1; render() })
+            val box = Lcd.box(this, p, t("{0} notes", notes.length()))
             for (i in notes.length() - 1 downTo 0) {
-                val first = notes.getString(i).lineSequence().first().ifBlank { "(empty)" }.take(32)
+                val first = notes.getString(i).lineSequence().first().ifBlank { t("(empty)") }.take(32)
                 box.addView(Lcd.row(this, p, first, ">") { editing = i; render() })
             }
             add(box)
-            add(OrtoSync.buildBox(this, p, busy, error, "Sync copies notes each side lacks (matched by title and body).") { sync(it) })
+            add(OrtoSync.buildBox(this, p, busy, error, t("Sync copies notes each side lacks (matched by title and body).")) { sync(it) })
             editor = null
         } else {
-            val field = Lcd.input(this, p, "Write a note…", multiline = true)
+            val field = Lcd.input(this, p, t("Write a note…"), multiline = true)
             if (index >= 0) field.setText(notes.getString(index))
             add(field.apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = Lcd.dp(this@NotesActivity, 8) }
             })
             editor = field
-            add(Lcd.keyRow(this, p, if (index >= 0) listOf("Done", "Delete") else listOf("Done")) { key ->
-                if (key == "Delete") {
-                    Lcd.confirm(this, "Delete this note?") {
+            add(Lcd.keyRow(this, p, if (index >= 0) listOf(t("Done"), t("Delete")) else listOf(t("Done"))) { key ->
+                if (key == t("Delete")) {
+                    Lcd.confirm(this, t("Delete this note?")) {
                         notes.remove(index); save("notes", notes)
                         editor = null; editing = null; render()
                     }
@@ -100,7 +100,7 @@ class NotesActivity : LcdScreen() {
 
     private fun sync(id: JSONObject) {
         if (busy != null) return
-        ask("Reading Orto notes…", "ortoList", JSONArray().put(id).put("vault")) { raw ->
+        ask(t("Reading Orto notes…"), "ortoList", JSONArray().put(id).put("vault")) { raw ->
             val remoteAll = JSONArray(raw).objects().filter { !it.optBoolean("trash") }
             val local = load("notes")
             val localPairs = (0 until local.length()).map { OrtoSyncMath.splitNote(local.getString(it)) }
@@ -109,17 +109,17 @@ class NotesActivity : LcdScreen() {
             val toOrto = localPairs.filter { (t, b) -> OrtoSyncMath.noteKey(t, b) !in remoteKeys }
             val toLocal = remoteAll.filter { OrtoSyncMath.noteKey(it.optString("title"), it.optString("body")) !in localKeys }
             if (toOrto.isEmpty() && toLocal.isEmpty()) {
-                Toast.makeText(this, "Already in sync", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, t("Already in sync"), Toast.LENGTH_SHORT).show()
                 return@ask
             }
-            Lcd.confirm(this, "Copy ${toOrto.size} notes to Orto and ${toLocal.size} notes to Liliput?") {
+            Lcd.confirm(this, t("Copy {0} notes to Orto and {1} notes to Liliput?", toOrto.size, toLocal.size)) {
                 if (toLocal.isNotEmpty()) {
                     val cur = load("notes")
                     toLocal.forEach { n -> cur.put(OrtoSyncMath.joinNote(n.optString("title"), n.optString("body"))) }
                     save("notes", cur)
                 }
                 if (toOrto.isEmpty()) {
-                    Toast.makeText(this, "Copied ${toLocal.size} to Liliput", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("Copied {0} to Liliput", toLocal.size), Toast.LENGTH_SHORT).show()
                     render()
                     return@confirm
                 }
@@ -131,8 +131,8 @@ class NotesActivity : LcdScreen() {
                         .put("pinned", false).put("trash", false).put("projectId", "")
                         .put("timestamp", now + idx)))
                 }
-                ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("vault").put(items)) {
-                    Toast.makeText(this, "Synced: ${items.length()} to Orto, ${toLocal.size} to Liliput", Toast.LENGTH_SHORT).show()
+                ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("vault").put(items)) {
+                    Toast.makeText(this, t("Synced: {0} to Orto, {1} to Liliput", items.length(), toLocal.size), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -143,7 +143,7 @@ class NotesActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
             render()
         }
     }
@@ -188,12 +188,12 @@ class ChecklistActivity : LcdScreen() {
 
     override fun build() {
         val items = load("checklist")
-        val field = Lcd.input(this, p, "Add a thing")
+        val field = Lcd.input(this, p, t("Add a thing"))
         val addRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, Lcd.dp(this@ChecklistActivity, 8), 0, 0)
             addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Lcd.key(this@ChecklistActivity, p, "Add") {
+            addView(Lcd.key(this@ChecklistActivity, p, t("Add")) {
                 val text = field.text.toString().trim()
                 if (text.isNotEmpty()) {
                     items.put(JSONObject().put("t", text).put("d", false).put("updatedAt", System.currentTimeMillis()))
@@ -205,7 +205,7 @@ class ChecklistActivity : LcdScreen() {
         }
         add(addRow)
 
-        val box = Lcd.box(this, p, "To do")
+        val box = Lcd.box(this, p, t("To do"))
         items.objects().forEachIndexed { i, item ->
             val done = item.getBoolean("d")
             box.addView(Lcd.row(this, p, (if (done) "[x] " else "[ ] ") + item.getString("t"), "") {
@@ -221,7 +221,7 @@ class ChecklistActivity : LcdScreen() {
         add(box)
         val doneCount = items.objects().count { it.getBoolean("d") }
         if (doneCount > 0) {
-            add(Lcd.row(this, p, "Clear done", "$doneCount >") {
+            add(Lcd.row(this, p, t("Clear done"), "$doneCount >") {
                 val left = JSONArray()
                 items.objects().forEach {
                     if (it.getBoolean("d")) OrtoSync.addDeletedSoul(this, DELETED_KEY, it.optString("soul"))
@@ -230,13 +230,13 @@ class ChecklistActivity : LcdScreen() {
                 save("checklist", left); render()
             })
         }
-        add(Lcd.text(this, "Tap to tick, long-press to remove", 13f, p.dim))
-        add(OrtoSync.buildBox(this, p, busy, error, "Syncs your checklist with Orto tasks (newest change wins).") { sync(it) })
+        add(Lcd.text(this, t("Tap to tick, long-press to remove"), 13f, p.dim))
+        add(OrtoSync.buildBox(this, p, busy, error, t("Syncs your checklist with Orto tasks (newest change wins).")) { sync(it) })
     }
 
     private fun sync(id: JSONObject) {
         if (busy != null) return
-        ask("Reading Orto tasks…", "ortoList", JSONArray().put(id).put("tasks")) { raw ->
+        ask(t("Reading Orto tasks…"), "ortoList", JSONArray().put(id).put("tasks")) { raw ->
             val rawBySoul = HashMap<String, JSONObject>()
             val remote = ArrayList<OrtoSyncMath.RemoteTask>()
             JSONArray(raw).objects().forEach { obj ->
@@ -260,7 +260,7 @@ class ChecklistActivity : LcdScreen() {
             if (res.push.isEmpty()) {
                 save("checklist", nextArray)
                 OrtoSync.clearDeletedSouls(this, DELETED_KEY)
-                Toast.makeText(this, if (res.pulledCount == 0) "Already in sync" else "Synced: ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (res.pulledCount == 0) t("Already in sync") else t("Synced: {0} from Orto", res.pulledCount), Toast.LENGTH_SHORT).show()
                 return@ask
             }
             val now = System.currentTimeMillis()
@@ -282,7 +282,7 @@ class ChecklistActivity : LcdScreen() {
                 }
                 pushItems.put(JSONObject().put("value", value).apply { pItem.soul?.let { s -> put("soul", s) } })
             }
-            ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("tasks").put(pushItems)) { putRaw ->
+            ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("tasks").put(pushItems)) { putRaw ->
                 val souls = JSONArray(putRaw)
                 res.push.forEachIndexed { idx, pItem ->
                     if (pItem.localIndex != null && idx < souls.length()) {
@@ -291,7 +291,7 @@ class ChecklistActivity : LcdScreen() {
                 }
                 save("checklist", nextArray)
                 OrtoSync.clearDeletedSouls(this, DELETED_KEY)
-                Toast.makeText(this, "Synced: ${res.push.size} to Orto, ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, t("Synced: {0} to Orto, {1} from Orto", res.push.size, res.pulledCount), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -301,7 +301,7 @@ class ChecklistActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
             render()
         }
     }
@@ -327,7 +327,7 @@ class HabitsActivity : LcdScreen() {
     override fun build() {
         val habits = load("habits")
         val days = (6 downTo 0).map { dayKey(it) }
-        val box = Lcd.box(this, p, "Today      last 7 days")
+        val box = Lcd.box(this, p, t("Today      last 7 days"))
         habits.objects().forEachIndexed { i, habit ->
             val done = habit.optJSONArray("days") ?: JSONArray().also { habit.put("days", it) }
             val set = (0 until done.length()).map { done.getString(it) }.toMutableSet()
@@ -339,7 +339,7 @@ class HabitsActivity : LcdScreen() {
                 save("habits", habits); render()
             }.apply {
                 setOnLongClickListener {
-                    Lcd.confirm(this@HabitsActivity, "Delete \"${habit.getString("name")}\"?") {
+                    Lcd.confirm(this@HabitsActivity, t("Delete \"{0}\"?", habit.getString("name"))) {
                         OrtoSync.addDeletedSoul(this@HabitsActivity, DELETED_KEY, habit.optString("soul"))
                         habits.remove(i); save("habits", habits); render()
                     }
@@ -349,12 +349,12 @@ class HabitsActivity : LcdScreen() {
         }
         add(box)
         if (habits.length() < 14) {
-            val field = Lcd.input(this, p, "New habit (max 14)")
+            val field = Lcd.input(this, p, t("New habit (max 14)"))
             add(field.apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = Lcd.dp(this@HabitsActivity, 10) }
             })
-            add(Lcd.keyRow(this, p, listOf("Add habit")) {
+            add(Lcd.keyRow(this, p, listOf(t("Add habit"))) {
                 val name = field.text.toString().trim()
                 if (name.isNotEmpty()) {
                     habits.put(JSONObject().put("name", name).put("days", JSONArray()).put("updatedAt", System.currentTimeMillis()))
@@ -362,13 +362,13 @@ class HabitsActivity : LcdScreen() {
                 }
             })
         }
-        add(Lcd.text(this, "Tap to tick today, long-press to delete", 13f, p.dim))
-        add(OrtoSync.buildBox(this, p, busy, error, "Syncs your habits and completed days with Orto.") { sync(it) })
+        add(Lcd.text(this, t("Tap to tick today, long-press to delete"), 13f, p.dim))
+        add(OrtoSync.buildBox(this, p, busy, error, t("Syncs your habits and completed days with Orto.")) { sync(it) })
     }
 
     private fun sync(id: JSONObject) {
         if (busy != null) return
-        ask("Reading Orto habits…", "ortoList", JSONArray().put(id).put("habits")) { raw ->
+        ask(t("Reading Orto habits…"), "ortoList", JSONArray().put(id).put("habits")) { raw ->
             val rawBySoul = HashMap<String, JSONObject>()
             val remote = ArrayList<OrtoSyncMath.RemoteHabit>()
             JSONArray(raw).objects().forEach { obj ->
@@ -396,7 +396,7 @@ class HabitsActivity : LcdScreen() {
             if (res.push.isEmpty()) {
                 save("habits", nextArray)
                 OrtoSync.clearDeletedSouls(this, DELETED_KEY)
-                Toast.makeText(this, if (res.pulledCount == 0) "Already in sync" else "Synced: ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (res.pulledCount == 0) t("Already in sync") else t("Synced: {0} from Orto", res.pulledCount), Toast.LENGTH_SHORT).show()
                 return@ask
             }
             val now = System.currentTimeMillis()
@@ -407,7 +407,7 @@ class HabitsActivity : LcdScreen() {
                 value.put("name", pItem.name).put("days", JSONArray(pItem.days)).put("trash", pItem.trash)
                 pushItems.put(JSONObject().put("value", value).apply { pItem.soul?.let { s -> put("soul", s) } })
             }
-            ask("Saving in Orto…", "ortoPut", JSONArray().put(id).put("habits").put(pushItems)) { putRaw ->
+            ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("habits").put(pushItems)) { putRaw ->
                 val souls = JSONArray(putRaw)
                 res.push.forEachIndexed { idx, pItem ->
                     if (pItem.localIndex != null && idx < souls.length()) {
@@ -416,7 +416,7 @@ class HabitsActivity : LcdScreen() {
                 }
                 save("habits", nextArray)
                 OrtoSync.clearDeletedSouls(this, DELETED_KEY)
-                Toast.makeText(this, "Synced: ${res.push.size} to Orto, ${res.pulledCount} from Orto", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, t("Synced: {0} to Orto, {1} from Orto", res.push.size, res.pulledCount), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -426,7 +426,7 @@ class HabitsActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = "${it.message}. Is the Freenet node running? (Freenet app, Node)" }
+            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
             render()
         }
     }
@@ -493,12 +493,12 @@ class ConverterActivity : LcdScreen() {
 
     override fun build() {
         val (name, units) = Units.categories[category]
-        val box = Lcd.box(this, p, "Convert")
-        box.addView(Lcd.row(this, p, "Kind", "$name >") {
+        val box = Lcd.box(this, p, t("Convert"))
+        box.addView(Lcd.row(this, p, t("Kind"), t(name) + " >") {
             category = (category + 1) % Units.categories.size; from = 0; to = 1; render()
         })
-        box.addView(Lcd.row(this, p, "From", units[from].first + " >") { from = (from + 1) % units.size; render() })
-        box.addView(Lcd.row(this, p, "To", units[to].first + " >") { to = (to + 1) % units.size; render() })
+        box.addView(Lcd.row(this, p, t("From"), units[from].first + " >") { from = (from + 1) % units.size; render() })
+        box.addView(Lcd.row(this, p, t("To"), units[to].first + " >") { to = (to + 1) % units.size; render() })
         add(box)
 
         val result = Lcd.text(this, "", 36f, p.fg)
@@ -507,7 +507,7 @@ class ConverterActivity : LcdScreen() {
             val v = text.replace(',', '.').toDoubleOrNull()
             result.setText(if (v == null) "--" else Calc.fmt(Units.convert(category, v, from, to)) + " " + units[to].first)
         }
-        val field = Lcd.input(this, p, "Value").apply {
+        val field = Lcd.input(this, p, t("Value")).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or
                 android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
             setText(input)
@@ -522,7 +522,7 @@ class ConverterActivity : LcdScreen() {
         add(field)
         add(Lcd.text(this, "=", 20f, p.dim).apply { setPadding(0, Lcd.dp(this@ConverterActivity, 8), 0, 0) })
         add(result)
-        add(Lcd.row(this, p, "Swap units", "<>") { val t = from; from = to; to = t; render() })
+        add(Lcd.row(this, p, t("Swap units"), "<>") { val t = from; from = to; to = t; render() })
         update(input)
     }
 }
@@ -551,7 +551,7 @@ class TimerActivity : LcdScreen() {
     }
 
     override fun build() {
-        val cd = Lcd.box(this, p, "Countdown")
+        val cd = Lcd.box(this, p, t("Countdown"))
         countdownView = Lcd.text(this, "", 48f, p.fg).apply { centered = true }
         cd.addView(countdownView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         cd.addView(Lcd.keyRow(this, p, listOf("-1m", "+1m", "+5m")) { key ->
@@ -562,10 +562,10 @@ class TimerActivity : LcdScreen() {
                 tick()
             }
         })
-        cd.addView(Lcd.keyRow(this, p, listOf(if (endAt != 0L) "Pause" else "Start", "Reset")) { key ->
+        cd.addView(Lcd.keyRow(this, p, listOf(if (endAt != 0L) t("Pause") else t("Start"), t("Reset"))) { key ->
             val now = SystemClock.elapsedRealtime()
             when {
-                key == "Reset" -> { endAt = 0L; leftMs = setMs; TimerAlarm.cancel(this) }
+                key == t("Reset") -> { endAt = 0L; leftMs = setMs; TimerAlarm.cancel(this) }
                 endAt != 0L -> { leftMs = (endAt - now).coerceAtLeast(0); endAt = 0L; TimerAlarm.cancel(this) }
                 leftMs > 0 -> {
                     endAt = now + leftMs
@@ -579,13 +579,13 @@ class TimerActivity : LcdScreen() {
         })
         add(cd)
 
-        val sw = Lcd.box(this, p, "Stopwatch")
+        val sw = Lcd.box(this, p, t("Stopwatch"))
         stopwatchView = Lcd.text(this, "", 48f, p.fg).apply { centered = true }
         sw.addView(stopwatchView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        sw.addView(Lcd.keyRow(this, p, listOf(if (swStart != 0L) "Stop" else "Start", "Reset")) { key ->
+        sw.addView(Lcd.keyRow(this, p, listOf(if (swStart != 0L) t("Stop") else t("Start"), t("Reset"))) { key ->
             val now = SystemClock.elapsedRealtime()
             when {
-                key == "Reset" -> { swStart = 0L; swAcc = 0L }
+                key == t("Reset") -> { swStart = 0L; swAcc = 0L }
                 swStart != 0L -> { swAcc += now - swStart; swStart = 0L }
                 else -> swStart = now
             }
@@ -600,7 +600,7 @@ class TimerActivity : LcdScreen() {
         if (endAt != 0L && now >= endAt) {
             endAt = 0L
             leftMs = 0L
-            Toast.makeText(this, "Time's up", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Time's up"), Toast.LENGTH_LONG).show()
             render()
             return
         }
@@ -633,18 +633,18 @@ class DaysActivity : LcdScreen() {
     override fun build() {
         val entries = load("days")
         val today = DaysMath.today()
-        val box = Lcd.box(this, p, "Days")
+        val box = Lcd.box(this, p, t("Days"))
         entries.objects().forEachIndexed { i, e ->
             val date = DaysMath.parse(e.getString("date")) ?: return@forEachIndexed
             val n = DaysMath.daysFrom(today, date, e.optBoolean("yearly"))
             val text = when {
-                n > 0 -> "$n days to ${e.getString("name")}"
-                n < 0 -> "${-n} days since ${e.getString("name")}"
-                else -> "Today: ${e.getString("name")}"
+                n > 0 -> t("{0} days to {1}", n, e.getString("name"))
+                n < 0 -> t("{0} days since {1}", -n, e.getString("name"))
+                else -> t("Today: {0}", e.getString("name"))
             }
-            box.addView(Lcd.row(this, p, text, if (e.optBoolean("yearly")) "yearly" else "").apply {
+            box.addView(Lcd.row(this, p, text, if (e.optBoolean("yearly")) t("yearly") else "").apply {
                 setOnLongClickListener {
-                    Lcd.confirm(this@DaysActivity, "Delete \"${e.getString("name")}\"?") {
+                    Lcd.confirm(this@DaysActivity, t("Delete \"{0}\"?", e.getString("name"))) {
                         entries.remove(i); save("days", entries); render()
                     }
                     true
@@ -653,9 +653,9 @@ class DaysActivity : LcdScreen() {
         }
         add(box)
 
-        val form = Lcd.box(this, p, "Add")
-        val name = Lcd.input(this, p, "Lisbon, Mom's birthday, I quit…")
-        val date = Lcd.input(this, p, "yyyy-mm-dd").apply {
+        val form = Lcd.box(this, p, t("Add"))
+        val name = Lcd.input(this, p, t("Lisbon, Mom's birthday, I quit…"))
+        val date = Lcd.input(this, p, t("yyyy-mm-dd")).apply {
             inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_DATE
         }
         var yearly = false
@@ -663,17 +663,17 @@ class DaysActivity : LcdScreen() {
         form.addView(date, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = Lcd.dp(this@DaysActivity, 6) })
         lateinit var yearlyRow: LinearLayout
-        yearlyRow = Lcd.row(this, p, "[ ] Every year", "") {
+        yearlyRow = Lcd.row(this, p, "[ ] ${t("Every year")}", "") {
             yearly = !yearly
-            (yearlyRow.getChildAt(0) as LcdTextView).setText((if (yearly) "[x]" else "[ ]") + " Every year")
+            (yearlyRow.getChildAt(0) as LcdTextView).setText((if (yearly) "[x]" else "[ ]") + " " + t("Every year"))
         }
         form.addView(yearlyRow)
-        form.addView(Lcd.keyRow(this, p, listOf("Add")) {
+        form.addView(Lcd.keyRow(this, p, listOf(t("Add"))) {
             val n = name.text.toString().trim()
             val d = date.text.toString().trim()
             when {
-                n.isEmpty() -> Toast.makeText(this, "Give it a name", Toast.LENGTH_SHORT).show()
-                DaysMath.parse(d) == null -> Toast.makeText(this, "Date as yyyy-mm-dd", Toast.LENGTH_SHORT).show()
+                n.isEmpty() -> Toast.makeText(this, t("Give it a name"), Toast.LENGTH_SHORT).show()
+                DaysMath.parse(d) == null -> Toast.makeText(this, t("Date as yyyy-mm-dd"), Toast.LENGTH_SHORT).show()
                 else -> {
                     entries.put(JSONObject().put("name", n).put("date", d).put("yearly", yearly))
                     save("days", entries); render()
@@ -681,6 +681,6 @@ class DaysActivity : LcdScreen() {
             }
         })
         add(form)
-        add(Lcd.text(this, "Long-press an entry to delete it", 13f, p.dim))
+        add(Lcd.text(this, t("Long-press an entry to delete it"), 13f, p.dim))
     }
 }

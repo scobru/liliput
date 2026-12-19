@@ -5,7 +5,7 @@
 <h1 align="center">Liliput</h1>
 
 <p align="center">
-  A minimalist Android launcher with two distinct styles: <strong>Retro</strong> (Nokia-inspired 8-bit monochrome LCD with built-in 5x7 pixel font) and <strong>Modern</strong> (Blloc Ratio–inspired dark cards, Inter typography, 7 clock styles, categorized Tiles drawer, and digital wellbeing tools).
+  A minimalist Android launcher with a <strong>Blloc Ratio–inspired Modern UI</strong> (Inter typography, rounded cards, 7 clock styles, categorized Tiles drawer, and digital wellbeing tools) plus an optional <strong>Retro terminal mode</strong> (VT323 pixel font, 12x12 pixel glyphs, and Terminal palette).
 </p>
 
 ## Install
@@ -27,18 +27,18 @@ Both are the same app, so one installs over the other and keeps your data.
 
 ## Features
 
-- **Two visual styles (Retro & Modern)**:
-  - **Retro**: VT323 pixel font, 12x12 hand-drawn pixel glyphs, 1px frames, pixel wallpapers, and swipeable Home pages (`TIME / STEPS / ALARM` strip, `TODAY` box, 4-day `WEATHER`, up to 80 pinned apps).
-  - **Modern (Blloc Ratio style)**: `Inter` and `Ratio Light` typography, `#FFFC33` accent, rounded dark cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
-    - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls, `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND, `Suggested` apps, `Pomodoro`, `Pinned`), quick-action chips strip, and a floating pill dock.
-    - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
-    - **Tree (full APK)**: unified Chats and live Notifications view.
-- **Pixel glyphs & icons**: hand-drawn 12x12 glyphs in Retro; in Modern, system app icons (monochrome or colored) alongside Liliput's pixel glyphs and adaptive monochrome icon (`ic_launcher_fg`).
-- **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Home pages and Root widgets in Settings.
-- **Welcome guide** on first start (and in Settings, About): Liliput brand header, **Retro / Modern** style picker with gesture hints, essential first steps (`Home app`, `Screen time & Wellbeing`, `Focus`), and an **Optional · Freenet** section explaining Freenet, Viso, Radica, and Orto.
+- **Modern (Blloc Ratio style) everywhere**: `Inter` and `Ratio Light` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
+  - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls, `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND, `Suggested` apps, `Pomodoro`, `Pinned`), quick-action chips strip, and a floating pill dock.
+  - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
+  - **Tree (full APK)**: unified Chats and live Notifications view.
+- **Retro mode**: optional terminal/retro mode (`Settings, Screen, Retro mode`) that keeps the clean card layout while switching to the `vt323.ttf` pixel font, hand-drawn 12x12 pixel glyphs, and the `Terminal` palette.
+- **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders.
+- **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
+- **Welcome guide** on first start (and in `Settings, About`): Liliput brand header, everyday analogies ("In plain words": Freenet as P2P internet & personal cloud, Viso as Sign in with Google, Orto as Google Workspace, Radica as Instagram/Facebook, Messages & Calls as WhatsApp), and first steps (`Home app`, `Wellbeing`, `Freenet node`, `Identity`, `Focus`).
 - **Focus & Wellbeing**:
   - **Focus code**: chosen apps ask for a random 4-digit code before opening (only from Liliput), with a Focus streak bar from 1 hour to 1 week.
   - **Wellbeing & Detox** (`WellbeingActivity`): daily screen-time goal with warning notification, **Pomodoro** timer (25m focus / 5m break), **Detox Mode** (temporary lockdown allowing only essential apps), **Focus Hours** schedules (require the Focus code for non-essential apps during active windows), and per-app **Daily Timers**.
+- **Native apps**: direct APK download links for the full native **Radica** and **Radica Messenger** Android apps in `Freenet`, `Settings`, `Radica`, and `Messages`.
 - **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from Brave, Chrome or Firefox show up among your apps and on Home.
 - TalkBack accessibility reads all text.
 
@@ -152,7 +152,7 @@ Orto show after **Refresh** or **Sync**.
 
 ### Settings
 
-- Style: **Retro** (pixel font and glyphs) or **Modern** (Blloc Ratio UI with Inter fonts, cards, dock, 7 clock styles, Root widgets order/visibility, 3–5 Tile columns, hidden apps, and one-color or colored app icons).
+- **Retro mode**: optional terminal/retro style (VT323 pixel font, 12x12 pixel glyphs, `Terminal` palette) on top of the Modern Ratio layout (`Clock style`, `Root widgets`, `3–5 Tile columns`, `Hidden apps`, `One color` or `Colored` app icons).
 - 15 palettes (`Light`..`Pocket` plus `Ratio Dark`, `Ratio Focus`, `Ratio Light`, `Ratio Sun`); colors Normal / Inverted / Follow sun; contrast.
 - Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) on Home and lock screen.
 - **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
@@ -215,8 +215,8 @@ cd engine && npm install && npm test && npm run build
 
 ```
 app/src/main/java/com/vibe/retralauncher/
-├── MainActivity.kt      home screen (HOME intent), clock tick, switches Retro/Modern
-├── LcdHome.kt           Retro home layout: header, info strip, today box, grid
+├── MainActivity.kt      home screen (HOME intent), clock tick, Ratio Home
+├── LcdHome.kt           Steps sensor helper and legacy home constants
 ├── RatioHome.kt         Modern (Ratio) home: Tree/Root/Tiles pager, cards, chips, dock
 ├── RatioClock.kt        7 Ratio clock styles (Analog, Flip, Word, Binary, Bar…) & picker
 ├── RatioGraphics.kt     Canvas vector icons, weather curve, sparkline bars, switches
@@ -242,6 +242,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── CallService.kt       calls while they are on: the engine holding the call, ringing; CallActivity is the call screen
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
+├── I18n.kt              JSON dictionary localization (assets/lang/)
 ├── Wallpapers.kt, Weather.kt, Net.kt
 └── SettingsActivity.kt  palette, Ratio & Root widget settings, wallpapers, Identity, backup, about
 ```

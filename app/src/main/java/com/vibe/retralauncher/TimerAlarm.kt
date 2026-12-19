@@ -17,7 +17,7 @@ class TimerAlarm : BroadcastReceiver() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val sound = Sounds.uri(context, R.raw.liliput_timer_bell)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("timer_bell", "Timer", NotificationManager.IMPORTANCE_HIGH).apply {
+            nm.createNotificationChannel(NotificationChannel("timer_bell", context.t("Timer"), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
                 enableVibration(true)
             })
@@ -28,8 +28,8 @@ class TimerAlarm : BroadcastReceiver() {
         }
         val open = PendingIntent.getActivity(context, 0, Intent(context, TimerActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = builder.setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Time's up")
-            .setContentText("Timer finished")
+            .setContentTitle(context.t("Time's up"))
+            .setContentText(context.t("Timer finished"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ALARM)

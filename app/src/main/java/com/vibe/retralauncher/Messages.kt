@@ -41,6 +41,38 @@ object MessagesKey {
     fun export(c: Context): String? = who(c)?.let { if (it.length() == 1) it.getString("sk") else it.toString() }
 }
 
+/** Local search cache of Freenet conversations & loaded messages (no-backup storage). */
+object MessagesCache {
+    private fun file(c: Context) = java.io.File(c.noBackupFilesDir, "freenet_msgs.json")
+
+    @Synchronized fun loadRaw(c: Context, me: String?): JSONObject {
+        if (me == null) return JSONObject()
+        val obj = runCatching { JSONObject(file(c).readText()) }.getOrNull() ?: return JSONObject()
+        return if (obj.optString("me") == me) obj else JSONObject()
+    }
+
+    @Synchronized private fun writeRaw(c: Context, obj: JSONObject) {
+        runCatching { file(c).writeText(obj.toString()) }
+    }
+
+    fun saveConversations(c: Context, me: String?, convs: JSONArray) {
+        if (me == null) return
+        val cur = loadRaw(c, me).put("me", me).put("convs", convs)
+        writeRaw(c, cur)
+    }
+
+    fun saveThread(c: Context, me: String?, peer: String, msgs: JSONArray) {
+        if (me == null) return
+        val cur = loadRaw(c, me).put("me", me)
+        val threads = cur.optJSONObject("threads") ?: JSONObject()
+        val tail = JSONArray()
+        for (i in maxOf(0, msgs.length() - 50) until msgs.length()) tail.put(msgs.getJSONObject(i))
+        threads.put(peer, tail)
+        cur.put("threads", threads)
+        writeRaw(c, cur)
+    }
+}
+
 /**
  * Messages: Radica's encrypted direct messages, with this phone's own key as its number. Liliput and Radica
  * Messenger users can write to each other, and call (CallActivity). New messages arrive when the screen opens or on Refresh.
@@ -80,38 +112,38 @@ class MessagesActivity : LcdScreen() {
     }
 
     private fun setup() {
-        val box = Lcd.box(this, p, "Your number")
-        box.addView(Lcd.wrapped(this, "Messages needs a number: your identity on Freenet. Make one, import a key or use your " +
-            "Viso persona in Settings, Identity.", p.fg))
-        box.addView(Lcd.keyRow(this, p, listOf("Identity"), 15f) { startActivity(Intent(this, IdentityActivity::class.java)) })
+        val box = Lcd.box(this, p, t("Your number"))
+        box.addView(Lcd.wrapped(this, t("Messages needs a number: your identity on Freenet. Make one, import a key or use your " +
+            "Viso persona in Settings, Identity."), p.fg))
+        box.addView(Lcd.keyRow(this, p, listOf(t("Identity")), 15f) { startActivity(Intent(this, IdentityActivity::class.java)) })
         add(box)
     }
 
     private fun home(who: JSONObject) {
         val me = MessagesKey.number(this)!!
-        val mine = Lcd.box(this, p, "Your number")
+        val mine = Lcd.box(this, p, t("Your number"))
         mine.addView(Lcd.wrapped(this, me, p.dim, 14f))
-        mine.addView(Lcd.keyRow(this, p, listOf("Share", "Identity"), 15f) {
-            if (it == "Share") startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "My Liliput number (Radica key): $me"), "Share your number"))
+        mine.addView(Lcd.keyRow(this, p, listOf(t("Share"), t("Identity")), 15f) {
+            if (it == t("Share")) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, t("My Liliput number (Radica key): {0}", me)), t("Share your number")))
             else startActivity(Intent(this, IdentityActivity::class.java))
         })
         add(mine)
 
-        val write = Lcd.box(this, p, "New message")
-        val to = Lcd.input(this, p, "Their number or Radica link")
+        val write = Lcd.box(this, p, t("New message"))
+        val to = Lcd.input(this, p, t("Their number or Radica link"))
         write.addView(to)
-        write.addView(Lcd.keyRow(this, p, listOf("Write"), 15f) {
+        write.addView(Lcd.keyRow(this, p, listOf(t("Write")), 15f) {
             val k = RadicaMath.ownerKey(to.text.toString())
-            if (k == null) toast("Paste a 64-character number") else open(who, k)
+            if (k == null) toast(t("Paste a 64-character number")) else open(who, k)
         })
         add(write)
 
-        val list = Lcd.box(this, p, "Conversations")
+        val list = Lcd.box(this, p, t("Conversations"))
         val convs = conversations
         if (convs == null && busy == null && error == null) root.post { if (busy == null && conversations == null) refresh(who) } // not inside this render
         if (convs != null) {
-            if (convs.length() == 0) list.addView(Lcd.wrapped(this, "No conversations yet.", p.dim))
+            if (convs.length() == 0) list.addView(Lcd.wrapped(this, t("No conversations yet."), p.dim))
             for (i in 0 until convs.length()) {
                 val c = convs.getJSONObject(i)
                 val k = c.getString("peer")
@@ -119,12 +151,13 @@ class MessagesActivity : LcdScreen() {
                 list.addView(Lcd.row(this, p, nameOf(k).take(24), RadicaMath.date(c.optLong("ts")).take(10) + " >") { open(who, k) })
             }
         }
-        list.addView(Lcd.keyRow(this, p, listOf("Refresh"), 15f) { refresh(who) })
+        list.addView(Lcd.keyRow(this, p, listOf(t("Refresh")), 15f) { refresh(who) })
         add(list)
 
         if (calls) {
-            add(Lcd.row(this, p, "Calls & video", ">") { startActivity(Intent(this, CallsActivity::class.java)) })
+            add(Lcd.row(this, p, t("Calls & video"), ">") { startActivity(Intent(this, CallsActivity::class.java)) })
         }
+        add(Lcd.row(this, p, t("Download Radica Messenger (APK)"), ">") { NativeApps.open(this, NativeApps.MESSENGER_APK) })
         status()
     }
 
@@ -134,11 +167,11 @@ class MessagesActivity : LcdScreen() {
         val msgs = threads[k]
         if (msgs == null && busy == null && error == null) root.post { if (busy == null && threads[k] == null) loadThread(who, k) } // not inside this render
         if (msgs != null) {
-            if (msgs.length() == 0) box.addView(Lcd.wrapped(this, "No messages yet. Say hello.", p.dim))
+            if (msgs.length() == 0) box.addView(Lcd.wrapped(this, t("No messages yet. Say hello."), p.dim))
             for (i in maxOf(0, msgs.length() - 50) until msgs.length()) {
                 val m = msgs.getJSONObject(i)
-                val from = if (m.optBoolean("mine")) "me" else nameOf(k)
-                val edited = if (m.optBoolean("edited")) " · edited" else ""
+                val from = if (m.optBoolean("mine")) t("me") else nameOf(k)
+                val edited = if (m.optBoolean("edited")) t(" · edited") else ""
                 // The text is selectable, so its long press copies; the line above it opens the message's actions.
                 box.addView(Lcd.text(this, "$from · ${RadicaMath.date(m.optLong("ts"))}$edited  ⋯", 12f, p.dim).apply {
                     setPadding(0, Lcd.dp(this@MessagesActivity, 8), 0, 0)
@@ -148,17 +181,17 @@ class MessagesActivity : LcdScreen() {
             }
         }
         add(box)
-        val input = Lcd.input(this, p, "Message").apply { setText(draft) }
+        val input = Lcd.input(this, p, t("Message")).apply { setText(draft) }
         field = input
         add(input)
-        if (calls) add(Lcd.keyRow(this, p, listOf("Call", "Video"), 15f) {
-            CallActivity.start(this, k, if (it == "Video") "video" else "audio")
+        if (calls) add(Lcd.keyRow(this, p, listOf(t("Call"), t("Video")), 15f) {
+            CallActivity.start(this, k, if (it == t("Video")) "video" else "audio")
         })
-        add(Lcd.keyRow(this, p, listOf("Send", "Refresh", "More"), 15f) {
+        add(Lcd.keyRow(this, p, listOf(t("Send"), t("Refresh"), t("More")), 15f) {
             draft = input.text.toString()
             when (it) {
-                "Refresh" -> loadThread(who, k)
-                "More" -> conversationMenu(who, k)
+                t("Refresh") -> loadThread(who, k)
+                t("More") -> conversationMenu(who, k)
                 else -> if (draft.isNotBlank() && busy == null) send(who, k, draft)
             }
         })
@@ -210,50 +243,55 @@ class MessagesActivity : LcdScreen() {
         if (threads[k] == null) loadThread(who, k) else render()
     }
 
-    private fun refresh(who: JSONObject) = ask("Reading your inbox…", "conversations", JSONArray().put(who)) { conversations = JSONArray(it) }
+    private fun refresh(who: JSONObject) = ask(t("Reading your inbox…"), "conversations", JSONArray().put(who)) {
+        conversations = JSONArray(it).also { arr -> MessagesCache.saveConversations(this, MessagesKey.number(this), arr) }
+    }
 
-    private fun loadThread(who: JSONObject, k: String) = ask("Reading messages…", "messages", JSONArray().put(who).put(k)) { threads[k] = JSONArray(it) }
+    private fun loadThread(who: JSONObject, k: String) = ask(t("Reading messages…"), "messages", JSONArray().put(who).put(k)) {
+        threads[k] = JSONArray(it).also { arr -> MessagesCache.saveThread(this, MessagesKey.number(this), k, arr) }
+    }
 
     private fun send(who: JSONObject, k: String, text: String) =
-        ask("Sending… (a short proof of work first)", "send", JSONArray().put(who).put(k).put(text)) {
+        ask(t("Sending… (a short proof of work first)"), "send", JSONArray().put(who).put(k).put(text)) {
             draft = ""
             field?.setText("")
-            threads.getOrPut(k) { JSONArray() }.put(JSONObject(it))
+            val arr = threads.getOrPut(k) { JSONArray() }.put(JSONObject(it))
+            MessagesCache.saveThread(this, MessagesKey.number(this), k, arr)
             conversations = null // the list shows this conversation on the next look
         }
 
     private fun messageMenu(who: JSONObject, k: String, m: JSONObject) {
         val id = m.getString("id")
         val mine = m.optBoolean("mine")
-        val items = if (mine) arrayOf("Edit", "Delete for both") else arrayOf("Delete for me")
+        val items = if (mine) arrayOf(t("Edit"), t("Delete for both")) else arrayOf(t("Delete for me"))
         AlertDialog.Builder(this).setItems(items) { _, which ->
             when (items[which]) {
-                "Edit" -> {
-                    val f = Lcd.input(this, p, "Message").apply { setText(m.optString("text")) }
-                    AlertDialog.Builder(this).setTitle("Edit message").setView(f)
-                        .setPositiveButton("Save") { _, _ ->
-                            val t = f.text.toString()
-                            if (t.isNotBlank()) change("Saving the edit…", "edit", JSONArray().put(who).put(k).put(id).put(t), k)
+                t("Edit") -> {
+                    val f = Lcd.input(this, p, t("Message")).apply { setText(m.optString("text")) }
+                    AlertDialog.Builder(this).setTitle(t("Edit message")).setView(f)
+                        .setPositiveButton(t("Save")) { _, _ ->
+                            val txt = f.text.toString()
+                            if (txt.isNotBlank()) change(t("Saving the edit…"), "edit", JSONArray().put(who).put(k).put(id).put(txt), k)
                         }
-                        .setNegativeButton("Cancel", null).show()
+                        .setNegativeButton(t("Cancel"), null).show()
                 }
-                else -> change("Deleting…", "remove", JSONArray().put(who).put(k).put(id), k)
+                else -> change(t("Deleting…"), "remove", JSONArray().put(who).put(k).put(id), k)
             }
         }.show()
     }
 
     private fun conversationMenu(who: JSONObject, k: String) {
-        val items = arrayOf("Clear messages", "Remove conversation")
+        val items = arrayOf(t("Clear messages"), t("Remove conversation"))
         AlertDialog.Builder(this).setItems(items) { _, which ->
             val remove = which == 1
             AlertDialog.Builder(this)
-                .setMessage(if (remove) "Take this conversation off your list? It comes back if ${nameOf(k)} writes again." else
-                    "Hide every message so far, on this number. ${nameOf(k)} still has them.")
+                .setMessage(if (remove) t("Take this conversation off your list? It comes back if {0} writes again.", nameOf(k)) else
+                    t("Hide every message so far, on this number. {0} still has them.", nameOf(k)))
                 .setPositiveButton(items[which]) { _, _ ->
-                    change("Updating…", if (remove) "forget" else "clear", JSONArray().put(who).put(k), k)
+                    change(t("Updating…"), if (remove) "forget" else "clear", JSONArray().put(who).put(k), k)
                     if (remove) { peer = null; field = null }
                 }
-                .setNegativeButton("Cancel", null).show()
+                .setNegativeButton(t("Cancel"), null).show()
         }.show()
     }
 
@@ -275,7 +313,7 @@ class MessagesActivity : LcdScreen() {
 
     private fun fail(e: Throwable) {
         busy = null
-        error = "${e.message}. Is the Freenet node running? (Freenet app, Node)"
+        error = t("{0}. Is the Freenet node running? (Freenet app, Node)", e.message)
         render()
     }
 

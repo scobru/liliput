@@ -43,22 +43,22 @@ abstract class LcdScreen : Activity() {
         ThemeManager.applyWindow(this, p)
         window.decorView.setBackgroundColor(p.bg)
         root.removeAllViews()
-        root.addView(Lcd.header(this, p, screenTitle, headerRight()))
+        root.addView(Lcd.header(this, p, t(screenTitle), headerRight()))
         if (needsNode && nodeUp != true) nodeGate() else build()
     }
 
     private fun nodeGate() {
-        val box = Lcd.box(this, p, "Freenet node")
+        val box = Lcd.box(this, p, t("Freenet node"))
         if (nodeUp == null) {
-            box.addView(Lcd.text(this, "Checking the Freenet node…", 15f, p.dim))
+            box.addView(Lcd.text(this, t("Checking the Freenet node…"), 15f, p.dim))
             return add(box)
         }
         val own = NodeService.available(this)
-        box.addView(Lcd.wrapped(this, "$screenTitle runs on Freenet, and the Freenet node (${FreenetNode.address(this)}) is " +
-            (if (NodeService.running) "still starting. Wait a moment, then Retry." else "not running. " +
-                if (own) "Start Liliput's node, then Retry." else "Start the node on your other computer, then Retry."), p.fg))
-        box.addView(Lcd.keyRow(this, p, if (own && !NodeService.running) listOf("Start node", "Retry") else listOf("Retry"), 15f) { k ->
-            if (k == "Start node") NodeService.start(this)
+        box.addView(Lcd.wrapped(this, t("{0} runs on Freenet, and the Freenet node ({1}) is ", t(screenTitle), FreenetNode.address(this)) +
+            (if (NodeService.running) t("still starting. Wait a moment, then Retry.") else t("not running. ") +
+                if (own) t("Start Liliput's node, then Retry.") else t("Start the node on your other computer, then Retry.")), p.fg))
+        box.addView(Lcd.keyRow(this, p, if (own && !NodeService.running) listOf(t("Start node"), t("Retry")) else listOf(t("Retry")), 15f) { k ->
+            if (k == t("Start node")) NodeService.start(this)
             checkNode(); render()
         })
         add(box)

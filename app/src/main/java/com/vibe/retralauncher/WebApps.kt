@@ -51,35 +51,35 @@ class WebActivity : LcdScreen() {
 
     override fun build() {
         val sites = WebApps.list(this)
-        val box = Lcd.box(this, p, "Web apps")
+        val box = Lcd.box(this, p, t("Web apps"))
         for (i in 0 until sites.length()) {
             val s = sites.getJSONObject(i)
             val name = s.getString("name"); val url = s.getString("url")
             box.addView(Lcd.row(this, p, name.take(26), ">") { startActivity(WebApps.intent(this, name, url)) }.apply {
                 setOnLongClickListener {
-                    Lcd.confirm(this@WebActivity, "Remove $name?") { WebApps.remove(this@WebActivity, WebApps.PREFIX + url); render() }
+                    Lcd.confirm(this@WebActivity, t("Remove {0}?", name)) { WebApps.remove(this@WebActivity, WebApps.PREFIX + url); render() }
                     true
                 }
             })
         }
-        box.addView(Lcd.text(this, if (sites.length() == 0) "No sites yet. Add one below." else "Long-press a site to remove it", 13f, p.dim))
+        box.addView(Lcd.text(this, if (sites.length() == 0) t("No sites yet. Add one below.") else t("Long-press a site to remove it"), 13f, p.dim))
         add(box)
 
-        val addBox = Lcd.box(this, p, "Add a site")
-        val name = Lcd.input(this, p, "Name")
-        val address = Lcd.input(this, p, "Address, e.g. example.com")
+        val addBox = Lcd.box(this, p, t("Add a site"))
+        val name = Lcd.input(this, p, t("Name"))
+        val address = Lcd.input(this, p, t("Address, e.g. example.com"))
         addBox.addView(name)
         addBox.addView(address, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = Lcd.dp(this@WebActivity, 6) })
-        addBox.addView(Lcd.keyRow(this, p, listOf("Add"), 15f) {
+        addBox.addView(Lcd.keyRow(this, p, listOf(t("Add")), 15f) {
             val url = WebMath.url(address.text.toString())
-            if (url == null) { Toast.makeText(this, "Type a web address, e.g. example.com", Toast.LENGTH_SHORT).show(); return@keyRow }
+            if (url == null) { Toast.makeText(this, t("Type a web address, e.g. example.com"), Toast.LENGTH_SHORT).show(); return@keyRow }
             val label = name.text.toString().trim().ifEmpty { WebMath.name(url) }
             val pinned = WebApps.add(this, label, url)
-            Toast.makeText(this, if (pinned) "$label added to Home" else "$label added to Apps (Home is full)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (pinned) t("{0} added to Home", label) else t("{0} added to Apps (Home is full)", label), Toast.LENGTH_SHORT).show()
             render()
         })
-        addBox.addView(Lcd.text(this, "Sites open inside Liliput; links to other sites open in your browser.", 13f, p.dim))
+        addBox.addView(Lcd.text(this, t("Sites open inside Liliput; links to other sites open in your browser."), 13f, p.dim))
         add(addBox)
     }
 }

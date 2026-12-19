@@ -104,20 +104,25 @@ class ChatsActivity : LcdScreen() {
     private var open: String? = null // chat key
     private var draft: EditText? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        open = intent.getStringExtra("chat_key")?.also { ChatStore.markRead(this, it) }
+    }
+
     override fun onResume() { ChatStore.onChange = { render() }; NotifyService.onChange = { render() }; super.onResume() }
     override fun onPause() { ChatStore.onChange = null; NotifyService.onChange = null; super.onPause() }
 
     override fun headerRight(): String {
         val all = ChatStore.load(this)
         val unread = all.keys().asSequence().count { all.getJSONObject(it).optBoolean("unread") }
-        return if (unread > 0) "$unread new" else ""
+        return if (unread > 0) t("{0} new", unread) else ""
     }
 
     override fun build() {
         if (!NotifyService.enabled(this)) {
-            add(Lcd.wrapped(this, "Chats collects the messages of WhatsApp, Telegram, Signal, SMS and other messaging apps " +
-                "from their notifications. It needs notification access. The messages stay on this phone, never in a backup.", p.fg))
-            add(Lcd.keyRow(this, p, listOf("Allow notification access"), 16f) {
+            add(Lcd.wrapped(this, t("Chats collects the messages of WhatsApp, Telegram, Signal, SMS and other messaging apps " +
+                "from their notifications. It needs notification access. The messages stay on this phone, never in a backup."), p.fg))
+            add(Lcd.keyRow(this, p, listOf(t("Allow notification access")), 16f) {
                 Calls.open(this, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             })
             return
@@ -131,19 +136,19 @@ class ChatsActivity : LcdScreen() {
     private fun list(all: JSONObject) {
         open = null; draft = null
         val chats = all.keys().asSequence().map { it to all.getJSONObject(it) }.sortedByDescending { it.second.optLong("last") }.toList()
-        val box = Lcd.box(this, p, "${chats.size} chats")
-        if (chats.isEmpty()) box.addView(Lcd.wrapped(this, "New messages show up here as they arrive. Earlier ones cannot be read.", p.dim))
+        val box = Lcd.box(this, p, t("{0} chats", chats.size))
+        if (chats.isEmpty()) box.addView(Lcd.wrapped(this, t("New messages show up here as they arrive. Earlier ones cannot be read."), p.dim))
         chats.forEach { (k, c) ->
             val last = ChatStore.messages(c).lastOrNull()
             val mark = if (c.optBoolean("unread")) "* " else ""
             box.addView(Lcd.row(this, p, mark + c.optString("title").take(22), Calls.time(this, Date(c.optLong("last")))) {
                 open = k; ChatStore.markRead(this, k); render()
             }.apply { setOnLongClickListener { chatMenu(k, c); true } })
-            box.addView(Lcd.text(this, (label(c.optString("pkg")) + (last?.let { " · ${if (it.from == "me") "me" else it.from}: ${it.text}" } ?: "")).replace('\n', ' ').take(40), 13f, p.dim))
+            box.addView(Lcd.text(this, (label(c.optString("pkg")) + (last?.let { " · ${if (it.from == "me") t("me") else it.from}: ${it.text}" } ?: "")).replace('\n', ' ').take(40), 13f, p.dim))
         }
         add(box)
-        if (chats.isNotEmpty()) add(Lcd.row(this, p, "Clear all chats", "") {
-            Lcd.confirm(this, "Delete every chat Liliput kept? The apps keep theirs.") { ChatStore.clear(this); render() }
+        if (chats.isNotEmpty()) add(Lcd.row(this, p, t("Clear all chats"), "") {
+            Lcd.confirm(this, t("Delete every chat Liliput kept? The apps keep theirs.")) { ChatStore.clear(this); render() }
         })
     }
 
@@ -151,7 +156,7 @@ class ChatsActivity : LcdScreen() {
         val pkg = c.optString("pkg"); val title = c.optString("title")
         val box = Lcd.box(this, p, "${label(pkg)} · $title")
         ChatStore.messages(c).takeLast(50).forEach { m ->
-            box.addView(Lcd.text(this, "${if (m.from == "me") "me" else m.from} · ${Calls.time(this, Date(m.t))}", 12f, p.dim)
+            box.addView(Lcd.text(this, "${if (m.from == "me") t("me") else m.from} · ${Calls.time(this, Date(m.t))}", 12f, p.dim)
                 .apply { setPadding(0, Lcd.dp(this@ChatsActivity, 8), 0, 0) })
             box.addView(Lcd.wrapped(this, m.text, p.fg))
         }
@@ -159,14 +164,14 @@ class ChatsActivity : LcdScreen() {
         val reply = replyTarget(pkg, title)
         if (reply != null) {
             val old = draft?.text?.toString().orEmpty() // a redraw must not drop what is being typed
-            val field = Lcd.input(this, p, "Reply").apply { setText(old) }
+            val field = Lcd.input(this, p, t("Reply")).apply { setText(old) }
             draft = field
             add(field)
         } else draft = null
-        add(Lcd.keyRow(this, p, if (reply != null) listOf("Send", "Open in app") else listOf("Open in app"), 15f) {
-            if (it == "Open in app") openInApp(pkg, title) else draft?.text?.toString()?.takeIf { t -> t.isNotBlank() }?.let { t -> send(reply!!, pkg, title, t) }
+        add(Lcd.keyRow(this, p, if (reply != null) listOf(t("Send"), t("Open in app")) else listOf(t("Open in app")), 15f) {
+            if (it == t("Open in app")) openInApp(pkg, title) else draft?.text?.toString()?.takeIf { txt -> txt.isNotBlank() }?.let { txt -> send(reply!!, pkg, title, txt) }
         })
-        if (reply == null) add(Lcd.text(this, "Reply from here while the app's notification is there and offers a reply.", 13f, p.dim))
+        if (reply == null) add(Lcd.text(this, t("Reply from here while the app's notification is there and offers a reply."), 13f, p.dim))
     }
 
     /** The live notification of this chat with a reply action, if any. */
@@ -189,7 +194,7 @@ class ChatsActivity : LcdScreen() {
         val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, text) })
         val ok = runCatching { action.actionIntent.send(this, 0, intent); true }.getOrDefault(false)
-        if (!ok) return Toast.makeText(this, "The app did not take the reply. Open it to answer.", Toast.LENGTH_LONG).show()
+        if (!ok) return Toast.makeText(this, t("The app did not take the reply. Open it to answer."), Toast.LENGTH_LONG).show()
         draft?.setText("")
         ChatStore.addMine(this, pkg, title, text)
         render()
@@ -202,7 +207,7 @@ class ChatsActivity : LcdScreen() {
 
     private fun chatMenu(k: String, c: JSONObject) {
         AlertDialog.Builder(this).setTitle(c.optString("title"))
-            .setItems(arrayOf("Delete this chat")) { _, _ -> ChatStore.remove(this, k); render() }.show()
+            .setItems(arrayOf(t("Delete this chat"))) { _, _ -> ChatStore.remove(this, k); render() }.show()
     }
 
     private fun label(pkg: String): String =

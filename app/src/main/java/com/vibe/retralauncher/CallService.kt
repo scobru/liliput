@@ -174,8 +174,8 @@ class CallService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val channel = if (incoming) "ring" else "calls"
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("calls", "Calls", NotificationManager.IMPORTANCE_LOW))
-            nm.createNotificationChannel(NotificationChannel("ring", "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
+            nm.createNotificationChannel(NotificationChannel("calls", t("Calls"), NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("ring", t("Incoming calls"), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null) // the service rings itself, until the call is answered or ends
             })
             Notification.Builder(this, channel)
@@ -186,13 +186,13 @@ class CallService : Service() {
             PendingIntent.getService(this, act.length, Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_IMMUTABLE)).build()
         builder.setSmallIcon(R.drawable.ic_launcher).setContentIntent(screen).setOngoing(true)
         when {
-            incoming -> builder.setContentTitle("$name is calling" + if (state.optString("media") == "video") " (video)" else "")
-                .setContentText("Tap to answer").setCategory(Notification.CATEGORY_CALL)
-                .setFullScreenIntent(screen, true).addAction(action("Decline", DECLINE))
-            !idle() -> builder.setContentTitle(if (st == "ringing") "Calling $name…" else "Call with $name")
-                .setContentText("Tap to open the call").setCategory(Notification.CATEGORY_CALL).addAction(action("Hang up", HANGUP))
-            else -> builder.setContentTitle("Liliput calls on")
-                .setContentText(if (background(this)) "Ready for calls" + (if (relay(this)) ", relaying for others when reachable" else "") else "While Calls or Messages is open")
+            incoming -> builder.setContentTitle(if (state.optString("media") == "video") t("{0} is calling (video)", name) else t("{0} is calling", name))
+                .setContentText(t("Tap to answer")).setCategory(Notification.CATEGORY_CALL)
+                .setFullScreenIntent(screen, true).addAction(action(t("Decline"), DECLINE))
+            !idle() -> builder.setContentTitle(if (st == "ringing") t("Calling {0}…", name) else t("Call with {0}", name))
+                .setContentText(t("Tap to open the call")).setCategory(Notification.CATEGORY_CALL).addAction(action(t("Hang up"), HANGUP))
+            else -> builder.setContentTitle(t("Liliput calls on"))
+                .setContentText(if (background(this)) t("Ready for calls") + (if (relay(this)) t(", relaying for others when reachable") else "") else t("While Calls or Messages is open"))
         }
         val n = builder.build()
         if (Build.VERSION.SDK_INT < 29) return startForeground(ID, n)

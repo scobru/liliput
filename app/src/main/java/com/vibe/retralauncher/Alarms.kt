@@ -172,7 +172,7 @@ class AlarmService : Service() {
     private fun goForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("alarm", "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+            nm.createNotificationChannel(NotificationChannel("alarm", t("Alarms"), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null) // the service plays the sound itself, in a loop
             })
             Notification.Builder(this, "alarm")
@@ -184,13 +184,13 @@ class AlarmService : Service() {
         fun action(label: String, act: String, code: Int) = Notification.Action.Builder(null, label,
             PendingIntent.getService(this, code, Intent(this, AlarmService::class.java).setAction(act), PendingIntent.FLAG_IMMUTABLE)).build()
         val n = builder.setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Alarm " + Calls.time(this, Date()))
-            .setContentText("Tap to open")
+            .setContentTitle(t("Alarm {0}", Calls.time(this, Date())))
+            .setContentText(t("Tap to open"))
             .setCategory(Notification.CATEGORY_ALARM)
             .setContentIntent(ringScreen)
             .setFullScreenIntent(ringScreen, true)
-            .addAction(action("Snooze ${Alarms.SNOOZE_MIN} min", SNOOZE, 1))
-            .addAction(action("Stop", STOP, 2))
+            .addAction(action(t("Snooze {0} min", Alarms.SNOOZE_MIN), SNOOZE, 1))
+            .addAction(action(t("Stop"), STOP, 2))
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -242,10 +242,10 @@ class AlarmRingActivity : Activity() {
             val pad = Lcd.dp(this@AlarmRingActivity, 24)
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(Lcd.text(this, "ALARM", 22f, p.dim).apply { centered = true })
+        root.addView(Lcd.text(this, t("ALARM"), 22f, p.dim).apply { centered = true })
         root.addView(Lcd.text(this, Calls.time(this, Date()), 72f, p.fg).apply { centered = true })
-        root.addView(Lcd.keyRow(this, p, listOf("Snooze ${Alarms.SNOOZE_MIN}m"), 26f) { send(AlarmService.SNOOZE) })
-        root.addView(Lcd.keyRow(this, p, listOf("Stop"), 26f) { send(AlarmService.STOP) })
+        root.addView(Lcd.keyRow(this, p, listOf(t("Snooze {0}m", Alarms.SNOOZE_MIN)), 26f) { send(AlarmService.SNOOZE) })
+        root.addView(Lcd.keyRow(this, p, listOf(t("Stop")), 26f) { send(AlarmService.STOP) })
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(done, android.content.IntentFilter(DONE), Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(done, android.content.IntentFilter(DONE))

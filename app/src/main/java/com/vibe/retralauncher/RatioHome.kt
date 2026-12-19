@@ -12,6 +12,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextUtils
@@ -173,10 +174,24 @@ class RatioTilesView(
     private val onOpenSettings: (() -> Unit)? = null
 ) : LinearLayout(activity) {
 
+    private class ContactEntry(val name: String, val detail: String, val radicaKey: String? = null)
+    private class ChatEntry(
+        val chatKey: String,
+        val title: String,
+        val appName: String,
+        val last: Long,
+        val msgs: List<ChatMsg>,
+        val freenetPeer: String? = null
+    )
+
     private var apps: List<AppInfo> = emptyList()
     private var query: String = ""
     private var p = ThemeManager.current(activity)
     private var lastSignature: String = ""
+    private var cachedContacts: List<ContactEntry> = emptyList()
+    private var cachedChats: List<ChatEntry> = emptyList()
+    private var searchCacheAt: Long = 0L
+    private var searchLoading: Boolean = false
     private val listContainer = LinearLayout(activity).apply { orientation = VERTICAL }
     private lateinit var searchInput: EditText
     private lateinit var clearBtn: TextView
@@ -191,6 +206,8 @@ class RatioTilesView(
         p = ThemeManager.current(activity)
         val sig = buildString {
             append(p.bg).append('|').append(p.fg).append('|').append(p.accent).append('|')
+            append(ThemeManager.retro(activity)).append('|')
+            append(I18n.activeCode(activity)).append('|')
             append(ThemeManager.themedIcons(activity)).append('|')
             append(RatioPrefs.tilesColumns(activity)).append('|')
             append(RatioPrefs.hiddenApps(activity).sorted()).append('|')
@@ -214,6 +231,7 @@ class RatioTilesView(
     }
 
     fun focusSearch() {
+        refreshSearchIndex(force = true)
         if (!::searchInput.isInitialized) return
         searchInput.requestFocus()
         searchInput.postDelayed({
@@ -241,7 +259,7 @@ class RatioTilesView(
             LayoutParams(Lcd.dp(activity, 16), Lcd.dp(activity, 16)).apply { marginEnd = Lcd.dp(activity, 10) })
 
         searchInput = EditText(activity).apply {
-            hint = "Search apps…"
+            hint = activity.t("Search apps, contacts, messages…")
             setSingleLine()
             background = null
             typeface = LcdTextView.interLight(activity)
@@ -254,6 +272,7 @@ class RatioTilesView(
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
                     query = s?.toString().orEmpty()
                     clearBtn.visibility = if (query.isNotEmpty()) VISIBLE else GONE
+                    if (query.isNotBlank()) refreshSearchIndex()
                     rebuildList()
                 }
                 override fun afterTextChanged(s: Editable?) {}
@@ -298,9 +317,93 @@ class RatioTilesView(
     }
 
     private fun rebuildShellColors() {
+        searchInput.hint = activity.t("Search apps, contacts, messages…")
         searchInput.setTextColor(p.fg)
         searchInput.setHintTextColor(p.tertiary)
         clearBtn.setTextColor(p.dim)
+    }
+
+    private fun refreshSearchIndex(force: Boolean = false) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (searchLoading || (!force && now - searchCacheAt < 15_000L)) return
+        searchLoading = true
+        val app = activity.applicationContext
+        Net.async({
+            val contacts = ArrayList<ContactEntry>()
+            if (Calls.allowed(app, Manifest.permission.READ_CONTACTS)) {
+                val seen = HashSet<String>()
+                runCatching {
+                    app.contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                        null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val num = c.getString(1)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                            val name = c.getString(0)?.trim()?.takeIf { it.isNotEmpty() } ?: num
+                            val key = "$name|${num.filter { it.isDigit() || it == '+' }}"
+                            if (seen.add(key)) contacts += ContactEntry(name, num)
+                        }
+                    }
+                }
+            }
+            CallLog.savedRadicaPeople(app).forEach { (key, name) ->
+                contacts += ContactEntry(name, RadicaMath.short(key), radicaKey = key)
+            }
+
+            val pm = app.packageManager
+            val allChats = ChatStore.load(app)
+            val chats = allChats.keys().asSequence().mapNotNull { k ->
+                val obj = allChats.optJSONObject(k) ?: return@mapNotNull null
+                val pkg = obj.optString("pkg")
+                val title = obj.optString("title")
+                if (title.isBlank()) return@mapNotNull null
+                val appName = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                ChatEntry(k, title, appName, obj.optLong("last"), ChatStore.messages(obj))
+            }.toMutableList()
+
+            val radicaNames = CallLog.savedRadicaPeople(app).toMap()
+            val freenetCache = MessagesCache.loadRaw(app, MessagesKey.number(app))
+            val convs = freenetCache.optJSONArray("convs") ?: JSONArray()
+            val fThreads = freenetCache.optJSONObject("threads") ?: org.json.JSONObject()
+            val seenPeers = HashSet<String>()
+            for (i in 0 until convs.length()) {
+                val c = convs.optJSONObject(i) ?: continue
+                val peer = c.optString("peer").takeIf { it.isNotBlank() } ?: continue
+                seenPeers += peer
+                val name = c.optString("name").takeIf { it.isNotBlank() } ?: radicaNames[peer] ?: RadicaMath.short(peer)
+                val tArr = fThreads.optJSONArray(peer) ?: JSONArray()
+                val msgs = (0 until tArr.length()).mapNotNull { idx ->
+                    val m = tArr.optJSONObject(idx) ?: return@mapNotNull null
+                    ChatMsg(m.optLong("ts"), if (m.optBoolean("mine")) "me" else name, m.optString("text"))
+                }
+                chats += ChatEntry(peer, name, "Freenet", c.optLong("ts"), msgs, freenetPeer = peer)
+            }
+            fThreads.keys().forEach { peer ->
+                if (peer !in seenPeers) {
+                    val name = radicaNames[peer] ?: RadicaMath.short(peer)
+                    val tArr = fThreads.optJSONArray(peer) ?: JSONArray()
+                    val msgs = (0 until tArr.length()).mapNotNull { idx ->
+                        val m = tArr.optJSONObject(idx) ?: return@mapNotNull null
+                        ChatMsg(m.optLong("ts"), if (m.optBoolean("mine")) "me" else name, m.optString("text"))
+                    }
+                    if (msgs.isNotEmpty()) chats += ChatEntry(peer, name, "Freenet", msgs.last().t, msgs, freenetPeer = peer)
+                }
+            }
+            chats.sortByDescending { it.last }
+
+            contacts to chats
+        }) { res ->
+            searchLoading = false
+            res.onSuccess { (c, ch) ->
+                cachedContacts = c
+                cachedChats = ch
+                searchCacheAt = android.os.SystemClock.elapsedRealtime()
+                if (query.isNotBlank()) rebuildList()
+            }
+        }
     }
 
     private fun rebuildList() {
@@ -312,9 +415,30 @@ class RatioTilesView(
         val visibleApps = apps.filter { it.pkg !in hidden }
             .filter { q.isEmpty() || it.label.lowercase().contains(q) }
 
-        if (visibleApps.isEmpty()) {
+        val contactHits = if (q.isEmpty()) emptyList() else cachedContacts.filter {
+            it.name.lowercase().contains(q) || it.detail.lowercase().contains(q) ||
+                (it.radicaKey?.lowercase()?.contains(q) == true)
+        }.take(8)
+
+        val messageHits = if (q.isEmpty()) emptyList() else cachedChats.mapNotNull { ch ->
+            val msgMatch = ch.msgs.lastOrNull {
+                it.text.lowercase().contains(q) || it.from.lowercase().contains(q)
+            }
+            val titleMatch = ch.title.lowercase().contains(q) || ch.appName.lowercase().contains(q)
+            if (!titleMatch && msgMatch == null) return@mapNotNull null
+            val snippetMsg = msgMatch ?: ch.msgs.lastOrNull()
+            val snippet = if (snippetMsg != null) {
+                val who = if (snippetMsg.from == "me") activity.t("me") else snippetMsg.from
+                "${ch.appName} · $who: ${snippetMsg.text}".replace('\n', ' ')
+            } else ch.appName
+            ch to snippet
+        }.take(8)
+
+        if (visibleApps.isEmpty() && contactHits.isEmpty() && messageHits.isEmpty()) {
             listContainer.addView(TextView(activity).apply {
-                text = if (apps.isEmpty()) "Loading apps…" else "No matching apps"
+                text = if (apps.isEmpty() && q.isEmpty()) activity.t("Loading apps…")
+                else if (q.isNotEmpty()) activity.t("No matching apps, contacts or messages")
+                else activity.t("No matching apps")
                 setTextColor(p.dim)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = LcdTextView.interLight(activity)
@@ -384,6 +508,71 @@ class RatioTilesView(
                 listContainer.addView(grid)
             }
         }
+
+        if (contactHits.isNotEmpty()) {
+            addSearchSection(activity.t("Contacts"), contactHits.size) { box ->
+                contactHits.forEach { c ->
+                    box.addView(Lcd.row(activity, p, c.name.take(24), c.detail.take(16) + " >") {
+                        if (c.radicaKey != null) {
+                            val opts = arrayOf(activity.t("Messages"), activity.t("Voice call"), activity.t("Video call"))
+                            AlertDialog.Builder(activity).setTitle(c.name).setItems(opts) { _, i ->
+                                when (i) {
+                                    0 -> activity.startActivity(Intent(activity, MessagesActivity::class.java).putExtra("peer", c.radicaKey))
+                                    1 -> CallActivity.start(activity, c.radicaKey, "audio")
+                                    else -> CallActivity.start(activity, c.radicaKey, "video")
+                                }
+                            }.show()
+                        } else {
+                            val opts = arrayOf(activity.t("Call"), activity.t("Text"))
+                            AlertDialog.Builder(activity).setTitle("${c.name} · ${c.detail}").setItems(opts) { _, i ->
+                                if (i == 0) Calls.call(activity, c.detail) else Calls.text(activity, c.detail)
+                            }.show()
+                        }
+                    })
+                }
+            }
+        }
+
+        if (messageHits.isNotEmpty()) {
+            addSearchSection(activity.t("Messages"), messageHits.size) { box ->
+                messageHits.forEach { (ch, snippet) ->
+                    val time = Calls.time(activity, Date(ch.last))
+                    val openChat = {
+                        if (ch.freenetPeer != null) {
+                            activity.startActivity(Intent(activity, MessagesActivity::class.java).putExtra("peer", ch.freenetPeer))
+                        } else {
+                            activity.startActivity(Intent(activity, ChatsActivity::class.java).putExtra("chat_key", ch.chatKey))
+                        }
+                    }
+                    box.addView(Lcd.row(activity, p, ch.title.take(24), "$time >") { openChat() })
+                    box.addView(Lcd.text(activity, snippet.take(44), 13f, p.dim).apply {
+                        setPadding(0, 0, 0, Lcd.dp(activity, 4))
+                        setOnClickListener { openChat() }
+                    })
+                }
+            }
+        }
+    }
+
+    private fun addSearchSection(title: String, count: Int, fill: (LinearLayout) -> Unit) {
+        val header = LinearLayout(activity).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Lcd.dp(activity, 6), Lcd.dp(activity, 14), Lcd.dp(activity, 6), Lcd.dp(activity, 6))
+        }
+        header.addView(Lcd.sectionLabel(activity, p, title), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(activity).apply {
+            text = count.toString()
+            setTextColor(p.tertiary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = LcdTextView.interLight(activity)
+        })
+        listContainer.addView(header)
+        val box = Lcd.box(activity, p, null).apply {
+            (layoutParams as MarginLayoutParams).topMargin = 0
+        }
+        fill(box)
+        listContainer.addView(box)
     }
 
     private fun showDrawerMenu() {
@@ -652,6 +841,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private var weatherShowWeek = false
     private var weatherShowHumidity = false
     private var builtPalette: ThemeManager.Palette? = null
+    private var builtRetro: Boolean? = null
+    private var builtLang: String? = null
     private var cachedEvents: List<Pair<String, String>> = emptyList()
     private var cachedEventsAt: Long = 0L
 
@@ -674,10 +865,12 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     fun render(initialApps: List<AppInfo>? = null) {
         if (initialApps != null) apps = initialApps
         p = ThemeManager.current(activity)
+        val retro = ThemeManager.retro(activity)
+        val lang = I18n.activeCode(activity)
         ThemeManager.applyWindow(activity, p)
 
-        // Reuse the pager & Tiles view across onResume when the palette didn't change.
-        if (pager != null && builtPalette == p && rootScrollContent != null) {
+        // Reuse the pager & Tiles view across onResume when palette, retro mode and language didn't change.
+        if (pager != null && builtPalette == p && builtRetro == retro && builtLang == lang && rootScrollContent != null) {
             tilesView?.update(apps)
             if (BuildConfig.NOTIFICATIONS && pager?.currentPage == 0) treeView?.refresh()
             renderRoot()
@@ -686,6 +879,8 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
 
         builtPalette = p
+        builtRetro = retro
+        builtLang = lang
         root.setPadding(0, 0, 0, 0)
         root.background = ColorDrawable(p.bg)
         root.removeAllViews()

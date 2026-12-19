@@ -23,17 +23,17 @@ class IdentityActivity : LcdScreen() {
 
     override fun build() {
         val who = MessagesKey.who(this)
-        val box = Lcd.box(this, p, "Your number")
+        val box = Lcd.box(this, p, t("Your number"))
         if (who == null) {
-            box.addView(Lcd.wrapped(this, "Your number is your identity on Freenet: people write to you with it (Messages, " +
+            box.addView(Lcd.wrapped(this, t("Your number is your identity on Freenet: people write to you with it (Messages, " +
                 "Radica Messenger), your Radica posts carry it, and it encrypts your Freenet backup. Make one on this phone, " +
-                "import a key, or use your Viso persona.", p.fg))
-            box.addView(Lcd.keyRow(this, p, listOf("Create", "Import key", "Viso"), 15f) {
+                "import a key, or use your Viso persona."), p.fg))
+            box.addView(Lcd.keyRow(this, p, listOf(t("Create"), t("Import key"), t("Viso")), 15f) {
                 when (it) {
-                    "Import key" -> importKey()
-                    "Viso" -> visoMenu()
+                    t("Import key") -> importKey()
+                    t("Viso") -> visoMenu()
                     else -> {
-                        busy = "Making your number…"; render()
+                        busy = t("Making your number…"); render()
                         engine.call("newSecret", JSONArray()) { r -> r.onSuccess { s -> adopt(JSONArray("[$s]").getString(0)) }.onFailure(::fail) }
                     }
                 }
@@ -42,43 +42,43 @@ class IdentityActivity : LcdScreen() {
             val me = MessagesKey.number(this)!!
             box.addView(Lcd.wrapped(this, me, p.dim, 14f))
             val kind = when {
-                who.has("cert") -> "Viso persona (signed in with Viso)"
-                who.has("rk") -> "Viso persona (from its seed)"
-                else -> "key made or imported on this phone"
+                who.has("cert") -> t("Viso persona (signed in with Viso)")
+                who.has("rk") -> t("Viso persona (from its seed)")
+                else -> t("key made or imported on this phone")
             }
             box.addView(Lcd.text(this, kind, 13f, p.dim))
-            box.addView(Lcd.row(this, p, "Share my number", ">") {
+            box.addView(Lcd.row(this, p, t("Share my number"), ">") {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "My Liliput number (Radica key): $me"), "Share your number"))
+                    .putExtra(Intent.EXTRA_TEXT, t("My Liliput number (Radica key): {0}", me)), t("Share your number")))
             })
-            box.addView(Lcd.row(this, p, "Copy key (back it up)", ">") { exportKey() })
-            box.addView(Lcd.row(this, p, "Import another key", ">") { importKey() })
-            box.addView(Lcd.row(this, p, "Use a Viso persona", ">") { visoMenu() })
+            box.addView(Lcd.row(this, p, t("Copy key (back it up)"), ">") { exportKey() })
+            box.addView(Lcd.row(this, p, t("Import another key"), ">") { importKey() })
+            box.addView(Lcd.row(this, p, t("Use a Viso persona"), ">") { visoMenu() })
         }
         add(box)
         status()
 
         if (who != null) {
-            val saved = Lcd.box(this, p, "Backup on Freenet")
-            saved.addView(Lcd.wrapped(this, "Liliput's settings and data (as in Settings, Export data), encrypted with your key " +
-                "and kept on Freenet. Restore them on any phone that has this number. The keys are never in it.", p.dim, 14f))
-            saved.addView(Lcd.keyRow(this, p, listOf("Save", "Restore"), 15f) { if (it == "Save") saveBackup(who) else loadBackup(who) })
+            val saved = Lcd.box(this, p, t("Backup on Freenet"))
+            saved.addView(Lcd.wrapped(this, t("Liliput's settings and data (as in Settings, Export data), encrypted with your key " +
+                "and kept on Freenet. Restore them on any phone that has this number. The keys are never in it."), p.dim, 14f))
+            saved.addView(Lcd.keyRow(this, p, listOf(t("Save"), t("Restore")), 15f) { if (it == t("Save")) saveBackup(who) else loadBackup(who) })
             add(saved)
         }
 
         val orto = Lcd.box(this, p, "Orto")
         val id = OrtoKey.id(this)
         orto.addView(Lcd.text(this, when {
-            id == null -> "Not connected"
-            id.has("secret") -> "Connected with Orto's own key"
-            else -> "Connected with your Viso persona"
+            id == null -> t("Not connected")
+            id.has("secret") -> t("Connected with Orto's own key")
+            else -> t("Connected with your Viso persona")
         }, 15f, p.fg))
-        orto.addView(Lcd.row(this, p, if (id == null) "Connect Orto" else "Open Orto", ">") { startActivity(Intent(this, OrtoActivity::class.java)) })
-        if (id != null) orto.addView(Lcd.row(this, p, "Disconnect Orto", ">") {
-            Lcd.confirm(this, "Disconnect Orto on this phone? Your Orto data stays on Freenet.") { OrtoKey.save(this, null); render() }
+        orto.addView(Lcd.row(this, p, if (id == null) t("Connect Orto") else t("Open Orto"), ">") { startActivity(Intent(this, OrtoActivity::class.java)) })
+        if (id != null) orto.addView(Lcd.row(this, p, t("Disconnect Orto"), ">") {
+            Lcd.confirm(this, t("Disconnect Orto on this phone? Your Orto data stays on Freenet.")) { OrtoKey.save(this, null); render() }
         })
         add(orto)
-        add(Lcd.text(this, "Keys stay on this phone: never in Liliput's backup file or in Android's backups.", 13f, p.dim))
+        add(Lcd.text(this, t("Keys stay on this phone: never in Liliput's backup file or in Android's backups."), 13f, p.dim))
     }
 
     private fun status() {
@@ -87,8 +87,8 @@ class IdentityActivity : LcdScreen() {
     }
 
     private fun visoMenu() {
-        AlertDialog.Builder(this).setTitle("Your Viso persona")
-            .setItems(arrayOf("Viso on this phone (seed and personas)", "Sign in with Viso", "Import Viso seed")) { _, which ->
+        AlertDialog.Builder(this).setTitle(t("Your Viso persona"))
+            .setItems(arrayOf(t("Viso on this phone (seed and personas)"), t("Sign in with Viso"), t("Import Viso seed"))) { _, which ->
                 when (which) { 0 -> startActivity(Intent(this, VisoActivity::class.java)); 1 -> visoSignIn(); else -> visoSeed() }
             }
             .show()
@@ -96,26 +96,26 @@ class IdentityActivity : LcdScreen() {
 
     /** Viso's seed makes every persona: Liliput keeps only the chosen persona's keys, never the seed. */
     private fun visoSeed() {
-        val seed = Lcd.input(this, p, "Seed: 64 hex characters")
-        val index = Lcd.input(this, p, "Persona number (0 is the first)").apply {
+        val seed = Lcd.input(this, p, t("Seed: 64 hex characters"))
+        val index = Lcd.input(this, p, t("Persona number (0 is the first)")).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("0")
         }
         val form = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL; addView(seed); addView(index)
         }
-        AlertDialog.Builder(this).setTitle("Import Viso seed")
-            .setMessage("The seed (Viso, Settings, Back up) can make all your personas: anyone who sees it IS you. " +
-                "Liliput keeps only this persona's keys and forgets the seed. Prefer Sign in with Viso when Viso runs on this node.")
+        AlertDialog.Builder(this).setTitle(t("Import Viso seed"))
+            .setMessage(t("The seed (Viso, Settings, Back up) can make all your personas: anyone who sees it IS you. " +
+                "Liliput keeps only this persona's keys and forgets the seed. Prefer Sign in with Viso when Viso runs on this node."))
             .setView(form)
-            .setPositiveButton("Import") { _, _ ->
+            .setPositiveButton(t("Import")) { _, _ ->
                 val n = index.text.toString().toIntOrNull() ?: 0
-                busy = "Reading your persona…"; render()
+                busy = t("Reading your persona…"); render()
                 engine.call("fromVisoSeed", JSONArray().put(seed.text.toString()).put(n)) { r ->
                     seed.setText("")
                     r.onSuccess { s -> keep(JSONObject(s)) }.onFailure(::fail)
                 }
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     /** Opens Viso on the node; it sends the user back to Radica's address with the persona and Radica's key. */
@@ -133,7 +133,7 @@ class IdentityActivity : LcdScreen() {
 
     /** Takes [secret] as this phone's key, once the engine has worked out its number. */
     private fun adopt(secret: String) {
-        busy = "Making your number…"; render()
+        busy = t("Making your number…"); render()
         engine.call("publicOf", JSONArray().put(secret)) { r ->
             busy = null
             r.onSuccess {
@@ -144,56 +144,56 @@ class IdentityActivity : LcdScreen() {
     }
 
     private fun exportKey() {
-        AlertDialog.Builder(this).setTitle("Copy your key?")
-            .setMessage("This key IS your number. Anyone who has it can read your messages, your Freenet backup, and write as you. " +
-                "Keep it somewhere safe (a password manager), never send it to anyone. It is not in Liliput's backup file.")
-            .setPositiveButton("Copy") { _, _ ->
+        AlertDialog.Builder(this).setTitle(t("Copy your key?"))
+            .setMessage(t("This key IS your number. Anyone who has it can read your messages, your Freenet backup, and write as you. " +
+                "Keep it somewhere safe (a password manager), never send it to anyone. It is not in Liliput's backup file."))
+            .setPositiveButton(t("Copy")) { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Liliput key", MessagesKey.export(this)))
-                toast("Key copied. Paste it somewhere safe, then copy something else.")
+                toast(t("Key copied. Paste it somewhere safe, then copy something else."))
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     private fun importKey() {
-        val field = Lcd.input(this, p, "64 hex characters, or a copied Viso identity")
+        val field = Lcd.input(this, p, t("64 hex characters, or a copied Viso identity"))
         val replacing = MessagesKey.secret(this) != null
-        AlertDialog.Builder(this).setTitle("Import a key")
-            .setMessage(if (replacing) "This replaces your current number on this phone. Copy the current key first if you want it back." else
-                "A Liliput key, or the key of a Radica identity (Radica, Identity & keys).")
+        AlertDialog.Builder(this).setTitle(t("Import a key"))
+            .setMessage(if (replacing) t("This replaces your current number on this phone. Copy the current key first if you want it back.") else
+                t("A Liliput key, or the key of a Radica identity (Radica, Identity & keys)."))
             .setView(field)
-            .setPositiveButton("Import") { _, _ ->
+            .setPositiveButton(t("Import")) { _, _ ->
                 val s = field.text.toString().trim()
                 val hex = Regex("[0-9a-f]{64}")
                 val who = if (s.startsWith("{")) runCatching { JSONObject(s) }.getOrNull() else null
                 when {
                     s.lowercase().matches(hex) -> adopt(s.lowercase())
                     who != null && who.optString("sk").matches(hex) && who.optString("persona").matches(hex) -> keep(who)
-                    else -> toast("A key is 64 hex characters")
+                    else -> toast(t("A key is 64 hex characters"))
                 }
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     private fun saveBackup(who: JSONObject) {
-        busy = "Saving on Freenet…"; error = null; render()
+        busy = t("Saving on Freenet…"); error = null; render()
         Net.async({ Backup.toJson(this) }) { r ->
             r.onSuccess { json ->
-                ask("Saving on Freenet… (encrypting, then writing)", "saveBackup", JSONArray().put(who).put(json)) { toast("Backup saved on Freenet") }
+                ask(t("Saving on Freenet… (encrypting, then writing)"), "saveBackup", JSONArray().put(who).put(json)) { toast(t("Backup saved on Freenet")) }
             }.onFailure(::fail)
         }
     }
 
-    private fun loadBackup(who: JSONObject) = ask("Looking for your backup…", "loadBackup", JSONArray().put(who)) { s ->
+    private fun loadBackup(who: JSONObject) = ask(t("Looking for your backup…"), "loadBackup", JSONArray().put(who)) { s ->
         val found = JSONArray("[$s]").optJSONObject(0)
-        if (found == null) toast("No backup on Freenet for this number yet") else AlertDialog.Builder(this)
-            .setMessage("Replace Liliput's settings and data with the backup from ${RadicaMath.date(found.optLong("ts"))}?")
-            .setPositiveButton("Restore") { _, _ ->
+        if (found == null) toast(t("No backup on Freenet for this number yet")) else AlertDialog.Builder(this)
+            .setMessage(t("Replace Liliput's settings and data with the backup from {0}?", RadicaMath.date(found.optLong("ts"))))
+            .setPositiveButton(t("Restore")) { _, _ ->
                 Net.async({ Backup.fromJson(this, found.getString("json")) }) { r ->
-                    toast(if (r.isSuccess) "Restored" else "Restore failed: ${r.exceptionOrNull()?.message}")
+                    toast(if (r.isSuccess) t("Restored") else t("Restore failed: {0}", r.exceptionOrNull()?.message))
                 }
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(t("Cancel"), null).show()
     }
 
     /** One engine call with a status line; [ok] gets the JSON answer. */
@@ -209,7 +209,7 @@ class IdentityActivity : LcdScreen() {
 
     private fun fail(e: Throwable) {
         busy = null
-        error = "${e.message}. Is the Freenet node running? (Freenet app, Node)"
+        error = t("{0}. Is the Freenet node running? (Freenet app, Node)", e.message)
         render()
     }
 

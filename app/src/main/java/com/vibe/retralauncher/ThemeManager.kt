@@ -16,7 +16,7 @@ object ThemeManager {
     private const val KEY_MODE = "color_mode"
     private const val KEY_CONTRAST = "contrast"
     private const val KEY_HIDE_BAR = "hide_bar"
-    private const val KEY_STYLE = "style"
+    private const val KEY_RETRO = "retro_mode"
     private const val KEY_PAGES = "pages"
     private const val KEY_ICONS = "icons"
     const val MAX_PINS = 80 // apps on all Home pages together
@@ -66,14 +66,12 @@ object ThemeManager {
         Palette("Ratio Sun", parse("#FFFFFF"), parse("#0B0B0B"), accent = parse("#FFFC33"))
     )
 
-    /** Retro: VT323, pixel glyphs, 1px borders. Modern: Blloc Ratio aesthetic (Inter font, monochrome + #FFFC33 accent, tiles & dock). */
-    val styles = listOf("Retro", "Modern")
-
     /** Colors: as the theme, swapped, or swapped between sunset and sunrise. */
     val modes = listOf("Normal", "Inverted", "Follow sun")
 
     fun themeIndex(context: Context): Int =
-        prefs(context).getInt(KEY_THEME, 0).coerceIn(0, themes.lastIndex)
+        prefs(context).getInt(KEY_THEME, themes.indexOfFirst { it.name == "Ratio Dark" }.coerceAtLeast(0))
+            .coerceIn(0, themes.lastIndex)
 
     fun mode(context: Context): Int = prefs(context).getInt(KEY_MODE, 0).coerceIn(0, modes.lastIndex)
 
@@ -82,14 +80,15 @@ object ThemeManager {
 
     fun hideBar(context: Context): Boolean = prefs(context).getBoolean(KEY_HIDE_BAR, false)
 
-    fun modern(context: Context): Boolean = prefs(context).getInt(KEY_STYLE, 0) == 1
+    /** Retro terminal mode: VT323 pixel font, pixel glyphs and Terminal colors on top of the Modern card layout. */
+    fun retro(context: Context): Boolean = prefs(context).getBoolean(KEY_RETRO, false)
 
-    /** Modern only: app icons in one color, as the theme (Android's monochrome icon, else grey), or as the apps draw them. */
+    /** App icons in one color (Android monochrome icon, else grey), or as the apps draw them. */
     fun themedIcons(context: Context): Boolean = prefs(context).getBoolean(KEY_ICONS, true)
     fun saveThemedIcons(context: Context, on: Boolean) = put(context) { putBoolean(KEY_ICONS, on) }
 
-    /** Sans text looks larger than VT323 at the same size, so Modern scales every size down. */
-    fun textScale(context: Context): Float = if (modern(context)) 0.8f else 1f
+    /** Sans text looks larger than VT323 at the same size, so the default sans layout scales sizes down. */
+    fun textScale(context: Context): Float = if (retro(context)) 1f else 0.8f
 
     fun current(context: Context): Palette {
         val base = themes[themeIndex(context)]
@@ -107,14 +106,14 @@ object ThemeManager {
     fun saveContrast(context: Context, value: Int) = put(context) { putInt(KEY_CONTRAST, value.coerceIn(1, 5)) }
     fun saveHideBar(context: Context, hide: Boolean) = put(context) { putBoolean(KEY_HIDE_BAR, hide) }
 
-    /** Switching to Modern picks Ratio Dark unless a Ratio palette is already chosen; switching back picks Light if on a Ratio palette. */
-    fun saveStyle(context: Context, style: Int) {
-        put(context) { putInt(KEY_STYLE, style) }
+    /** Switching Retro mode on picks Terminal (unless a non-Ratio palette is already chosen); off returns Ratio Dark from Terminal. */
+    fun saveRetro(context: Context, on: Boolean) {
+        put(context) { putBoolean(KEY_RETRO, on) }
         val name = themes[themeIndex(context)].name
-        if (style == 1 && !name.startsWith("Ratio")) {
+        if (on && name.startsWith("Ratio")) {
+            saveTheme(context, themes.indexOfFirst { it.name == "Terminal" }.coerceAtLeast(0))
+        } else if (!on && name == "Terminal") {
             saveTheme(context, themes.indexOfFirst { it.name == "Ratio Dark" }.coerceAtLeast(0))
-        } else if (style == 0 && name.startsWith("Ratio")) {
-            saveTheme(context, 0)
         }
     }
 
