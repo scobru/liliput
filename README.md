@@ -1,8 +1,12 @@
-# Liliput
+<p align="center">
+  <img src="docs/logo.svg" alt="Liliput logo" width="84" />
+</p>
 
-A minimalist Android launcher with a Nokia-inspired 8-bit monochrome look.
-All text is rendered with a built-in 5x7 pixel font — no external assets or
-font files required.
+<h1 align="center">Liliput</h1>
+
+<p align="center">
+  A minimalist Android launcher with two distinct styles: <strong>Retro</strong> (Nokia-inspired 8-bit monochrome LCD with built-in 5x7 pixel font) and <strong>Modern</strong> (Blloc Ratio–inspired dark cards, Inter typography, 7 clock styles, categorized Tiles drawer, and digital wellbeing tools).
+</p>
 
 ## Install
 
@@ -23,27 +27,20 @@ Both are the same app, so one installs over the other and keeps your data.
 
 ## Features
 
-- **Home**: date, temperature and battery; TIME / STEPS / ALARM strip;
-  TODAY box (calendar events, habits done, next Days entry, unread
-  notifications) and 4-day WEATHER (Open-Meteo, city set in Settings);
-  apps; SETTINGS / APPS.
-- **Pages**: swipe Home sideways (dots show where you are). Each page holds
-  widgets (time/steps/alarm strip, TODAY, WEATHER) and apps in your order,
-  up to 80 apps in all. Long-press an app or a widget, **Move to page…**
-  (or a new page); Settings, Home, Pages and apps lists every page.
-- **Pixel glyphs, not app icons**: hand-drawn 12x12 glyphs matched by name;
-  every mini app has its own (Radica, Orto and Freenet after their logos).
-- **Apps**: search; long-press an app (list or Home) for Add to Home, Focus
-  code, App info and Uninstall; reorder or remove Home apps in Settings.
-- **Welcome guide** on first start: what Liliput and Freenet are, and the first
-  steps (home app, Freenet node, identity, Focus), each marked done; again in
-  Settings, About.
-- **Focus**: chosen apps ask for a random 4-digit code before they open
-  (only when opened from Liliput). A Focus bar on Home fills while you keep
-  them closed, in levels from 1 hour to 1 week; opening one starts it again.
-- **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from
-  Brave, Chrome or Firefox show up among your apps and on Home.
-- VT323 pixel font everywhere; TalkBack reads all text.
+- **Two visual styles (Retro & Modern)**:
+  - **Retro**: VT323 pixel font, 12x12 hand-drawn pixel glyphs, 1px frames, pixel wallpapers, and swipeable Home pages (`TIME / STEPS / ALARM` strip, `TODAY` box, 4-day `WEATHER`, up to 80 pinned apps).
+  - **Modern (Blloc Ratio style)**: `Inter` and `Ratio Light` typography, `#FFFC33` accent, rounded dark cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
+    - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls, `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND, `Suggested` apps, `Pomodoro`, `Pinned`), quick-action chips strip, and a floating pill dock.
+    - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
+    - **Tree (full APK)**: unified Chats and live Notifications view.
+- **Pixel glyphs & icons**: hand-drawn 12x12 glyphs in Retro; in Modern, system app icons (monochrome or colored) alongside Liliput's pixel glyphs and adaptive monochrome icon (`ic_launcher_fg`).
+- **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Home pages and Root widgets in Settings.
+- **Welcome guide** on first start (and in Settings, About): Liliput brand header, **Retro / Modern** style picker with gesture hints, essential first steps (`Home app`, `Screen time & Wellbeing`, `Focus`), and an **Optional · Freenet** section explaining Freenet, Viso, Radica, and Orto.
+- **Focus & Wellbeing**:
+  - **Focus code**: chosen apps ask for a random 4-digit code before opening (only from Liliput), with a Focus streak bar from 1 hour to 1 week.
+  - **Wellbeing & Detox** (`WellbeingActivity`): daily screen-time goal with warning notification, **Pomodoro** timer (25m focus / 5m break), **Detox Mode** (temporary lockdown allowing only essential apps), **Focus Hours** schedules (require the Focus code for non-essential apps during active windows), and per-app **Daily Timers**.
+- **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from Brave, Chrome or Firefox show up among your apps and on Home.
+- TalkBack accessibility reads all text.
 
 ### Mini apps
 
@@ -155,18 +152,14 @@ Orto show after **Refresh** or **Sync**.
 
 ### Settings
 
-- Style: **Retro** (pixel font and glyphs) or **Modern** (system font, app icons,
-  rounded cards, after Samsung's One UI). App icons in one color (Android's
-  monochrome icon, else grey, on the same tile as the mini apps) or colored.
-- 13 palettes (One UI Light and Dark included); colors Normal / Inverted / Follow sun; contrast.
-- Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon,
-  Globe) on Home and lock screen.
+- Style: **Retro** (pixel font and glyphs) or **Modern** (Blloc Ratio UI with Inter fonts, cards, dock, 7 clock styles, Root widgets order/visibility, 3–5 Tile columns, hidden apps, and one-color or colored app icons).
+- 15 palettes (`Light`..`Pocket` plus `Ratio Dark`, `Ratio Focus`, `Ratio Light`, `Ratio Sun`); colors Normal / Inverted / Follow sun; contrast.
+- Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) on Home and lock screen.
+- **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
 - Weather city and unit.
-- **Backup**: export everything Liliput keeps (settings, Home, mini-app data,
-  alarms, presets) to one JSON file, and import it back. The file is not
-  encrypted. Identity can also keep an encrypted copy on Freenet.
+- **Backup**: export everything Liliput keeps (settings, Home, mini-app data, alarms, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
 - **Identity**: your Freenet number, its key, the Freenet backup, Orto.
-- **About**: source code, about me, donation link.
+- **About**: Liliput logo & version, Welcome guide, source code, about me, donation link.
 
 ## Permissions
 
@@ -222,16 +215,22 @@ cd engine && npm install && npm test && npm run build
 
 ```
 app/src/main/java/com/vibe/retralauncher/
-├── MainActivity.kt      home screen (HOME intent), clock tick
-├── LcdHome.kt           home layout: header, info strip, today box, grid
-├── Lcd.kt, LcdTextView.kt, Glyphs.kt   UI builders, VT323 text, 12x12 glyphs
-├── ThemeManager.kt      palettes, pins, SharedPreferences
+├── MainActivity.kt      home screen (HOME intent), clock tick, switches Retro/Modern
+├── LcdHome.kt           Retro home layout: header, info strip, today box, grid
+├── RatioHome.kt         Modern (Ratio) home: Tree/Root/Tiles pager, cards, chips, dock
+├── RatioClock.kt        7 Ratio clock styles (Analog, Flip, Word, Binary, Bar…) & picker
+├── RatioGraphics.kt     Canvas vector icons, weather curve, sparkline bars, switches
+├── RatioManagers.kt     dock, categories, hidden apps, media & quick toggles, icon cache
+├── RatioWellbeing.kt    UsageHelper (cached/async), goals, app timers, Detox, Focus Hours, Pomodoro
+├── RatioLogic.kt        pure Ratio/wellbeing logic, unit-tested (RatioLogicTest.kt)
+├── Lcd.kt, LcdTextView.kt, Glyphs.kt   UI builders, VT323 & Inter fonts, 12x12 glyphs
+├── ThemeManager.kt      15 palettes (LCD + Ratio), styles, pins, SharedPreferences
 ├── AppLoader.kt         system apps + mini apps + browser shortcuts
-├── AppListActivity.kt   app list and search
-├── Focus.kt             launch, long-press menu, Focus code
+├── AppListActivity.kt   app list / Ratio Tiles drawer and search
+├── Focus.kt             launch guards (Detox, timers, Focus Hours, 4-digit code), Home pages
 ├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
 ├── MiniApps.kt          mini app registry and the small ones
-├── MiniLogic.kt         pure logic, unit-tested
+├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)
 ├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
 │   Gallery.kt, Notify.kt, Chats.kt, Sounds.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
@@ -244,7 +243,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── Wallpapers.kt, Weather.kt, Net.kt
-└── SettingsActivity.kt  palette, key sounds, wallpapers, Identity, backup, about
+└── SettingsActivity.kt  palette, Ratio & Root widget settings, wallpapers, Identity, backup, about
 ```
 
 ## Support
@@ -254,9 +253,11 @@ Liliput is free. If it is useful to you, [buy me a coffee](https://buymeacoffee.
 ## Credits
 
 - Forked from [ersanmartini/cool-launcher](https://github.com/ersanmartini/cool-launcher).
+- Modern view design and wellbeing features inspired by [bloedboemmel/ratio-launcher](https://github.com/bloedboemmel/ratio-launcher) (Blloc Ratio).
 - Call node: libp2p-rtc's `rtc-node` Android library (MIT), the `nightly`
   release of the day, fetched by `scripts/fetch-node.sh`.
 - Freenet node: the official [freenet-core](https://github.com/freenet/freenet-core)
   release binary (AGPL-3.0), unmodified, fetched by `scripts/fetch-node.sh`
   (version and SHA-256 there); its source is at that release's tag.
 - `app/src/main/assets/vt323.ttf`: VT323 by Peter Hull, SIL Open Font License 1.1.
+- `app/src/main/assets/fonts/`: Inter & Ratio Light, SIL Open Font License 1.1.
