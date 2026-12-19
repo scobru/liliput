@@ -57,12 +57,23 @@ class WelcomeActivity : LcdScreen() {
         val freenet = Lcd.box(this, p, "Optional · Freenet")
         val node = NodeService.running || FreenetNode.recentlyUp()
         val number = MessagesKey.number(this) != null
-        freenet.addView(Lcd.wrapped(this, "Optional peer-to-peer node for Radica, encrypted Messages, Orto sync and Freenet sites.", p.dim, 13f))
+        freenet.addView(Lcd.wrapped(
+            this,
+            "Freenet is a peer-to-peer network with no central servers (optional — everything else works without it):\n" +
+                "• Viso: your decentralized identity and personas, used to sign in across apps.\n" +
+                "• Radica: plain-text social feed, encrypted Messages and peer-to-peer Calls.\n" +
+                "• Orto: encrypted vault that syncs your Notes, Checklist, Habits and Calendar.",
+            p.dim,
+            13f
+        ))
         freenet.addView(Lcd.row(this, p, "Start the Freenet node", if (node) "done" else "do >") {
             startActivity(Intent(this, FreenetActivity::class.java))
         })
         freenet.addView(Lcd.row(this, p, "Create your identity", if (number) "done" else "do >") {
             startActivity(Intent(this, IdentityActivity::class.java))
+        })
+        freenet.addView(Lcd.row(this, p, "Viso personas", ">") {
+            startActivity(Intent(this, VisoActivity::class.java))
         })
         add(freenet)
 
