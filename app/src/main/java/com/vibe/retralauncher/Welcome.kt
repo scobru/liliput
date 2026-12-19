@@ -20,41 +20,51 @@ class WelcomeActivity : LcdScreen() {
     }
 
     override fun build() {
-        val what = Lcd.box(this, p, "What is Liliput")
-        what.addView(Lcd.wrapped(this, "A home screen for a calmer phone: a pixel screen like an old handset, your apps as " +
-            "small glyphs, and built-in apps (phone, clock, notes, music, radio and more) that work without any account. " +
-            "Focus puts a code in front of the apps that eat your time.", p.fg, 15f))
-        add(what)
+        add(Lcd.brandBadge(this, p, "A calmer home screen"))
 
-        val freenet = Lcd.box(this, p, "And Freenet?")
-        freenet.addView(Lcd.wrapped(this, "Freenet is a network of computers like yours, with no company or server in the " +
-            "middle. A Freenet node on this phone lets Liliput read Radica (a social network), send encrypted Messages, keep " +
-            "Orto notes and calendar, save an encrypted backup and open Freenet sites. It is optional: everything else works " +
-            "without it.", p.fg, 15f))
-        add(freenet)
+        val styleIdx = if (ThemeManager.modern(this)) 1 else 0
+        val look = Lcd.box(this, p, "Style")
+        look.addView(Lcd.keyRow(this, p, ThemeManager.styles.mapIndexed { i, m -> if (i == styleIdx) "[$m]" else m }, 15f) { key ->
+            ThemeManager.saveStyle(this, ThemeManager.styles.indexOf(key.trim('[', ']'))); render()
+        })
+        look.addView(Lcd.wrapped(
+            this,
+            if (styleIdx == 1) "Modern (Ratio): swipe sideways between Home and Apps, long-press the clock for 7 styles, long-press apps for dock and timers."
+            else "Retro (8-bit LCD): pixel font and glyphs, swipe sideways for Home pages, long-press apps for Home and Focus.",
+            p.dim,
+            13f
+        ))
+        add(look)
 
-        val steps = Lcd.box(this, p, "First steps")
+        val steps = Lcd.box(this, p, "Get started")
         val home = isHome()
-        val node = NodeService.running || FreenetNode.recentlyUp()
-        val number = MessagesKey.number(this) != null
+        val usage = UsageHelper.hasPermission(this)
         steps.addView(Lcd.row(this, p, "1 Make Liliput your home", if (home) "done" else "do >") {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose launcher"))
             }
         })
-        steps.addView(Lcd.row(this, p, "2 Start the Freenet node", if (node) "done" else "do >") {
-            startActivity(Intent(this, FreenetActivity::class.java))
+        steps.addView(Lcd.row(this, p, "2 Screen time & Wellbeing", if (usage) "done" else "allow >") {
+            if (usage) startActivity(Intent(this, WellbeingActivity::class.java))
+            else UsageHelper.requestPermission(this)
         })
-        steps.addView(Lcd.text(this, "Freenet, Node, Start: the node runs inside Liliput", 13f, p.dim))
-        steps.addView(Lcd.row(this, p, "3 Create your identity", if (number) "done" else "do >") {
-            startActivity(Intent(this, IdentityActivity::class.java))
-        })
-        steps.addView(Lcd.text(this, "Your number on Freenet; copy its key somewhere safe", 13f, p.dim))
-        steps.addView(Lcd.row(this, p, "4 Lock distracting apps", if (Focus.guarded(this).isNotEmpty()) "done" else "do >") {
+        steps.addView(Lcd.row(this, p, "3 Lock distracting apps", if (Focus.guarded(this).isNotEmpty()) "done" else "do >") {
             startActivity(Intent(this, FocusAppsActivity::class.java))
         })
-        steps.addView(Lcd.text(this, "A bar on Home fills while you keep them closed", 13f, p.dim))
+        steps.addView(Lcd.text(this, "Built-in phone, clock, notes, music and radio work offline with no account.", 13f, p.dim))
         add(steps)
+
+        val freenet = Lcd.box(this, p, "Optional · Freenet")
+        val node = NodeService.running || FreenetNode.recentlyUp()
+        val number = MessagesKey.number(this) != null
+        freenet.addView(Lcd.wrapped(this, "Optional peer-to-peer node for Radica, encrypted Messages, Orto sync and Freenet sites.", p.dim, 13f))
+        freenet.addView(Lcd.row(this, p, "Start the Freenet node", if (node) "done" else "do >") {
+            startActivity(Intent(this, FreenetActivity::class.java))
+        })
+        freenet.addView(Lcd.row(this, p, "Create your identity", if (number) "done" else "do >") {
+            startActivity(Intent(this, IdentityActivity::class.java))
+        })
+        add(freenet)
 
         add(Lcd.keyRow(this, p, listOf("Start"), 20f) { finish() })
         add(Lcd.text(this, "This guide stays in Settings, About", 13f, p.dim))

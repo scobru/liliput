@@ -3,9 +3,11 @@ package com.vibe.retralauncher
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.PorterDuff
 import android.text.InputType
 import android.util.TypedValue
 import android.widget.EditText
+import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -163,4 +165,24 @@ object Lcd {
             .setNegativeButton("Cancel", null)
             .show()
     }
+
+    /** Compact Liliput pixel-person logo row for Welcome and About. */
+    fun brandBadge(context: Context, p: ThemeManager.Palette, subtitle: String? = null): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 4), 0, dp(context, 6))
+            val iconSize = dp(context, 40)
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_launcher_fg)
+                setColorFilter(p.fg, PorterDuff.Mode.SRC_IN)
+                background = border(context, p)
+                contentDescription = "Liliput logo"
+            }, LinearLayout.LayoutParams(iconSize, iconSize).apply { marginEnd = dp(context, 12) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(context, "Liliput", 20f, p.fg))
+                if (!subtitle.isNullOrBlank()) addView(text(context, subtitle, 13f, p.dim))
+            })
+        }
 }
