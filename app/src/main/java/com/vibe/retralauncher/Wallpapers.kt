@@ -13,11 +13,23 @@ import kotlin.random.Random
 
 /** Pixel-art lock screen wallpapers drawn at low resolution in the theme colors, then scaled up crisp. */
 object Wallpapers {
-    val names = listOf("Plain", "Grid", "Skyline", "Moon", "Globe")
+    val names = listOf("Plain", "Grid", "Skyline", "Moon", "Globe", "Custom")
     private const val PIXEL = 12 // screen pixels per art pixel
+
+    fun hasCustom(context: Context): Boolean =
+        !context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("paint_pixels", null).isNullOrEmpty()
+
+    fun saveCustom(context: Context, pixels: IntArray) {
+        context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE)
+            .edit().putString("paint_pixels", PaintMath.encode(pixels)).apply()
+    }
+
+    fun loadCustom(context: Context): IntArray =
+        PaintMath.decode(context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("paint_pixels", null))
 
     /** Art-resolution bitmap (about screen / 12). */
     fun art(context: Context, name: String, p: ThemeManager.Palette): Bitmap {
+        if (name == "Custom" && hasCustom(context)) return customArt(context, p)
         val dm = context.resources.displayMetrics
         val w = maxOf(60, minOf(dm.widthPixels, dm.heightPixels) / PIXEL)
         val h = maxOf(120, maxOf(dm.widthPixels, dm.heightPixels) / PIXEL)
@@ -35,21 +47,41 @@ object Wallpapers {
         return bmp
     }
 
+    fun customArt(context: Context, p: ThemeManager.Palette, pixels: IntArray = loadCustom(context)): Bitmap {
+        val bmp = Bitmap.createBitmap(PaintMath.W, PaintMath.H, Bitmap.Config.ARGB_8888)
+        val colors = intArrayOf(p.bg, p.fg, p.accent, p.dim)
+        val row = IntArray(PaintMath.W)
+        for (y in 0 until PaintMath.H) {
+            for (x in 0 until PaintMath.W) row[x] = colors[PaintMath.get(pixels, x, y)]
+            bmp.setPixels(row, 0, PaintMath.W, 0, y, PaintMath.W, 1)
+        }
+        return bmp
+    }
+
     /** The wallpaper last set with "Lock + home"; Liliput draws it under its own Home screen. */
     private fun homeName(context: Context): String =
         context.getSharedPreferences("wallpaper", Context.MODE_PRIVATE).getString("home", "Plain")!!
 
     /** Home background: the home wallpaper with faint ink, so the text drawn over it stays readable. */
-    fun homeBackground(context: Context, p: ThemeManager.Palette): Drawable =
-        BitmapDrawable(context.resources, art(context, homeName(context), p.copy(fg = ThemeManager.blend(p.fg, p.bg, 0.8f))))
+    fun homeBackground(context: Context, p: ThemeManager.Palette): Drawable {
+        val faint = p.copy(
+            fg = ThemeManager.blend(p.fg, p.bg, 0.8f),
+            accent = ThemeManager.blend(p.accent, p.bg, 0.8f),
+            dim = ThemeManager.blend(p.dim, p.bg, 0.8f)
+        )
+        return BitmapDrawable(context.resources, art(context, homeName(context), faint))
             .apply { paint.isFilterBitmap = false }
+    }
 
     /** Sets the wallpaper (lock screen, optionally home too) off the main thread. */
     fun apply(context: Context, name: String, p: ThemeManager.Palette, alsoHome: Boolean, done: (Result<Unit>) -> Unit) {
         val app = context.applicationContext
         Net.async({
             val small = art(app, name, p)
-            val big = Bitmap.createScaledBitmap(small, small.width * PIXEL, small.height * PIXEL, false)
+            val dm = app.resources.displayMetrics
+            val targetW = if (name == "Custom") maxOf(small.width * PIXEL, dm.widthPixels) else small.width * PIXEL
+            val targetH = if (name == "Custom") maxOf(small.height * PIXEL, dm.heightPixels) else small.height * PIXEL
+            val big = Bitmap.createScaledBitmap(small, targetW, targetH, false)
             val flags = WallpaperManager.FLAG_LOCK or if (alsoHome) WallpaperManager.FLAG_SYSTEM else 0
             WallpaperManager.getInstance(app).setBitmap(big, null, true, flags)
             if (alsoHome) app.getSharedPreferences("wallpaper", Context.MODE_PRIVATE).edit().putString("home", name).apply()

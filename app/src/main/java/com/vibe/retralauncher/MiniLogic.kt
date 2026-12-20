@@ -743,19 +743,19 @@ object RadicaCacheMath {
 
 /** Pure physics, difficulty scaling and collision helpers for the Liliput Run endless runner. */
 object RunnerMath {
-    const val GRAVITY = -2200f
-    const val JUMP_VELOCITY = 790f
-    const val DOUBLE_JUMP_VELOCITY = 700f
+    const val GRAVITY = -1900f
+    const val JUMP_VELOCITY = 800f
+    const val DOUBLE_JUMP_VELOCITY = 720f
     const val FAST_FALL_VELOCITY = -900f
-    const val BASE_SPEED = 290f
-    const val MAX_SPEED = 660f
+    const val BASE_SPEED = 225f
+    const val MAX_SPEED = 520f
 
     enum class ObstacleKind { PIPE, SPIKES, BLOCK, FLYER }
 
     data class Box(val x: Float, val y: Float, val w: Float, val h: Float)
 
     fun speedForScore(score: Int): Float =
-        (BASE_SPEED + score * 0.45f).coerceAtMost(MAX_SPEED)
+        (BASE_SPEED + score * 0.26f).coerceAtMost(MAX_SPEED)
 
     /** Advances vertical position/velocity; [y] is height above ground (>= 0). Returns (nextY, nextVy, landed). */
     fun stepJump(y: Float, vy: Float, dt: Float, gravity: Float = GRAVITY): Triple<Float, Float, Boolean> {
@@ -774,5 +774,274 @@ object RunnerMath {
         val at = a.y + a.h - inset
         if (al >= ar || ab >= at) return false
         return al < b.x + b.w && ar > b.x && ab < b.y + b.h && at > b.y
+    }
+}
+
+/** Pure pixel-grid math and procedural wallpaper generators for Paint. Palette slots: 0=bg, 1=ink, 2=accent, 3=dim. */
+object PaintMath {
+    const val W = 24
+    const val H = 42
+    val generators = listOf("Waves", "Matrix", "Stars", "Circuit", "Kaleidoscope", "Dither")
+
+    fun blank(): IntArray = IntArray(W * H)
+
+    fun get(pixels: IntArray, x: Int, y: Int): Int =
+        if (x in 0 until W && y in 0 until H) pixels[y * W + x].coerceIn(0, 3) else 0
+
+    fun set(pixels: IntArray, x: Int, y: Int, color: Int, mirrorX: Boolean = false, mirrorY: Boolean = false) {
+        val c = color.coerceIn(0, 3)
+        fun plot(px: Int, py: Int) {
+            if (px in 0 until W && py in 0 until H) pixels[py * W + px] = c
+        }
+        plot(x, y)
+        if (mirrorX) plot(W - 1 - x, y)
+        if (mirrorY) plot(x, H - 1 - y)
+        if (mirrorX && mirrorY) plot(W - 1 - x, H - 1 - y)
+    }
+
+    fun floodFill(pixels: IntArray, startX: Int, startY: Int, replacement: Int): IntArray {
+        val out = pixels.copyOf()
+        if (startX !in 0 until W || startY !in 0 until H) return out
+        val target = get(out, startX, startY)
+        val rep = replacement.coerceIn(0, 3)
+        if (target == rep) return out
+        val queue = ArrayDeque<Int>()
+        queue.add(startY * W + startX)
+        while (queue.isNotEmpty()) {
+            val idx = queue.removeFirst()
+            if (out[idx] != target) continue
+            out[idx] = rep
+            val x = idx % W
+            val y = idx / W
+            if (x > 0 && out[idx - 1] == target) queue.add(idx - 1)
+            if (x + 1 < W && out[idx + 1] == target) queue.add(idx + 1)
+            if (y > 0 && out[idx - W] == target) queue.add(idx - W)
+            if (y + 1 < H && out[idx + W] == target) queue.add(idx + W)
+        }
+        return out
+    }
+
+    fun encode(pixels: IntArray): String =
+        CharArray(W * H) { i -> ('0'.code + get(pixels, i % W, i / W)).toChar() }.concatToString()
+
+    fun decode(raw: String?): IntArray {
+        val out = blank()
+        if (raw == null) return out
+        val n = minOf(raw.length, out.size)
+        for (i in 0 until n) out[i] = (raw[i] - '0').coerceIn(0, 3)
+        return out
+    }
+
+    fun generate(kind: String, seed: Int): IntArray {
+        val out = blank()
+        val rng = kotlin.random.Random(seed)
+        when (kind) {
+            "Waves" -> {
+                val ph = rng.nextDouble() * 6.28
+                for (y in 0 until H) for (x in 0 until W) {
+                    val v = kotlin.math.sin(x * 0.45 + y * 0.18 + ph) + kotlin.math.cos(y * 0.35 - ph)
+                    out[y * W + x] = when {
+                        v > 1.05 -> 2
+                        v > 0.35 -> 1
+                        v > -0.35 -> 3
+                        else -> 0
+                    }
+                }
+            }
+            "Matrix" -> {
+                for (x in 0 until W step 2) {
+                    val head = rng.nextInt(H)
+                    val len = rng.nextInt(6, 16)
+                    for (k in 0 until len) {
+                        val y = (head - k + H) % H
+                        out[y * W + x] = if (k == 0) 2 else if (k < 5) 1 else 3
+                    }
+                }
+            }
+            "Stars" -> {
+                for (y in 0 until H) for (x in 0 until W) {
+                    val r = rng.nextInt(100)
+                    out[y * W + x] = when {
+                        r < 3 -> 2
+                        r < 8 -> 1
+                        r < 14 -> 3
+                        else -> 0
+                    }
+                }
+                val mx = rng.nextInt(6, W - 6)
+                val my = rng.nextInt(7, 15)
+                for (dy in -3..3) for (dx in -3..3) {
+                    if (dx * dx + dy * dy <= 9 && (dx - 1) * (dx - 1) + (dy + 1) * (dy + 1) > 5) {
+                        set(out, mx + dx, my + dy, 2)
+                    }
+                }
+            }
+            "Circuit" -> {
+                repeat(12) {
+                    var x = rng.nextInt(W)
+                    var y = rng.nextInt(H)
+                    val color = if (rng.nextInt(4) == 0) 2 else 1
+                    val steps = rng.nextInt(10, 26)
+                    var dx = if (rng.nextBoolean()) 1 else 0
+                    var dy = if (dx == 0) 1 else 0
+                    set(out, x, y, 2)
+                    repeat(steps) { s ->
+                        if (s % 4 == 0 && rng.nextBoolean()) {
+                            dx = if (dx == 0) (if (rng.nextBoolean()) 1 else -1) else 0
+                            dy = if (dx == 0) (if (rng.nextBoolean()) 1 else -1) else 0
+                        }
+                        x = (x + dx).coerceIn(0, W - 1)
+                        y = (y + dy).coerceIn(0, H - 1)
+                        set(out, x, y, if (s == steps - 1) 2 else color)
+                    }
+                    set(out, (x + 1).coerceIn(0, W - 1), y, 3)
+                }
+            }
+            "Kaleidoscope" -> {
+                val halfW = W / 2
+                val halfH = H / 2
+                for (y in 0 until halfH) for (x in 0 until halfW) {
+                    val v = ((x * x + y * y + rng.nextInt(4)) % 7)
+                    val col = when (v) {
+                        0 -> 2
+                        1, 2 -> 1
+                        3 -> 3
+                        else -> 0
+                    }
+                    set(out, x, y, col, mirrorX = true, mirrorY = true)
+                }
+            }
+            else -> {
+                val bayer = arrayOf(
+                    intArrayOf(0, 8, 2, 10),
+                    intArrayOf(12, 4, 14, 6),
+                    intArrayOf(3, 11, 1, 9),
+                    intArrayOf(15, 7, 13, 5)
+                )
+                val shift = rng.nextInt(4)
+                for (y in 0 until H) for (x in 0 until W) {
+                    val grad = (y.toDouble() / (H - 1)) * 16.0
+                    val t = bayer[(y + shift) % 4][(x + shift) % 4].toDouble()
+                    out[y * W + x] = when {
+                        grad > t + 5 -> 2
+                        grad > t -> 1
+                        grad > t - 4 -> 3
+                        else -> 0
+                    }
+                }
+            }
+        }
+        return out
+    }
+}
+
+/** Monophonic 16-step melody synthesizer & cool/random pattern generator. */
+object MelodyMath {
+    const val STEPS = 16
+    const val ROWS = 8
+
+    data class Scale(val name: String, val hz: DoubleArray)
+
+    val scales = listOf(
+        Scale("Pentatonic", doubleArrayOf(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25)),
+        Scale("Minor", doubleArrayOf(220.00, 246.94, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00)),
+        Scale("Hirajoshi", doubleArrayOf(220.00, 246.94, 261.63, 329.63, 349.23, 440.00, 493.88, 523.25)),
+        Scale("Major", doubleArrayOf(261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25))
+    )
+    val waves = listOf("Square", "Pulse", "Soft")
+    val styles = listOf("Arp", "Chill", "Arcade", "Random")
+
+    fun emptySteps(): IntArray = IntArray(STEPS) { -1 }
+
+    fun encodeSteps(steps: IntArray): String =
+        IntArray(STEPS) { i -> steps.getOrElse(i) { -1 }.coerceIn(-1, ROWS - 1) }.joinToString(",")
+
+    fun decodeSteps(raw: String?): IntArray {
+        val out = emptySteps()
+        if (raw.isNullOrBlank()) return out
+        val parts = raw.split(",")
+        for (i in 0 until minOf(STEPS, parts.size)) {
+            out[i] = parts[i].trim().toIntOrNull()?.coerceIn(-1, ROWS - 1) ?: -1
+        }
+        return out
+    }
+
+    fun generate(style: String, seed: Int): IntArray {
+        val rng = kotlin.random.Random(seed)
+        val out = emptySteps()
+        when (style) {
+            "Arp" -> {
+                val root = rng.nextInt(0, 3)
+                val motif = intArrayOf(root, root + 2, root + 4, root + 5)
+                for (i in 0 until STEPS) {
+                    val shift = if ((i / 4) % 2 == 1) 1 else 0
+                    out[i] = if (i % 4 == 3 && rng.nextInt(3) == 0) -1 else (motif[i % 4] + shift).coerceIn(0, ROWS - 1)
+                }
+            }
+            "Chill" -> {
+                var note = rng.nextInt(2, 6)
+                for (i in 0 until STEPS) {
+                    out[i] = if (i % 2 == 0 || rng.nextInt(4) == 0) {
+                        note = (note + rng.nextInt(-2, 3)).coerceIn(0, ROWS - 1)
+                        note
+                    } else -1
+                }
+            }
+            "Arcade" -> {
+                for (i in 0 until STEPS) {
+                    out[i] = when {
+                        i % 4 == 0 -> rng.nextInt(0, 3)
+                        i % 2 == 1 -> rng.nextInt(3, ROWS)
+                        rng.nextBoolean() -> rng.nextInt(2, ROWS - 1)
+                        else -> -1
+                    }
+                }
+            }
+            else -> {
+                for (i in 0 until STEPS) {
+                    out[i] = if (rng.nextInt(10) < 3) -1 else rng.nextInt(0, ROWS)
+                }
+            }
+        }
+        return out
+    }
+
+    fun stepMs(bpm: Int): Int = (60_000 / bpm.coerceIn(70, 200) / 4).coerceAtLeast(60)
+
+    fun notesForSteps(steps: IntArray, scaleIdx: Int, bpm: Int): List<Note> {
+        val hz = scales[scaleIdx.coerceIn(0, scales.lastIndex)].hz
+        val ms = stepMs(bpm)
+        return List(STEPS) { i ->
+            val r = steps.getOrElse(i) { -1 }
+            Note(if (r in 0 until ROWS) hz[r] else 0.0, ms)
+        }
+    }
+
+    fun synthPcm(steps: IntArray, scaleIdx: Int, waveIdx: Int, bpm: Int, volume: Double = 0.28): ShortArray {
+        val notes = notesForSteps(steps, scaleIdx, bpm)
+        val out = ArrayList<Short>()
+        val amp = (Short.MAX_VALUE * volume).toInt()
+        val rate = ToneMath.RATE
+        val wIdx = waveIdx.coerceIn(0, waves.lastIndex)
+        for (n in notes) {
+            val total = rate * n.ms / 1000
+            val gap = if (n.hz == 0.0) total else minOf(total, rate * 14 / 1000)
+            val body = (total - gap).coerceAtLeast(1)
+            for (i in 0 until total) {
+                if (i >= total - gap || n.hz == 0.0) {
+                    out.add(0)
+                } else {
+                    val phase = (i * n.hz / rate) % 1.0
+                    val env = if (wIdx == 2) (1.0 - (i.toDouble() / body) * 0.55) else 1.0
+                    val sample = when (wIdx) {
+                        1 -> if (phase < 0.25) 1.0 else -1.0
+                        2 -> kotlin.math.sin(phase * 2.0 * kotlin.math.PI)
+                        else -> if (phase < 0.5) 1.0 else -1.0
+                    }
+                    out.add((amp * env * sample).toInt().toShort())
+                }
+            }
+        }
+        return out.toShortArray()
     }
 }

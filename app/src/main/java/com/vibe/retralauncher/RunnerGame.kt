@@ -10,18 +10,32 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.random.Random
 
-/** Endless runner mini-game starring the Liliput pixel-person icon. */
+/** Endless runner mini-game starring the Liliput pixel-person icon, with optional Freenet leaderboard. */
 class LiliputRunActivity : LcdScreen() {
     override val screenTitle = "Liliput Run"
     override val scrolls = false
     private var gameView: LiliputRunnerView? = null
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
+    private val engine by engineLazy
+    private var nodeUp = false
+    private var showingBoard = false
+    private var boardLoading = false
+    private var boardError: String? = null
+    private var boardEntries: List<JSONObject> = emptyList()
 
     override fun build() {
-        val view = LiliputRunnerView(this, p).apply {
+        if (showingBoard) {
+            buildLeaderboard()
+            return
+        }
+        val view = LiliputRunnerView(this, p) { newBest -> onNewBest(newBest) }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
@@ -33,22 +47,129 @@ class LiliputRunActivity : LcdScreen() {
         add(Lcd.text(this, t("Tap to jump, tap again in mid-air to double jump"), 13f, p.dim).apply {
             setPadding(0, Lcd.dp(this@LiliputRunActivity, 6), 0, 0)
         })
+        if (nodeUp) {
+            add(Lcd.row(this, p, t("Freenet leaderboard"), ">") {
+                showingBoard = true
+                loadLeaderboard()
+            })
+        }
+    }
+
+    private fun buildLeaderboard() {
+        gameView?.pauseLoop()
+        gameView = null
+        val localBest = getSharedPreferences("mini_apps", MODE_PRIVATE).getInt("runner_best", 0)
+        add(Lcd.keyRow(this, p, listOf(t("Back"), t("Refresh")), 15f) { k ->
+            if (k == t("Back")) { showingBoard = false; render() } else loadLeaderboard()
+        })
+        if (boardLoading) add(Lcd.text(this, t("Reading leaderboard…"), 15f, p.dim))
+        boardError?.let { add(Lcd.wrapped(this, it, p.dim)) }
+
+        val box = Lcd.box(this, p, t("Freenet leaderboard"))
+        if (boardEntries.isEmpty() && !boardLoading) {
+            box.addView(Lcd.wrapped(this, t("No scores on Freenet yet."), p.dim))
+        } else {
+            val me = MessagesKey.number(this)
+            boardEntries.forEachIndexed { idx, row ->
+                val author = row.optString("author")
+                val name = row.optString("name").ifBlank { RadicaMath.short(author) }
+                val prefix = if (author == me) "* " else ""
+                box.addView(Lcd.row(this, p, "${idx + 1}. $prefix${name.take(18)}", "${row.optInt("score")}"))
+            }
+        }
+        add(box)
+
+        val who = MessagesKey.who(this)
+        if (who != null && localBest > 0) {
+            add(Lcd.row(this, p, t("Publish my best ({0})", localBest), ">") {
+                submitBest(who, localBest, quiet = false)
+            })
+        } else if (who == null) {
+            add(Lcd.text(this, t("Set up Identity or Viso to post your score on Freenet."), 13f, p.dim))
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        gameView?.resumeLoop()
+        if (!showingBoard) gameView?.resumeLoop()
+        FreenetNode.probe(this) { up ->
+            if (isDestroyed) return@probe
+            if (up != nodeUp) {
+                nodeUp = up
+                if (!showingBoard && gameView?.isIdle() != false) render()
+                else if (up && !showingBoard) {
+                    // Add the leaderboard row without resetting an active run when possible, or on next render.
+                    render()
+                }
+            }
+        }
     }
 
     override fun onPause() {
         gameView?.pauseLoop()
         super.onPause()
     }
+
+    override fun onDestroy() {
+        if (engineLazy.isInitialized()) engine.release()
+        super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (showingBoard) {
+            showingBoard = false
+            render()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    private fun playerName(): String {
+        val me = MessagesKey.number(this) ?: return ""
+        return VisoVault.personas(this).firstOrNull { it.optString("pk") == me }?.optString("name").orEmpty()
+    }
+
+    private fun onNewBest(score: Int) {
+        if (!nodeUp) return
+        val who = MessagesKey.who(this) ?: return
+        submitBest(who, score, quiet = true)
+    }
+
+    private fun loadLeaderboard() {
+        boardLoading = true; boardError = null; render()
+        engine.call("runnerLeaderboard", JSONArray()) { r ->
+            if (isDestroyed) return@call
+            boardLoading = false
+            r.onSuccess { raw ->
+                val arr = JSONArray(raw)
+                boardEntries = (0 until arr.length()).map { arr.getJSONObject(it) }
+            }.onFailure { boardError = it.message }
+            if (showingBoard) render()
+        }
+    }
+
+    private fun submitBest(who: JSONObject, score: Int, quiet: Boolean) {
+        if (!quiet) { boardLoading = true; boardError = null; render() }
+        engine.call("runnerSubmitScore", JSONArray().put(who).put(score).put(playerName())) { r ->
+            if (isDestroyed) return@call
+            boardLoading = false
+            r.onSuccess { raw ->
+                val arr = JSONArray(raw)
+                boardEntries = (0 until arr.length()).map { arr.getJSONObject(it) }
+                if (!quiet) Toast.makeText(this, t("Score published"), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                if (!quiet) boardError = it.message
+            }
+            if (showingBoard) render()
+        }
+    }
 }
 
 private class LiliputRunnerView(
     context: Context,
-    private val p: ThemeManager.Palette
+    private val p: ThemeManager.Palette,
+    private val onNewBest: (Int) -> Unit
 ) : View(context) {
 
     private enum class State { READY, PLAYING, GAME_OVER }
@@ -137,7 +258,7 @@ private class LiliputRunnerView(
     private val coins = ArrayList<Coin>()
     private val particles = ArrayList<Particle>()
     private val popups = ArrayList<FloatingPopup>()
-    private var nextSpawnDist = 260f
+    private var nextSpawnDist = 280f
     private var groundScroll = 0f
     private var cloudScroll = 0f
     private var downY = 0f
@@ -157,6 +278,8 @@ private class LiliputRunnerView(
             postOnAnimation(this)
         }
     }
+
+    fun isIdle(): Boolean = state != State.PLAYING
 
     fun resumeLoop() {
         if (running) return
@@ -188,7 +311,7 @@ private class LiliputRunnerView(
         coins.clear()
         particles.clear()
         popups.clear()
-        nextSpawnDist = 260f
+        nextSpawnDist = 280f
         triggerJump()
     }
 
@@ -238,12 +361,12 @@ private class LiliputRunnerView(
             jumpsUsed = 0
         }
 
-        // Spawn obstacles & coins
+        // Spawn obstacles & coins with comfortable spacing
         nextSpawnDist -= dx
         if (nextSpawnDist <= 0f) {
             spawnWave(widthDp() + 30f, speed)
-            val minGap = (210f + speed * 0.25f).coerceAtMost(350f)
-            val maxGap = minGap + 150f
+            val minGap = (255f + speed * 0.34f).coerceAtMost(420f)
+            val maxGap = minGap + 170f
             nextSpawnDist = minGap + Random.nextFloat() * (maxGap - minGap)
         }
 
@@ -251,7 +374,7 @@ private class LiliputRunnerView(
         val itObs = obstacles.iterator()
         while (itObs.hasNext()) {
             val o = itObs.next()
-            o.x -= dx * if (o.kind == RunnerMath.ObstacleKind.FLYER) 1.12f else 1f
+            o.x -= dx * if (o.kind == RunnerMath.ObstacleKind.FLYER) 1.08f else 1f
             if (o.x + o.w < -40f) itObs.remove()
         }
 
@@ -290,10 +413,10 @@ private class LiliputRunnerView(
             if (pop.life <= 0f) itPop.remove()
         }
 
-        // Collision check (forgiving inset so near-misses feel fair)
+        // Collision check (generous inset so near-misses feel fair)
         for (o in obstacles) {
             val oBox = RunnerMath.Box(o.x, o.y, o.w, o.h)
-            if (RunnerMath.overlaps(playerBox, oBox, inset = 5f)) {
+            if (RunnerMath.overlaps(playerBox, oBox, inset = 7f)) {
                 state = State.GAME_OVER
                 gameOverAtMs = SystemClock.uptimeMillis()
                 Sounds.back(context)
@@ -301,6 +424,7 @@ private class LiliputRunnerView(
                     bestScore = score
                     newBest = true
                     prefs.edit().putInt("runner_best", bestScore).apply()
+                    onNewBest(bestScore)
                 }
                 break
             }
@@ -309,21 +433,20 @@ private class LiliputRunnerView(
 
     private fun spawnWave(startX: Float, speed: Float) {
         val roll = Random.nextFloat()
-        val canFly = score >= 120
+        val canFly = score >= 250
         val obs = when {
-            canFly && roll < 0.22f -> Obstacle(startX, if (Random.nextBoolean()) 34f else 66f, 34f, 22f, RunnerMath.ObstacleKind.FLYER)
-            roll < 0.50f -> Obstacle(startX, 0f, 30f, 40f + Random.nextFloat() * 14f, RunnerMath.ObstacleKind.PIPE)
-            roll < 0.80f -> Obstacle(startX, 0f, 28f + Random.nextFloat() * 18f, 30f, RunnerMath.ObstacleKind.SPIKES)
-            else -> Obstacle(startX, 0f, 28f, 56f, RunnerMath.ObstacleKind.BLOCK)
+            canFly && roll < 0.16f -> Obstacle(startX, if (Random.nextBoolean()) 38f else 70f, 30f, 20f, RunnerMath.ObstacleKind.FLYER)
+            roll < 0.50f -> Obstacle(startX, 0f, 26f, 32f + Random.nextFloat() * 10f, RunnerMath.ObstacleKind.PIPE)
+            roll < 0.82f -> Obstacle(startX, 0f, 24f + Random.nextFloat() * 14f, 24f, RunnerMath.ObstacleKind.SPIKES)
+            else -> Obstacle(startX, 0f, 24f, 44f, RunnerMath.ObstacleKind.BLOCK)
         }
         obstacles += obs
 
-        if (Random.nextFloat() < 0.55f) {
-            val coinY = if (obs.kind == RunnerMath.ObstacleKind.FLYER) 18f else obs.y + obs.h + 26f
+        if (Random.nextFloat() < 0.6f) {
+            val coinY = if (obs.kind == RunnerMath.ObstacleKind.FLYER) 18f else obs.y + obs.h + 24f
             coins += Coin(startX + obs.w * 0.5f - 8f, coinY, 16f)
-        } else if (speed > 360f && Random.nextFloat() < 0.35f) {
-            // Trailing coin between waves
-            coins += Coin(startX + obs.w + 75f, 32f + Random.nextFloat() * 36f, 16f)
+        } else if (speed > 320f && Random.nextFloat() < 0.35f) {
+            coins += Coin(startX + obs.w + 75f, 30f + Random.nextFloat() * 34f, 16f)
         }
     }
 
@@ -364,13 +487,11 @@ private class LiliputRunnerView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        // Card frame
         canvas.drawRoundRect(0f, 0f, w, h, dp(10f), dp(10f), cardPaint)
         canvas.drawRoundRect(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f), dp(10f), dp(10f), borderPaint)
 
         val groundY = h * 0.78f
 
-        // Distant retro clouds / blocks
         val cloudY1 = groundY - dp(125f)
         val cloudY2 = groundY - dp(165f)
         for (i in -1..3) {
@@ -379,7 +500,6 @@ private class LiliputRunnerView(
             drawCloud(canvas, cx + dp(145f), cloudY2)
         }
 
-        // Ground line + scrolling pebbles
         canvas.drawLine(dp(12f), groundY, w - dp(12f), groundY, groundPaint)
         val stepPx = dp(40f)
         val offsetPx = dp(groundScroll)
@@ -395,7 +515,6 @@ private class LiliputRunnerView(
             idx++
         }
 
-        // Coins
         coins.forEach { c ->
             if (c.collected) return@forEach
             val cx = dp(c.x + c.size * 0.5f)
@@ -407,7 +526,6 @@ private class LiliputRunnerView(
             canvas.drawOval(cx - rw * 0.45f, cy - rh * 0.45f, cx + rw * 0.45f, cy + rh * 0.45f, bgPaint)
         }
 
-        // Obstacles
         obstacles.forEach { o ->
             val left = dp(o.x)
             val bottom = groundY - dp(o.y)
@@ -421,7 +539,6 @@ private class LiliputRunnerView(
             }
         }
 
-        // Particles
         particles.forEach { pt ->
             val sz = dp(3.5f) * (pt.life / 0.35f).coerceIn(0.2f, 1f)
             val px = dp(pt.x)
@@ -429,7 +546,6 @@ private class LiliputRunnerView(
             canvas.drawRect(px - sz, py - sz, px + sz, py + sz, dimPaint)
         }
 
-        // Liliput player icon (feet aligned with groundY - playerY)
         val px = dp(widthDp() * playerXFrac)
         val pSize = dp(playerSizeDp)
         val bob = if (playerY <= 0f && state == State.PLAYING) {
@@ -438,19 +554,16 @@ private class LiliputRunnerView(
         val pBottom = groundY - dp(playerY) - bob
         drawLiliputPlayer(canvas, px, pBottom, pSize)
 
-        // Popups
         popups.forEach { pop ->
             canvas.drawText(pop.text, dp(pop.x + 8f), groundY - dp(pop.y), accentTextPaint)
         }
 
-        // HUD
         val pad = dp(14f)
         hudPaint.textAlign = Paint.Align.LEFT
         canvas.drawText(context.t("SCORE {0}", "%05d".format(score)), pad, pad + dp(18f), hudPaint)
         hudPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText(context.t("BEST {0}", "%05d".format(bestScore)), w - pad, pad + dp(18f), hudPaint)
 
-        // Ready / Game Over overlay
         if (state == State.READY) {
             canvas.drawText(lblTitle, w / 2f, h * 0.36f, titlePaint)
             canvas.drawText(lblTapJump, w / 2f, h * 0.44f, subPaint)
@@ -474,7 +587,6 @@ private class LiliputRunnerView(
     private fun drawLiliputPlayer(canvas: Canvas, left: Float, bottom: Float, size: Float) {
         val icon = liliputIcon
         if (icon != null) {
-            // ic_launcher_fg draws the pixel person inside [30..78] of a 108x108 viewport.
             val full = size * (108f / 48f)
             val inset = full * (30f / 108f)
             val dl = (left - inset).toInt()

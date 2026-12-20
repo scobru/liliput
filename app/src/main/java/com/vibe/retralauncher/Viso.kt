@@ -150,6 +150,17 @@ class VisoActivity : LcdScreen() {
     }
 
     private fun setup() {
+        val activeWho = MessagesKey.who(this)
+        val activePersona = activeWho?.optString("persona").orEmpty()
+        if (activePersona.isNotEmpty()) {
+            val kind = if (activeWho!!.has("cert")) t("Viso persona (signed in with Viso)") else t("Viso persona (from its seed)")
+            val cur = Lcd.box(this, p, t("Identity"))
+            cur.addView(Lcd.row(this, p, "* ${RadicaMath.short(activePersona)}", ">") {
+                startActivity(Intent(this, IdentityActivity::class.java))
+            })
+            cur.addView(Lcd.text(this, kind, 13f, p.dim))
+            add(cur)
+        }
         val box = Lcd.box(this, p, t("Your Viso"))
         box.addView(Lcd.wrapped(this, t("Viso keeps one secret, the seed, and makes from it as many personas as you want: " +
             "separate identities for Radica, Messages, Orto and the Freenet apps. Make a new seed here, or import the one " +
@@ -173,10 +184,20 @@ class VisoActivity : LcdScreen() {
             .setNegativeButton(t("Cancel"), null).show()
     }
 
-    /** Keeps the seed and makes its first persona (index 0: the first one in Viso too). */
+    /** Keeps the seed, makes its first persona (index 0) and links it to Identity and Orto. */
     private fun start(seed: String) {
         VisoVault.saveSeed(this, seed)
-        derive(seed, 0) { who -> save(listOf(JSONObject().put("index", 0).put("name", t("Persona 1")).put("pk", who.getString("persona")))) }
+        derive(seed, 0) { who ->
+            val name = t("Persona 1")
+            val persona = who.getString("persona")
+            val list = listOf(JSONObject().put("index", 0).put("name", name).put("pk", persona))
+            VisoVault.savePersonas(this, list)
+            val current = MessagesKey.number(this)
+            when {
+                current == null || current == persona -> activate(who, name)
+                else -> confirmUse(name) { activate(who, name) }
+            }
+        }
     }
 
     private fun addPersona(name: String) {
@@ -204,20 +225,28 @@ class VisoActivity : LcdScreen() {
     /** Makes the persona Liliput's number and keeps Orto aligned with it. */
     private fun use(o: JSONObject) {
         val seed = VisoVault.seed(this) ?: return toast(t("Could not open the seed"))
-        val go = {
-            derive(seed, o.optInt("index")) { who ->
-                MessagesKey.save(this, who, who.getString("persona"))
-                OrtoKey.syncFromVisoPersona(this, engine, who) {
-                    if (!isDestroyed) {
-                        toast(t("{0} is now your number", o.optString("name")))
-                        render()
-                    }
-                }
+        val name = o.optString("name")
+        val go = { derive(seed, o.optInt("index")) { who -> activate(who, name) } }
+        if (MessagesKey.number(this) == null) go() else confirmUse(name, go)
+    }
+
+    private fun activate(who: JSONObject, name: String) {
+        MessagesKey.save(this, who, who.getString("persona"))
+        OrtoKey.syncFromVisoPersona(this, engine, who) {
+            if (!isDestroyed) {
+                toast(t("{0} is now your number", name))
+                render()
             }
         }
-        if (MessagesKey.number(this) == null) go()
-        else Lcd.confirm(this, t("Use {0} as your number? Messages, Radica and the Freenet backup switch to it; " +
-            "copy the current key first (Identity) if it is not one of these personas.", o.optString("name"))) { go() }
+    }
+
+    private fun confirmUse(name: String, go: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setMessage(t("Use {0} as your number? Messages, Radica and the Freenet backup switch to it; " +
+                "copy the current key first (Identity) if it is not one of these personas.", name))
+            .setPositiveButton(t("Use this persona")) { _, _ -> go() }
+            .setNegativeButton(t("Cancel")) { _, _ -> render() }
+            .show()
     }
 
     private fun derive(seed: String, index: Int, ok: (JSONObject) -> Unit) {
