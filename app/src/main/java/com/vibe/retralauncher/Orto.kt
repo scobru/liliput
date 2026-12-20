@@ -4,7 +4,9 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +41,8 @@ object OrtoKey {
     fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
     fun notes(c: Context): JSONArray? = prefs(c).getString("notes", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
     fun saveNotes(c: Context, list: JSONArray) = prefs(c).edit().putString("notes", list.toString()).apply()
+    fun posts(c: Context): JSONArray? = prefs(c).getString("posts", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+    fun savePosts(c: Context, list: JSONArray) = prefs(c).edit().putString("posts", list.toString()).apply()
 }
 
 /** Shared Orto sync helpers (deleted-soul queue and sync card) for offline-capable mini apps. */
@@ -100,8 +104,8 @@ object OrtoSync {
 }
 
 /**
- * Orto: the notes and calendar of an Orto account, read from and written to its encrypted vault on Freenet, so they
- * are the same here and in Orto. Text only.
+ * Orto: the notes, calendar and public blog of an Orto account, read from and written to its vaults on Freenet,
+ * so they are the same here and in Orto. Text only.
  */
 class OrtoActivity : LcdScreen() {
     override val screenTitle = "Orto"
@@ -111,10 +115,15 @@ class OrtoActivity : LcdScreen() {
     private var tab = "Notes"
     private var notes: JSONArray? = null
     private var events: JSONArray? = null
+    private var posts: JSONArray? = null
     private var notesRefreshed = false
     private var eventsRefreshed = false
+    private var postsRefreshed = false
+    private var blogKey: String? = null
+    private var readingBlog: JSONObject? = null
+    private var readingPost: JSONObject? = null
     private var hydrated = false
-    private var editing: JSONObject? = null // the note or event open in the editor; no "soul" when new
+    private var editing: JSONObject? = null // the note, event or post open in the editor; no "soul" when new
     private val fields = HashMap<String, EditText>()
     private var showPast = false
     private var busy: String? = null
@@ -128,22 +137,40 @@ class OrtoActivity : LcdScreen() {
             hydrated = true
             notes = OrtoKey.notes(this)
             events = OrtoKey.events(this).takeIf { it.length() > 0 }
+            posts = OrtoKey.posts(this)
         }
         val open = editing
         if (open != null) {
-            if (tab == "Notes") noteEditor(id, open) else eventEditor(id, open)
+            when (tab) {
+                "Notes" -> noteEditor(id, open)
+                "Calendar" -> eventEditor(id, open)
+                else -> postEditor(id, open)
+            }
             status()
             return
         }
-        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Refresh")), 15f) {
+        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Blog"), t("Refresh")), 14f) {
             when (it) {
-                t("Refresh") -> reload(id)
+                t("Refresh") -> if (tab == "Blog" && readingBlog != null) openBlog(readingBlog!!.optString("key")) else reload(id)
                 t("Notes") -> { tab = "Notes"; render() }
-                else -> { tab = "Calendar"; render() }
+                t("Calendar") -> { tab = "Calendar"; render() }
+                else -> { tab = "Blog"; render() }
             }
         })
         status()
-        if (tab == "Notes") notesList(id) else calendarList(id)
+        when (tab) {
+            "Notes" -> notesList(id)
+            "Calendar" -> calendarList(id)
+            else -> {
+                val rp = readingPost
+                val rb = readingBlog
+                when {
+                    rp != null -> postReader(rp)
+                    rb != null -> blogReader(rb)
+                    else -> blogHome(id)
+                }
+            }
+        }
         add(Lcd.row(this, p, t("Orto account"), ">") { accountMenu() })
     }
 
@@ -186,7 +213,10 @@ class OrtoActivity : LcdScreen() {
 
     private fun connect(id: JSONObject) {
         OrtoKey.save(this, id)
-        notes = null; events = null; notesRefreshed = false; eventsRefreshed = false; hydrated = false; error = null
+        notes = null; events = null; posts = null
+        notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
+        blogKey = null; readingBlog = null; readingPost = null
+        hydrated = false; error = null
         render()
     }
 
@@ -204,7 +234,11 @@ class OrtoActivity : LcdScreen() {
         }
         items += t("Disconnect Orto on this phone") to {
             Lcd.confirm(this, t("Disconnect? Your Orto data stays on Freenet; connect again to see it here.")) {
-                OrtoKey.save(this, null); notes = null; events = null; notesRefreshed = false; eventsRefreshed = false; hydrated = false; render()
+                OrtoKey.save(this, null)
+                notes = null; events = null; posts = null
+                notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
+                blogKey = null; readingBlog = null; readingPost = null
+                hydrated = false; render()
             }
         }
         val title = when {
@@ -342,6 +376,165 @@ class OrtoActivity : LcdScreen() {
         })
     }
 
+    // ---- blog ----
+
+    private fun blogHome(id: JSONObject) {
+        if (blogKey == null) {
+            engine.call("ortoBlogInfo", JSONArray().put(id)) { r ->
+                r.onSuccess {
+                    if (!isDestroyed) {
+                        blogKey = JSONObject(it).optString("key")
+                        render()
+                    }
+                }
+            }
+        }
+        val list = posts
+        if ((list == null || !postsRefreshed) && busy == null && error == null) {
+            root.post { if (busy == null && (posts == null || !postsRefreshed)) reload(id) }
+        }
+        add(Lcd.row(this, p, t("+ New post"), "") { edit(JSONObject()) })
+        if (list != null) {
+            val box = Lcd.box(this, p, t("{0} posts", list.length()))
+            if (list.length() == 0) box.addView(Lcd.wrapped(this, t("No posts yet."), p.dim))
+            list.objects().forEach { post ->
+                val title = post.optString("title").ifBlank { t("(no title)") }.take(26)
+                val date = OrtoMath.date(post.optLong("createdAt", post.optLong("updatedAt")))
+                box.addView(Lcd.row(this, p, title, "$date >") { edit(post) })
+            }
+            add(box)
+        }
+        blogKey?.takeIf { it.isNotEmpty() }?.let { bk ->
+            add(Lcd.row(this, p, t("Share blog key"), bk.take(10) + "… >") {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Orto blog key", bk))
+                toast(t("Blog key copied"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, bk), t("Share blog key")))
+            })
+        }
+
+        val readBox = Lcd.box(this, p, t("Read a blog"))
+        val keyInput = field("blog_key", t("Blog key or #blog= link"), "")
+        readBox.addView(keyInput)
+        readBox.addView(Lcd.keyRow(this, p, listOf(t("Open blog")), 15f) {
+            val q = keyInput.text.toString().trim()
+            if (q.isEmpty()) toast(t("Paste an Orto blog key")) else openBlog(q)
+        })
+        val saved = load("orto_blogs")
+        if (saved.length() > 0) {
+            saved.objects().forEachIndexed { i, b ->
+                val k = b.optString("key")
+                val lbl = b.optString("label").ifBlank { k.take(12) + "…" }
+                readBox.addView(Lcd.row(this, p, lbl.take(24), k.take(8) + "… >") { openBlog(k) }.apply {
+                    setOnLongClickListener {
+                        Lcd.confirm(this@OrtoActivity, t("Remove {0}?", lbl)) {
+                            saved.remove(i); save("orto_blogs", saved); render()
+                        }
+                        true
+                    }
+                })
+            }
+            readBox.addView(Lcd.text(this, t("Long-press a blog to remove it"), 13f, p.dim))
+        }
+        add(readBox)
+    }
+
+    private fun openBlog(keyOrLink: String) {
+        ask(t("Reading blog…"), "ortoReadBlog", JSONArray().put(keyOrLink)) { raw ->
+            readingBlog = JSONObject(raw)
+            readingPost = null
+            fields.remove("blog_key")
+        }
+    }
+
+    private fun blogReader(blog: JSONObject) {
+        val bk = blog.optString("key")
+        val list = blog.optJSONArray("posts") ?: JSONArray()
+        val saved = load("orto_blogs")
+        val savedIdx = (0 until saved.length()).firstOrNull { saved.getJSONObject(it).optString("key") == bk }
+        add(Lcd.keyRow(this, p, listOf(t("Back"), if (savedIdx == null) t("Follow") else t("Unfollow")), 15f) { k ->
+            if (k == t("Back")) { readingBlog = null; readingPost = null; render() }
+            else if (savedIdx == null) {
+                val alias = list.objects().firstOrNull()?.optString("authorAlias").orEmpty()
+                    .takeIf { it.isNotBlank() && !it.startsWith("fn_") } ?: (bk.take(10) + "…")
+                saved.put(JSONObject().put("key", bk).put("label", alias))
+                save("orto_blogs", saved); toast(t("Saved")); render()
+            } else {
+                saved.remove(savedIdx); save("orto_blogs", saved); toast(t("Removed")); render()
+            }
+        })
+        val box = Lcd.box(this, p, bk.take(16) + "…")
+        if (list.length() == 0) {
+            box.addView(Lcd.wrapped(this, t("No posts found yet."), p.dim))
+        } else {
+            list.objects().forEach { post ->
+                val title = post.optString("title").ifBlank { t("(no title)") }.take(26)
+                val date = OrtoMath.date(post.optLong("createdAt", post.optLong("updatedAt")))
+                box.addView(Lcd.row(this, p, title, "$date >") { readingPost = post; render() })
+            }
+        }
+        add(box)
+    }
+
+    private fun postReader(post: JSONObject) {
+        add(Lcd.keyRow(this, p, listOf(t("Back")), 15f) { readingPost = null; render() })
+        val box = Lcd.box(this, p, post.optString("title").ifBlank { t("(no title)") })
+        val date = OrtoMath.label(post.optLong("createdAt", post.optLong("updatedAt")), false)
+        val tags = post.optString("tags")
+        box.addView(Lcd.text(this, if (tags.isBlank()) date else "$date · $tags", 13f, p.dim))
+        box.addView(Lcd.wrapped(this, post.optString("content"), p.fg).apply {
+            setPadding(0, Lcd.dp(this@OrtoActivity, 8), 0, 0)
+        })
+        add(box)
+    }
+
+    private fun postEditor(id: JSONObject, post: JSONObject) {
+        val title = field("title", t("Title"), post.optString("title"))
+        val tags = field("tags", t("Tags (comma-separated)"), post.optString("tags"))
+        val body = field("content", t("Write a post…"), post.optString("content"), multiline = true)
+        add(title)
+        add(tags.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = Lcd.dp(this@OrtoActivity, 6) }
+        })
+        add(body.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = Lcd.dp(this@OrtoActivity, 6) }
+        })
+        val keys = if (post.has("soul")) listOf(t("Publish"), t("Delete"), t("Cancel")) else listOf(t("Publish"), t("Cancel"))
+        add(Lcd.keyRow(this, p, keys, 15f) { k ->
+            when (k) {
+                t("Cancel") -> close()
+                t("Delete") -> Lcd.confirm(this, t("Delete this post?")) {
+                    val payload = JSONObject().put("soul", post.getString("soul")).put("deleted", true)
+                    ask(t("Deleting…"), "ortoPutPost", JSONArray().put(id).put(payload)) {
+                        toast(t("Deleted"))
+                        editing = null; fields.clear(); posts = null; postsRefreshed = false
+                    }
+                }
+                else -> {
+                    val ttl = title.text.toString().trim()
+                    val cnt = body.text.toString().trim()
+                    if (ttl.isEmpty() && cnt.isEmpty()) toast(t("Write something first"))
+                    else {
+                        val payload = JSONObject()
+                            .put("title", ttl)
+                            .put("content", cnt)
+                            .put("tags", tags.text.toString().trim())
+                            .put("deleted", false)
+                        if (post.has("soul")) payload.put("soul", post.getString("soul"))
+                        if (post.has("createdAt")) payload.put("createdAt", post.getLong("createdAt"))
+                        ask(t("Publishing…"), "ortoPutPost", JSONArray().put(id).put(payload)) {
+                            toast(t("Published"))
+                            editing = null; fields.clear(); posts = null; postsRefreshed = false
+                        }
+                    }
+                }
+            }
+        })
+    }
+
     // ---- shared ----
 
     private fun field(key: String, hint: String, value: String, multiline: Boolean = false): EditText {
@@ -355,6 +548,14 @@ class OrtoActivity : LcdScreen() {
     private fun item(old: JSONObject, value: JSONObject) = JSONObject().put("value", value).apply { old.optString("soul").takeIf { it.isNotEmpty() }?.let { put("soul", it) } }
 
     private fun reload(id: JSONObject) {
+        if (tab == "Blog") {
+            postsRefreshed = true
+            val label = if (posts == null) t("Opening your Orto blog…") else t("Reading Orto…")
+            ask(label, "ortoListPosts", JSONArray().put(id)) {
+                posts = JSONArray(it).also { pList -> OrtoKey.savePosts(this, pList) }
+            }
+            return
+        }
         val coll = if (tab == "Notes") "vault" else "calendar"
         if (coll == "vault") notesRefreshed = true else eventsRefreshed = true
         val label = if (notes == null && events == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
@@ -399,7 +600,12 @@ class OrtoActivity : LcdScreen() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (editing != null) close() else super.onBackPressed()
+        when {
+            editing != null -> close()
+            tab == "Blog" && readingPost != null -> { readingPost = null; render() }
+            tab == "Blog" && readingBlog != null -> { readingBlog = null; render() }
+            else -> super.onBackPressed()
+        }
     }
 
     override fun onDestroy() {

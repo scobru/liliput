@@ -14,9 +14,63 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 export const ORTO_KEY = "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ";
 export const ORTO_PATH = `/v1/contract/web/${ORTO_KEY}/`;
 export const ORTO_SCOPE = `contract/web/${ORTO_KEY}`;
+export const PUBLIC_BLOG_SALT = "6f72746f2d7075626c69632d626c6f67"; // ASCII "orto-public-blog" (16 bytes)
 // shortcut: blake3 of Orto's published web/orto_vault.wasm; if Orto ships new vault code, every vault moves: update it here
 export const VAULT_CODE_HASH = "9dc54994277db1a9add692c946bdbcb0d212e373c60b3c38b5e9a584c6a6ecee";
-const PREFIX = { vault: "vault-", calendar: "cal-", tasks: "task-", habits: "hab-" };
+const PREFIX = { vault: "vault-", calendar: "cal-", tasks: "task-", habits: "hab-", posts: "post-" };
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+export function toBase58(bytes) {
+  const d = [];
+  for (const byte of bytes) {
+    let carry = byte;
+    for (let i = 0; i < d.length; i++) { carry += d[i] << 8; d[i] = carry % 58; carry = (carry / 58) | 0; }
+    while (carry) { d.push(carry % 58); carry = (carry / 58) | 0; }
+  }
+  let out = "";
+  for (const byte of bytes) { if (byte) break; out += "1"; }
+  return out + d.reverse().map((x) => B58[x]).join("");
+}
+
+export function fromBase58(str) {
+  const s = String(str || "").trim();
+  const bytes = [0];
+  for (const c of s) {
+    let carry = B58.indexOf(c);
+    if (carry < 0) throw new Error("Invalid Base58 key");
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) { bytes.push(carry & 0xff); carry >>= 8; }
+  }
+  let zeros = 0;
+  while (zeros < s.length && s[zeros] === "1") zeros++;
+  const hasValue = bytes.length > 1 || bytes[0] !== 0;
+  const out = new Uint8Array(zeros + (hasValue ? bytes.length : 0));
+  if (hasValue) {
+    for (let i = 0; i < bytes.length; i++) out[zeros + i] = bytes[bytes.length - 1 - i];
+  }
+  return out;
+}
+
+export function parseBlogKey(input) {
+  let raw = String(input ?? "").trim();
+  const m = /(?:^|[#&?])\/?blog=([^&#]+)/i.exec(raw);
+  if (m) {
+    raw = decodeURIComponent(m[1]).split("/")[0].trim();
+  }
+  if (HEX64.test(raw.toLowerCase())) {
+    const pubHex = raw.toLowerCase();
+    return { pubHex, key: toBase58(hexToBytes(pubHex)) };
+  }
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,45}$/.test(raw)) {
+    const bytes = fromBase58(raw);
+    if (bytes.length === 32) return { pubHex: bytesToHex(bytes), key: toBase58(bytes) };
+  }
+  throw new Error("Paste an Orto blog key (Base58 or 64 hex)");
+}
 
 /** Orto's deriveKeys: PBKDF2-SHA256 (210000 rounds) of the password, salted with the username. */
 export function deriveKeys(username, password) {
@@ -111,6 +165,89 @@ export async function list(id, coll) {
   return recordsOf(ctx, await getJson(vaultKey(ctx.params)), coll);
 }
 
+export function blogContext(id) {
+  if (id.persona) {
+    if (!HEX64.test(id.sk ?? "") || !HEX64.test(id.persona)) throw new Error("bad Orto identity");
+    return {
+      ownerHex: id.persona,
+      key: toBase58(hexToBytes(id.persona)),
+      params: id.persona + PUBLIC_BLOG_SALT + bytesToHex(enc.encode(ORTO_PATH)),
+      authorAlias: "fn_" + publicOf(id.sk).slice(0, 16),
+      signer: id.signSk ?? id.sk,
+      cert: id.signSk ? null : id.cert ?? null,
+    };
+  }
+  if (!HEX64.test(id.secret ?? "")) throw new Error("An Orto key is 64 hex characters");
+  const { vaultSecret } = deriveKeys("fn_" + publicOf(id.secret).slice(0, 16), id.secret);
+  const ownerHex = publicOf(vaultSecret);
+  return {
+    ownerHex,
+    key: toBase58(hexToBytes(ownerHex)),
+    params: ownerHex + PUBLIC_BLOG_SALT,
+    authorAlias: "fn_" + publicOf(id.secret).slice(0, 16),
+    signer: vaultSecret,
+    cert: null,
+  };
+}
+
+export function blogInfo(id) {
+  const b = blogContext(id);
+  return { key: b.key, pubHex: b.ownerHex };
+}
+
+export function publicPostsOf(states) {
+  const merged = new Map();
+  for (const st of states) {
+    for (const [k, r] of Object.entries(st?.records ?? {})) {
+      if (!k.startsWith("posts:") || !r) continue;
+      const cur = merged.get(k);
+      if (!cur || r.updated_at > cur.updated_at || (r.updated_at === cur.updated_at && String(r.sig || "") > String(cur.sig || ""))) {
+        merged.set(k, r);
+      }
+    }
+  }
+  const out = [];
+  for (const [k, r] of merged) {
+    if (r.deleted) continue;
+    let rec;
+    try { rec = JSON.parse(r.data); } catch { continue; }
+    if (!rec || (!rec.title && !rec.content)) continue;
+    const soul = k.slice(6);
+    out.push({
+      soul,
+      id: rec.id || soul,
+      title: String(rec.title || ""),
+      content: String(rec.content || ""),
+      tags: Array.isArray(rec.tags) ? rec.tags.join(", ") : String(rec.tags || ""),
+      authorAlias: String(rec.authorAlias || ""),
+      createdAt: Number(rec.createdAt) || r.updated_at || 0,
+      updatedAt: r.updated_at || 0,
+    });
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function signedBlogDelta(bctx, post, now = Date.now()) {
+  const soul = post.soul || `post-${now}`;
+  const deleted = !!post.deleted;
+  const data = deleted ? "" : JSON.stringify({
+    id: post.id || soul,
+    title: String(post.title || "").trim(),
+    content: String(post.content || "").trim(),
+    tags: String(post.tags || "").trim(),
+    authorAlias: String(post.authorAlias || bctx.authorAlias).trim().slice(0, 60),
+    authorPub: bctx.authorAlias,
+    createdAt: Number(post.createdAt) || now,
+    deleted: false,
+  });
+  const r = { data, updated_at: now, deleted };
+  const key = `posts:${soul}`;
+  const records = {
+    [key]: { ...r, sig: bytesToHex(ed25519.sign(enc.encode(recordMsg(bctx.params, key, r)), hexToBytes(bctx.signer))), cert: bctx.cert },
+  };
+  return { delta: { records, updated_at: now }, soul };
+}
+
 /** Writes notes or events; a missing vault is created, as Orto does. Returns the souls. */
 export async function put(id, coll, items) {
   checkColl(coll);
@@ -123,4 +260,30 @@ export async function put(id, coll, items) {
     throw e;
   });
   return souls;
+}
+
+export async function listPosts(id) {
+  const bctx = blogContext(id);
+  const state = await getJson(vaultKey(bctx.params));
+  return publicPostsOf([state]);
+}
+
+export async function putPost(id, post) {
+  const bctx = blogContext(id);
+  const { delta, soul } = signedBlogDelta(bctx, post);
+  const key = vaultKey(bctx.params);
+  if (await getJson(key)) await updateJson(key, delta);
+  else await putJson(key, await asset("orto_vault.wasm", VAULT_CODE_HASH), hexToBytes(bctx.params), delta).catch((e) => {
+    if (/already exists|duplicate/i.test(String(e))) return updateJson(key, delta);
+    throw e;
+  });
+  return soul;
+}
+
+export async function readBlog(targetInput) {
+  const { pubHex, key } = parseBlogKey(targetInput);
+  const directParams = pubHex + PUBLIC_BLOG_SALT;
+  const visoParams = pubHex + PUBLIC_BLOG_SALT + bytesToHex(enc.encode(ORTO_PATH));
+  const [vDirect, vViso] = await Promise.all([getJson(vaultKey(directParams)), getJson(vaultKey(visoParams))]);
+  return { key, pubHex, found: !!(vDirect || vViso), posts: publicPostsOf([vDirect, vViso]) };
 }

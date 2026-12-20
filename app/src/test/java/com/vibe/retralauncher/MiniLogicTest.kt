@@ -594,3 +594,38 @@ class RunnerMathTest {
         assertEquals(false, RunnerMath.overlaps(player, high, inset = 4f))
     }
 }
+
+class PaintMathTest {
+    @Test fun encodeDecodeFloodFillAndGenerate() {
+        val grid = PaintMath.blank()
+        PaintMath.set(grid, 2, 3, 2, mirrorX = true)
+        assertEquals(2, PaintMath.get(grid, 2, 3))
+        assertEquals(2, PaintMath.get(grid, PaintMath.W - 3, 3))
+
+        val filled = PaintMath.floodFill(PaintMath.blank(), 0, 0, 1)
+        assertEquals(1, PaintMath.get(filled, PaintMath.W - 1, PaintMath.H - 1))
+
+        val raw = PaintMath.encode(grid)
+        val decoded = PaintMath.decode(raw)
+        assertEquals(2, PaintMath.get(decoded, 2, 3))
+
+        val gen = PaintMath.generate("Circuit", 123)
+        assertEquals(PaintMath.W * PaintMath.H, gen.size)
+        assertTrue(gen.any { it != 0 })
+    }
+}
+
+class MelodyMathTest {
+    @Test fun encodeDecodeGenerateAndSynth() {
+        val steps = MelodyMath.generate("Arp", 42)
+        assertEquals(MelodyMath.STEPS, steps.size)
+        assertTrue(steps.any { it in 0 until MelodyMath.ROWS })
+
+        val roundTrip = MelodyMath.decodeSteps(MelodyMath.encodeSteps(steps))
+        assertEquals(steps.toList(), roundTrip.toList())
+
+        val pcm = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = 1, bpm = 125)
+        assertTrue(pcm.isNotEmpty())
+        assertTrue(pcm.any { it.toInt() != 0 })
+    }
+}

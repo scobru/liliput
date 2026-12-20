@@ -58,6 +58,18 @@ class IdentityActivity : LcdScreen() {
         add(box)
         status()
 
+        if (who == null && VisoVault.hasSeed(this)) {
+            val savedPersonas = VisoVault.personas(this).sortedBy { it.optInt("index") }
+            val visoBox = Lcd.box(this, p, "Viso")
+            savedPersonas.forEach { o ->
+                visoBox.addView(Lcd.row(this, p, o.optString("name").take(20), RadicaMath.short(o.optString("pk")) + " >") {
+                    useLocalVisoPersona(o)
+                })
+            }
+            visoBox.addView(Lcd.row(this, p, t("Open Viso"), ">") { startActivity(Intent(this, VisoActivity::class.java)) })
+            add(visoBox)
+        }
+
         if (who != null) {
             val saved = Lcd.box(this, p, t("Backup on Freenet"))
             saved.addView(Lcd.wrapped(this, t("Liliput's settings and data (as in Settings, Export data), encrypted with your key " +
@@ -87,11 +99,30 @@ class IdentityActivity : LcdScreen() {
     }
 
     private fun visoMenu() {
-        AlertDialog.Builder(this).setTitle(t("Your Viso persona"))
-            .setItems(arrayOf(t("Viso on this phone (seed and personas)"), t("Sign in with Viso"), t("Import Viso seed"))) { _, which ->
-                when (which) { 0 -> startActivity(Intent(this, VisoActivity::class.java)); 1 -> visoSignIn(); else -> visoSeed() }
+        val hasSeed = VisoVault.hasSeed(this)
+        val items = mutableListOf<Pair<String, () -> Unit>>(
+            t("Viso on this phone (seed and personas)") to { startActivity(Intent(this, VisoActivity::class.java)) },
+            t("Sign in with Viso") to { visoSignIn() },
+            t("Import Viso seed") to { visoSeed() }
+        )
+        if (hasSeed) {
+            VisoVault.personas(this).sortedBy { it.optInt("index") }.forEach { o ->
+                val label = "${o.optString("name").take(18)} (${RadicaMath.short(o.optString("pk"))})"
+                items.add(0, label to { useLocalVisoPersona(o) })
             }
+        }
+        AlertDialog.Builder(this).setTitle(t("Your Viso persona"))
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
+    }
+
+    private fun useLocalVisoPersona(o: JSONObject) {
+        val seed = VisoVault.seed(this) ?: return toast(t("Could not open the seed"))
+        busy = t("Making the persona…"); error = null; render()
+        engine.call("fromVisoSeed", JSONArray().put(seed).put(o.optInt("index"))) { r ->
+            if (isDestroyed) return@call
+            r.onSuccess { s -> keep(JSONObject(s)) }.onFailure(::fail)
+        }
     }
 
     /** Viso's seed makes every persona: Liliput keeps only the chosen persona's keys, never the seed. */

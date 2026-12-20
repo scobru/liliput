@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { context, fromPersona, recordMsg, recordsOf, seal, signedDelta, unseal, ORTO_PATH } from "./orto.js";
+import { blogContext, blogInfo, context, fromPersona, parseBlogKey, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, ORTO_PATH } from "./orto.js";
 import { publicOf } from "./identity.js";
 
 // Checked once against Orto's own web/orto.js (deriveKeys, encrypt/decrypt, login + _vaultStart + _vaultFlush).
@@ -61,4 +61,24 @@ test("orto: tasks and habits collections use expected soul prefixes and round-tr
   assert.equal(habits.length, 1);
   assert.equal(habits[0].name, "Meditate");
   assert.deepEqual(habits[0].days, ["2026-12-18"]);
+});
+
+test("orto: public blog params, Base58 key parsing, and signed post round-trip", () => {
+  const personaSk = "22".repeat(32);
+  const id = fromPersona(personaSk);
+  const bctx = blogContext(id);
+  const info = blogInfo(id);
+  assert.equal(info.pubHex, publicOf(personaSk));
+  assert.equal(bctx.params, publicOf(personaSk) + PUBLIC_BLOG_SALT + Buffer.from(ORTO_PATH).toString("hex"));
+  assert.deepEqual(parseBlogKey(info.key), info);
+  assert.deepEqual(parseBlogKey(`https://127.0.0.1:7509/#blog=${info.key}/post-1`), info);
+
+  const { delta, soul } = signedBlogDelta(bctx, { title: "Hello Orto", content: "Body text", tags: "freenet, notes" }, 1766000000000);
+  const [k, r] = Object.entries(delta.records)[0];
+  assert.equal(k, `posts:${soul}`);
+  assert.ok(ed25519.verify(hexToBytes(r.sig), new TextEncoder().encode(recordMsg(bctx.params, k, r)), hexToBytes(publicOf(personaSk))));
+  const posts = publicPostsOf([delta]);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].title, "Hello Orto");
+  assert.equal(posts[0].tags, "freenet, notes");
 });

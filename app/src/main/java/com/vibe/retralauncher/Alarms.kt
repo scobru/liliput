@@ -12,6 +12,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
@@ -117,6 +119,7 @@ class AlarmBootReceiver : BroadcastReceiver() {
 /** Plays the alarm sound in a loop and vibrates until stopped, snoozed or ten minutes pass. */
 class AlarmService : Service() {
     private var player: MediaPlayer? = null
+    private var melodyTrack: AudioTrack? = null
     private val handler = Handler(Looper.getMainLooper())
     private var id = -1
 
@@ -143,18 +146,50 @@ class AlarmService : Service() {
         id = alarmId
         ringing = true
         goForeground()
-        player?.release()
-        player = runCatching {
-            MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                setDataSource(this@AlarmService, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
-                isLooping = true
-                prepare()
-                start()
-            }
-        }.getOrNull()
+        player?.release(); player = null
+        melodyTrack?.let { runCatching { it.stop(); it.release() } }
+        melodyTrack = null
+
+        val customPcm = MelodyStore.alarmPcm(this)
+        if (customPcm != null) {
+            melodyTrack = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(ToneMath.RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(customPcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build().apply {
+                        write(customPcm, 0, customPcm.size)
+                        setLoopPoints(0, customPcm.size, -1)
+                        play()
+                    }
+            }.getOrNull()
+        }
+
+        if (melodyTrack == null) {
+            player = runCatching {
+                MediaPlayer().apply {
+                    setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    setDataSource(this@AlarmService, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                    isLooping = true
+                    prepare()
+                    start()
+                }
+            }.getOrNull()
+        }
         vibrator()?.let { v ->
             val pattern = longArrayOf(0, 800, 600)
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
@@ -201,6 +236,7 @@ class AlarmService : Service() {
         ringing = false
         handler.removeCallbacksAndMessages(null)
         player?.release(); player = null
+        melodyTrack?.let { runCatching { it.stop(); it.release() } }; melodyTrack = null
         vibrator()?.cancel()
         @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
@@ -210,6 +246,7 @@ class AlarmService : Service() {
     override fun onDestroy() {
         ringing = false
         player?.release(); player = null
+        melodyTrack?.let { runCatching { it.stop(); it.release() } }; melodyTrack = null
         vibrator()?.cancel()
         super.onDestroy()
     }
