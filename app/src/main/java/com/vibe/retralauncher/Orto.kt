@@ -4,7 +4,9 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -413,7 +415,7 @@ class OrtoActivity : LcdScreen() {
         }
 
         val readBox = Lcd.box(this, p, t("Read a blog"))
-        val keyInput = field("blog_key", t("Blog key or #blog= link"))
+        val keyInput = field("blog_key", t("Blog key or #blog= link"), "")
         readBox.addView(keyInput)
         readBox.addView(Lcd.keyRow(this, p, listOf(t("Open blog")), 15f) {
             val q = keyInput.text.toString().trim()

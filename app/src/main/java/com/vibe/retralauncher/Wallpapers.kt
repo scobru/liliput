@@ -66,8 +66,7 @@ object Wallpapers {
     fun homeBackground(context: Context, p: ThemeManager.Palette): Drawable {
         val faint = p.copy(
             fg = ThemeManager.blend(p.fg, p.bg, 0.8f),
-            accent = ThemeManager.blend(p.accent, p.bg, 0.8f),
-            dim = ThemeManager.blend(p.dim, p.bg, 0.8f)
+            accent = ThemeManager.blend(p.accent, p.bg, 0.8f)
         )
         return BitmapDrawable(context.resources, art(context, homeName(context), faint))
             .apply { paint.isFilterBitmap = false }
