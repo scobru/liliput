@@ -617,15 +617,29 @@ class PaintMathTest {
 
 class MelodyMathTest {
     @Test fun encodeDecodeGenerateAndSynth() {
-        val steps = MelodyMath.generate("Arp", 42)
-        assertEquals(MelodyMath.STEPS, steps.size)
-        assertTrue(steps.any { it in 0 until MelodyMath.ROWS })
+        for (style in MelodyMath.styles) {
+            val generated = MelodyMath.generate(style, 42)
+            assertEquals(MelodyMath.STEPS, generated.size)
+            assertTrue(generated.all { it in -1 until MelodyMath.ROWS })
+            assertTrue(generated.any { it in 0 until MelodyMath.ROWS })
+        }
 
+        val steps = MelodyMath.generate("Lullaby", 42)
         val roundTrip = MelodyMath.decodeSteps(MelodyMath.encodeSteps(steps))
         assertEquals(steps.toList(), roundTrip.toList())
 
-        val pcm = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = 1, bpm = 125)
-        assertTrue(pcm.isNotEmpty())
-        assertTrue(pcm.any { it.toInt() != 0 })
+        for (wIdx in MelodyMath.waves.indices) {
+            val pcmEcho = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = wIdx, bpm = 110, echo = true)
+            assertTrue(pcmEcho.isNotEmpty())
+            assertTrue(pcmEcho.any { it.toInt() != 0 })
+            val pcmDry = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = wIdx, bpm = 110, echo = false)
+            assertEquals(pcmEcho.size, pcmDry.size)
+            assertTrue(pcmDry.any { it.toInt() != 0 })
+        }
+
+        val notePcm = MelodyMath.synthSingleNote(440.0, waveIdx = 0, echo = true)
+        assertTrue(notePcm.isNotEmpty())
+        assertTrue(notePcm.any { it.toInt() != 0 })
+        assertEquals(0, MelodyMath.synthSingleNote(0.0, waveIdx = 0).size)
     }
 }

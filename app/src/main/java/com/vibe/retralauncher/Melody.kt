@@ -16,8 +16,6 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Persistent saved melodies and optional active custom alarm tune. */
 object MelodyStore {
@@ -31,7 +29,8 @@ object MelodyStore {
         val steps: IntArray,
         val scaleIdx: Int,
         val waveIdx: Int,
-        val bpm: Int
+        val bpm: Int,
+        val echo: Boolean = true
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("id", id)
@@ -40,6 +39,7 @@ object MelodyStore {
             .put("scale", scaleIdx)
             .put("wave", waveIdx)
             .put("bpm", bpm)
+            .put("echo", echo)
 
         companion object {
             fun fromJson(o: JSONObject): Entry? {
@@ -51,7 +51,8 @@ object MelodyStore {
                     steps = MelodyMath.decodeSteps(o.optString("steps")),
                     scaleIdx = o.optInt("scale", 0).coerceIn(0, MelodyMath.scales.lastIndex),
                     waveIdx = o.optInt("wave", 0).coerceIn(0, MelodyMath.waves.lastIndex),
-                    bpm = o.optInt("bpm", 125).coerceIn(70, 200)
+                    bpm = o.optInt("bpm", 110).coerceIn(70, 200),
+                    echo = o.optBoolean("echo", true)
                 )
             }
         }
@@ -73,7 +74,15 @@ object MelodyStore {
         prefs(c).edit().putString(KEY_LIST, arr.toString()).apply()
     }
 
-    fun save(c: Context, name: String, steps: IntArray, scaleIdx: Int, waveIdx: Int, bpm: Int): Entry {
+    fun save(
+        c: Context,
+        name: String,
+        steps: IntArray,
+        scaleIdx: Int,
+        waveIdx: Int,
+        bpm: Int,
+        echo: Boolean = true
+    ): Entry {
         val cleanName = name.trim().ifEmpty { "Tune ${list(c).size + 1}" }
         val entry = Entry(
             id = "m_${System.currentTimeMillis()}",
@@ -81,7 +90,8 @@ object MelodyStore {
             steps = steps.copyOf(),
             scaleIdx = scaleIdx.coerceIn(0, MelodyMath.scales.lastIndex),
             waveIdx = waveIdx.coerceIn(0, MelodyMath.waves.lastIndex),
-            bpm = bpm.coerceIn(70, 200)
+            bpm = bpm.coerceIn(70, 200),
+            echo = echo
         )
         writeAll(c, listOf(entry) + list(c))
         return entry
@@ -104,25 +114,35 @@ object MelodyStore {
         val id = alarmId(c) ?: return null
         val entry = list(c).firstOrNull { it.id == id } ?: return null
         if (entry.steps.all { it !in 0 until MelodyMath.ROWS }) return null
-        return MelodyMath.synthPcm(entry.steps, entry.scaleIdx, entry.waveIdx, entry.bpm, volume = 0.55)
+        return MelodyMath.synthPcm(
+            entry.steps,
+            entry.scaleIdx,
+            entry.waveIdx,
+            entry.bpm,
+            volume = 0.62,
+            echo = entry.echo
+        )
     }
 }
 
-/** 16-step chiptune / ambient melody maker with cool/random generator & custom alarm assignment. */
+/** 16-step polyphonic ringtone & ambient melody maker with delicate acoustic voices & custom alarm assignment. */
 class MelodyActivity : LcdScreen() {
     override val screenTitle = "Melody"
 
-    private val bpms = listOf(90, 110, 125, 145, 170)
-    private var steps = MelodyMath.generate("Arp", 42)
+    private val bpms = listOf(75, 90, 110, 125, 145, 170)
+    private var steps = MelodyMath.generate("Lullaby", 42)
     private var scaleIdx = 0
     private var waveIdx = 0
     private var styleIdx = 0
     private var bpmIdx = 2
+    @Volatile private var echo = true
     private var seed = 77
 
     @Volatile private var playing = false
     private var playThread: Thread? = null
     private var track: AudioTrack? = null
+    private val previewLock = Any()
+    private var previewTrack: AudioTrack? = null
     private var gridView: MelodyGridView? = null
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -132,30 +152,43 @@ class MelodyActivity : LcdScreen() {
         scaleIdx = pPrefs.getInt("melody_draft_scale", 0).coerceIn(0, MelodyMath.scales.lastIndex)
         waveIdx = pPrefs.getInt("melody_draft_wave", 0).coerceIn(0, MelodyMath.waves.lastIndex)
         bpmIdx = pPrefs.getInt("melody_draft_bpm", 2).coerceIn(0, bpms.lastIndex)
+        echo = pPrefs.getBoolean("melody_draft_echo", true)
         super.onCreate(savedInstanceState)
     }
 
     override fun build() {
         val playLabel = if (playing) t("Stop") else t("Play")
-        val styleLabel = t("Style: {0}", t(MelodyMath.styles[styleIdx]))
-        add(Lcd.keyRow(this, p, listOf(playLabel, t("Random"), styleLabel), 14f) { k ->
+        val echoLabel = if (echo) t("Echo: On") else t("Echo: Off")
+        add(Lcd.keyRow(this, p, listOf(playLabel, t("Random"), echoLabel), 14f) { k ->
             when (k) {
                 playLabel -> togglePlay()
                 t("Random") -> randomize()
+                echoLabel -> { echo = !echo; saveDraft(); render() }
+            }
+        })
+
+        val soundLabel = t("Sound: {0}", t(MelodyMath.waves[waveIdx]))
+        val scaleLabel = t("Scale: {0}", t(MelodyMath.scales[scaleIdx].name))
+        add(Lcd.keyRow(this, p, listOf(soundLabel, scaleLabel), 13f) { k ->
+            when (k) {
+                soundLabel -> {
+                    waveIdx = (waveIdx + 1) % MelodyMath.waves.size
+                    saveDraft()
+                    if (!playing) previewNote(3)
+                    render()
+                }
+                scaleLabel -> { scaleIdx = (scaleIdx + 1) % MelodyMath.scales.size; saveDraft(); render() }
+            }
+        })
+
+        val styleLabel = t("Style: {0}", t(MelodyMath.styles[styleIdx]))
+        val bpmLabel = "${bpms[bpmIdx]} BPM"
+        add(Lcd.keyRow(this, p, listOf(styleLabel, bpmLabel), 13f) { k ->
+            when (k) {
                 styleLabel -> {
                     styleIdx = (styleIdx + 1) % MelodyMath.styles.size
                     randomize()
                 }
-            }
-        })
-
-        val scaleLabel = t("Scale: {0}", t(MelodyMath.scales[scaleIdx].name))
-        val waveLabel = t("Wave: {0}", t(MelodyMath.waves[waveIdx]))
-        val bpmLabel = "${bpms[bpmIdx]} BPM"
-        add(Lcd.keyRow(this, p, listOf(scaleLabel, waveLabel, bpmLabel), 13f) { k ->
-            when (k) {
-                scaleLabel -> { scaleIdx = (scaleIdx + 1) % MelodyMath.scales.size; saveDraft(); render() }
-                waveLabel -> { waveIdx = (waveIdx + 1) % MelodyMath.waves.size; saveDraft(); render() }
                 bpmLabel -> { bpmIdx = (bpmIdx + 1) % bpms.size; saveDraft(); render() }
             }
         })
@@ -164,6 +197,7 @@ class MelodyActivity : LcdScreen() {
             this,
             p,
             steps,
+            onPreview = { row -> previewNote(row) },
             onChange = { saveDraft() }
         ).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -217,6 +251,7 @@ class MelodyActivity : LcdScreen() {
             .putInt("melody_draft_scale", scaleIdx)
             .putInt("melody_draft_wave", waveIdx)
             .putInt("melody_draft_bpm", bpmIdx)
+            .putBoolean("melody_draft_echo", echo)
             .apply()
     }
 
@@ -241,7 +276,7 @@ class MelodyActivity : LcdScreen() {
             .setTitle(if (useAsAlarm) t("Save & use as alarm") else t("Save melody"))
             .setView(input)
             .setPositiveButton(t("Save")) { _, _ ->
-                val saved = MelodyStore.save(this, input.text.toString(), steps, scaleIdx, waveIdx, bpms[bpmIdx])
+                val saved = MelodyStore.save(this, input.text.toString(), steps, scaleIdx, waveIdx, bpms[bpmIdx], echo)
                 if (useAsAlarm) {
                     MelodyStore.setAlarmId(this, saved.id)
                     Toast.makeText(this, t("Alarm melody set"), Toast.LENGTH_SHORT).show()
@@ -265,6 +300,7 @@ class MelodyActivity : LcdScreen() {
                         scaleIdx = entry.scaleIdx
                         waveIdx = entry.waveIdx
                         bpmIdx = bpms.indexOfFirst { it == entry.bpm }.let { if (it >= 0) it else 2 }
+                        echo = entry.echo
                         saveDraft()
                         render()
                     }
@@ -293,15 +329,16 @@ class MelodyActivity : LcdScreen() {
     }
 
     private fun startPlay() {
+        stopPreview()
         stopPlay()
         playing = true
         val t = Thread {
-            val rate = ToneMath.RATE
+            val rate = MelodyMath.RATE
             val minBuf = AudioTrack.getMinBufferSize(
                 rate,
                 AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT
-            ).coerceAtLeast(2048)
+            ).coerceAtLeast(4096)
             val at = runCatching {
                 AudioTrack.Builder()
                     .setAudioAttributes(
@@ -323,6 +360,7 @@ class MelodyActivity : LcdScreen() {
             }.getOrNull() ?: return@Thread
             track = at
             runCatching { at.play() }
+            val synth = MelodyMath.VoiceEngine()
             var step = 0
             while (playing) {
                 val curStep = step
@@ -330,8 +368,11 @@ class MelodyActivity : LcdScreen() {
                 val sIdx = scaleIdx.coerceIn(0, MelodyMath.scales.lastIndex)
                 val wIdx = waveIdx.coerceIn(0, MelodyMath.waves.lastIndex)
                 val noteIdx = steps[curStep]
-                val hz = if (noteIdx in 0 until MelodyMath.ROWS) MelodyMath.scales[sIdx].hz[noteIdx] else 0.0
-                val pcm = synthOneStep(hz, MelodyMath.stepMs(bpm), wIdx)
+                if (noteIdx in 0 until MelodyMath.ROWS) {
+                    synth.trigger(MelodyMath.scales[sIdx].hz[noteIdx], wIdx)
+                }
+                val stepSamples = rate * MelodyMath.stepMs(bpm) / 1000
+                val pcm = synth.renderSamples(stepSamples, volume = 0.36, echo = echo)
                 uiHandler.post { gridView?.setPlayStep(curStep) }
                 val written = runCatching { at.write(pcm, 0, pcm.size) }.getOrElse { -1 }
                 if (written < 0) break
@@ -346,25 +387,49 @@ class MelodyActivity : LcdScreen() {
         t.start()
     }
 
-    private fun synthOneStep(hz: Double, ms: Int, wave: Int): ShortArray {
-        val rate = ToneMath.RATE
-        val total = rate * ms / 1000
-        val gap = if (hz == 0.0) total else minOf(total, rate * 14 / 1000)
-        val body = (total - gap).coerceAtLeast(1)
-        val amp = (Short.MAX_VALUE * 0.28).toInt()
-        return ShortArray(total) { i ->
-            if (i >= total - gap || hz == 0.0) {
-                0
-            } else {
-                val phase = (i * hz / rate) % 1.0
-                val env = if (wave == 2) (1.0 - (i.toDouble() / body) * 0.55) else 1.0
-                val sample = when (wave) {
-                    1 -> if (phase < 0.25) 1.0 else -1.0
-                    2 -> sin(phase * 2.0 * PI)
-                    else -> if (phase < 0.5) 1.0 else -1.0
-                }
-                (amp * env * sample).toInt().toShort()
+    private fun previewNote(noteRow: Int) {
+        if (playing) return
+        val sIdx = scaleIdx.coerceIn(0, MelodyMath.scales.lastIndex)
+        val wIdx = waveIdx.coerceIn(0, MelodyMath.waves.lastIndex)
+        val eOn = echo
+        val hz = MelodyMath.scales[sIdx].hz[noteRow.coerceIn(0, MelodyMath.ROWS - 1)]
+        Thread {
+            val pcm = MelodyMath.synthSingleNote(hz, wIdx, eOn)
+            if (pcm.isEmpty() || playing) return@Thread
+            synchronized(previewLock) {
+                previewTrack?.let { runCatching { it.stop(); it.release() } }
+                previewTrack = null
+                if (playing) return@Thread
+                previewTrack = runCatching {
+                    AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(MelodyMath.RATE)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(pcm.size * 2)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build().apply {
+                            write(pcm, 0, pcm.size)
+                            play()
+                        }
+                }.getOrNull()
             }
+        }.start()
+    }
+
+    private fun stopPreview() {
+        synchronized(previewLock) {
+            previewTrack?.let { runCatching { it.stop(); it.release() } }
+            previewTrack = null
         }
     }
 
@@ -377,6 +442,7 @@ class MelodyActivity : LcdScreen() {
     }
 
     override fun onPause() {
+        stopPreview()
         if (playing) {
             stopPlay()
             render()
@@ -385,6 +451,7 @@ class MelodyActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
+        stopPreview()
         stopPlay()
         super.onDestroy()
     }
@@ -394,6 +461,7 @@ private class MelodyGridView(
     context: Context,
     private val p: ThemeManager.Palette,
     private val steps: IntArray,
+    private val onPreview: (Int) -> Unit,
     private val onChange: () -> Unit
 ) : View(context) {
     private val bgPaint = Paint().apply { color = p.card; style = Paint.Style.FILL }
@@ -475,7 +543,7 @@ private class MelodyGridView(
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragModeSet = steps[step] != noteRow
                 steps[step] = if (dragModeSet) noteRow else -1
-                Sounds.key(context)
+                if (dragModeSet) onPreview(noteRow) else Sounds.key(context)
                 invalidate()
                 onChange()
                 return true
