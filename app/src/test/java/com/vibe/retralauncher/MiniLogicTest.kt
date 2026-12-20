@@ -515,6 +515,12 @@ class OrtoSyncMathTest {
         assertEquals("Milk\nBread", body)
         assertEquals("Shopping\nMilk\nBread", OrtoSyncMath.joinNote(title, body))
         assertEquals("shopping|Milk\nBread", OrtoSyncMath.noteKey(" Shopping ", "Milk\nBread "))
+
+        val missing = OrtoSyncMath.missingNotes(
+            listOf("Shopping\nMilk\nBread", "New note\nHello", "New note\nHello"),
+            listOf("shopping" to "Milk\nBread")
+        )
+        assertEquals(listOf("New note" to "Hello"), missing)
     }
 }
 

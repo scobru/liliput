@@ -261,21 +261,30 @@ class OrtoActivity : LcdScreen() {
         write(id, "vault", JSONArray().put(item(n, v)), if (trash) t("Moved to trash") else t("Saved in Orto"))
     }
 
-    /** Liliput's own Notes become Orto notes (first line as title); the Liliput copies stay. */
+    /** Copies Liliput's Notes that Orto does not already have (matched by title and body); the Liliput copies stay. */
     private fun copyLocalNotes(id: JSONObject) {
+        if (busy != null) return toast(t("Reading Orto…"))
         val local = load("notes")
         if (local.length() == 0) return toast(t("Liliput's Notes is empty"))
-        Lcd.confirm(this, t("Copy {0} notes from Liliput's Notes into Orto?", local.length())) {
-            val now = System.currentTimeMillis()
-            val items = JSONArray()
-            for (i in 0 until local.length()) {
-                val lines = local.getString(i).lines()
-                items.put(JSONObject().put("value", JSONObject().put("title", lines.first().take(120))
-                    .put("body", lines.drop(1).joinToString("\n").trim()).put("cat", "general").put("pinned", false)
-                    .put("trash", false).put("projectId", "").put("timestamp", now + i)))
+        val localTexts = (0 until local.length()).map { local.getString(it) }
+        val remote = (notes ?: JSONArray()).objects().filter { !it.optBoolean("trash") }
+            .map { it.optString("title") to it.optString("body") }
+        val toCopy = OrtoSyncMath.missingNotes(localTexts, remote)
+        if (toCopy.isEmpty()) return toast(t("Already in sync"))
+        AlertDialog.Builder(this)
+            .setMessage(t("Copy {0} notes from Liliput's Notes into Orto?", toCopy.size))
+            .setPositiveButton(t("Copy")) { _, _ ->
+                val now = System.currentTimeMillis()
+                val items = JSONArray()
+                toCopy.forEachIndexed { i, (title, body) ->
+                    items.put(JSONObject().put("value", JSONObject().put("title", title)
+                        .put("body", body).put("cat", "general").put("pinned", false)
+                        .put("trash", false).put("projectId", "").put("timestamp", now + i)))
+                }
+                write(id, "vault", items, t("Copied to Orto"))
             }
-            write(id, "vault", items, t("Copied to Orto"))
-        }
+            .setNegativeButton(t("Cancel"), null)
+            .show()
     }
 
     // ---- calendar ----

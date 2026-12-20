@@ -696,6 +696,12 @@ object OrtoSyncMath {
     }
 
     fun noteKey(title: String, body: String): String = "${title.trim().lowercase()}|${body.trim()}"
+
+    /** Local notes not already present in [remote] (matched by title and body, deduplicated). */
+    fun missingNotes(localTexts: List<String>, remote: List<Pair<String, String>>): List<Pair<String, String>> {
+        val seen = remote.map { (t, b) -> noteKey(t, b) }.toMutableSet()
+        return localTexts.map(::splitNote).filter { (t, b) -> seen.add(noteKey(t, b)) }
+    }
 }
 
 /** Pure call-history helpers for the Calls mini app. */

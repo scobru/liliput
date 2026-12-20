@@ -134,21 +134,25 @@ class CalendarActivity : LcdScreen() {
         val cal = writableCalendars().firstOrNull()
         if (toOrto.isEmpty() && (toPhone.isEmpty())) return toast(t("Already in sync"))
         val msg = t("Copy {0} phone events to Orto", toOrto.size) + (if (cal != null) t(" and {0} Orto events to {1}?", toPhone.size, cal.second) else t("? (no phone calendar takes new events)"))
-        Lcd.confirm(this, msg) {
-            var copied = 0
-            if (cal != null) toPhone.forEach { e ->
-                val start = if (e.allDay) OrtoMath.start(e.day, "", TimeZone.getTimeZone("UTC")) ?: return@forEach else e.start
-                if (insert(cal.first, e.title, start, e.allDay, if (e.allDay) null else e.end)) copied++
+        android.app.AlertDialog.Builder(this)
+            .setMessage(msg)
+            .setPositiveButton(t("Copy")) { _, _ ->
+                var copied = 0
+                if (cal != null) toPhone.forEach { e ->
+                    val start = if (e.allDay) OrtoMath.start(e.day, "", TimeZone.getTimeZone("UTC")) ?: return@forEach else e.start
+                    if (insert(cal.first, e.title, start, e.allDay, if (e.allDay) null else e.end)) copied++
+                }
+                if (toOrto.isEmpty()) { toast(t("Copied {0} to {1}", copied, cal?.second)); render(); return@setPositiveButton }
+                val items = JSONArray()
+                toOrto.forEach { e ->
+                    // Orto keeps all-day events at local midnight, the phone at UTC midnight
+                    val start = if (e.allDay) OrtoMath.start(e.day, "") ?: return@forEach else e.start
+                    items.put(ortoValue(e.title, start, if (e.allDay) start else e.end, e.allDay))
+                }
+                writeOrto(id, items, t("Synced: {0} to Orto, {1} to the phone", items.length(), copied))
             }
-            if (toOrto.isEmpty()) { toast(t("Copied {0} to {1}", copied, cal?.second)); render(); return@confirm }
-            val items = JSONArray()
-            toOrto.forEach { e ->
-                // Orto keeps all-day events at local midnight, the phone at UTC midnight
-                val start = if (e.allDay) OrtoMath.start(e.day, "") ?: return@forEach else e.start
-                items.put(ortoValue(e.title, start, if (e.allDay) start else e.end, e.allDay))
-            }
-            writeOrto(id, items, t("Synced: {0} to Orto, {1} to the phone", items.length(), copied))
-        }
+            .setNegativeButton(t("Cancel"), null)
+            .show()
     }
 
     /** One engine call with a status line; [ok] gets the JSON answer. */

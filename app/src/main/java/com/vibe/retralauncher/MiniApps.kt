@@ -104,38 +104,42 @@ class NotesActivity : LcdScreen() {
         ask(t("Reading Orto notes…"), "ortoList", JSONArray().put(id).put("vault")) { raw ->
             val remoteAll = JSONArray(raw).objects().filter { !it.optBoolean("trash") }
             val local = load("notes")
-            val localPairs = (0 until local.length()).map { OrtoSyncMath.splitNote(local.getString(it)) }
-            val localKeys = localPairs.map { (t, b) -> OrtoSyncMath.noteKey(t, b) }.toSet()
-            val remoteKeys = remoteAll.map { OrtoSyncMath.noteKey(it.optString("title"), it.optString("body")) }.toSet()
-            val toOrto = localPairs.filter { (t, b) -> OrtoSyncMath.noteKey(t, b) !in remoteKeys }
-            val toLocal = remoteAll.filter { OrtoSyncMath.noteKey(it.optString("title"), it.optString("body")) !in localKeys }
+            val localTexts = (0 until local.length()).map { local.getString(it) }
+            val remotePairs = remoteAll.map { it.optString("title") to it.optString("body") }
+            val toOrto = OrtoSyncMath.missingNotes(localTexts, remotePairs)
+            val seenLocal = localTexts.map(OrtoSyncMath::splitNote).map { (t, b) -> OrtoSyncMath.noteKey(t, b) }.toMutableSet()
+            val toLocal = remoteAll.filter { seenLocal.add(OrtoSyncMath.noteKey(it.optString("title"), it.optString("body"))) }
             if (toOrto.isEmpty() && toLocal.isEmpty()) {
                 Toast.makeText(this, t("Already in sync"), Toast.LENGTH_SHORT).show()
                 return@ask
             }
-            Lcd.confirm(this, t("Copy {0} notes to Orto and {1} notes to Liliput?", toOrto.size, toLocal.size)) {
-                if (toLocal.isNotEmpty()) {
-                    val cur = load("notes")
-                    toLocal.forEach { n -> cur.put(OrtoSyncMath.joinNote(n.optString("title"), n.optString("body"))) }
-                    save("notes", cur)
+            android.app.AlertDialog.Builder(this)
+                .setMessage(t("Copy {0} notes to Orto and {1} notes to Liliput?", toOrto.size, toLocal.size))
+                .setPositiveButton(t("Copy")) { _, _ ->
+                    if (toLocal.isNotEmpty()) {
+                        val cur = load("notes")
+                        toLocal.forEach { n -> cur.put(OrtoSyncMath.joinNote(n.optString("title"), n.optString("body"))) }
+                        save("notes", cur)
+                    }
+                    if (toOrto.isEmpty()) {
+                        Toast.makeText(this, t("Copied {0} to Liliput", toLocal.size), Toast.LENGTH_SHORT).show()
+                        render()
+                        return@setPositiveButton
+                    }
+                    val now = System.currentTimeMillis()
+                    val items = JSONArray()
+                    toOrto.forEachIndexed { idx, (title, body) ->
+                        items.put(JSONObject().put("value", JSONObject()
+                            .put("title", title).put("body", body).put("cat", "general")
+                            .put("pinned", false).put("trash", false).put("projectId", "")
+                            .put("timestamp", now + idx)))
+                    }
+                    ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("vault").put(items)) {
+                        Toast.makeText(this, t("Synced: {0} to Orto, {1} to Liliput", items.length(), toLocal.size), Toast.LENGTH_SHORT).show()
+                    }
                 }
-                if (toOrto.isEmpty()) {
-                    Toast.makeText(this, t("Copied {0} to Liliput", toLocal.size), Toast.LENGTH_SHORT).show()
-                    render()
-                    return@confirm
-                }
-                val now = System.currentTimeMillis()
-                val items = JSONArray()
-                toOrto.forEachIndexed { idx, (title, body) ->
-                    items.put(JSONObject().put("value", JSONObject()
-                        .put("title", title).put("body", body).put("cat", "general")
-                        .put("pinned", false).put("trash", false).put("projectId", "")
-                        .put("timestamp", now + idx)))
-                }
-                ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("vault").put(items)) {
-                    Toast.makeText(this, t("Synced: {0} to Orto, {1} to Liliput", items.length(), toLocal.size), Toast.LENGTH_SHORT).show()
-                }
-            }
+                .setNegativeButton(t("Cancel"), null)
+                .show()
         }
     }
 
