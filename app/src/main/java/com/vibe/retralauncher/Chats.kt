@@ -23,16 +23,60 @@ object ChatStore {
     private const val MAX_CHATS = 100
     /** Called on the main thread when a chat changes. */
     var onChange: (() -> Unit)? = null
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var cachedUnreadTotal: Int = -1
+    @Volatile private var cachedUnreadByPkg: Map<String, Int> = emptyMap()
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+
+    private fun fireChange() {
+        main.post {
+            onChange?.invoke()
+            listeners.forEach { it() }
+        }
+    }
 
     private fun file(c: Context) = File(c.noBackupFilesDir, "chats.json")
 
-    @Synchronized fun load(c: Context): JSONObject =
-        runCatching { JSONObject(file(c).readText()) }.getOrDefault(JSONObject())
+    @Synchronized private fun updateUnreadCache(all: JSONObject) {
+        var total = 0
+        val byPkg = HashMap<String, Int>()
+        val it = all.keys()
+        while (it.hasNext()) {
+            val chat = all.optJSONObject(it.next()) ?: continue
+            if (chat.optBoolean("unread")) {
+                total++
+                val pkg = chat.optString("pkg")
+                if (pkg.isNotEmpty()) byPkg[pkg] = (byPkg[pkg] ?: 0) + 1
+            }
+        }
+        cachedUnreadTotal = total
+        cachedUnreadByPkg = byPkg
+    }
+
+    @Synchronized fun load(c: Context): JSONObject {
+        val all = runCatching { JSONObject(file(c).readText()) }.getOrDefault(JSONObject())
+        if (cachedUnreadTotal < 0) updateUnreadCache(all)
+        return all
+    }
 
     @Synchronized private fun save(c: Context, all: JSONObject) {
         val tmp = File(file(c).path + ".tmp")
         tmp.writeText(all.toString())
         tmp.renameTo(file(c))
+        updateUnreadCache(all)
+    }
+
+    fun unreadCount(c: Context): Int {
+        if (cachedUnreadTotal < 0) load(c)
+        return cachedUnreadTotal.coerceAtLeast(0)
+    }
+
+    fun unreadByPackage(c: Context): Map<String, Int> {
+        if (cachedUnreadTotal < 0) load(c)
+        return cachedUnreadByPkg
     }
 
     fun key(pkg: String, title: String) = "$pkg|$title"
@@ -83,16 +127,70 @@ object ChatStore {
         val keys = all.keys().asSequence().toList()
         if (keys.size > MAX_CHATS) keys.sortedBy { all.getJSONObject(it).optLong("last") }.take(keys.size - MAX_CHATS).forEach { all.remove(it) }
         save(c, all)
-        onChange?.let { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }
+        fireChange()
     }
 
     @Synchronized fun markRead(c: Context, k: String) {
         val all = load(c)
-        all.optJSONObject(k)?.takeIf { it.optBoolean("unread") }?.let { it.put("unread", false); save(c, all) }
+        all.optJSONObject(k)?.takeIf { it.optBoolean("unread") }?.let {
+            it.put("unread", false)
+            save(c, all)
+            fireChange()
+        }
     }
 
-    @Synchronized fun remove(c: Context, k: String) { val all = load(c); all.remove(k); save(c, all) }
-    @Synchronized fun clear(c: Context) { file(c).delete() }
+    fun markPackageRead(c: Context, pkg: String) {
+        if (pkg.isBlank()) return
+        val app = c.applicationContext
+        io.execute {
+            runCatching {
+                synchronized(ChatStore) {
+                    val all = load(app)
+                    var changed = false
+                    val it = all.keys()
+                    while (it.hasNext()) {
+                        val chat = all.optJSONObject(it.next()) ?: continue
+                        if (chat.optString("pkg") == pkg && chat.optBoolean("unread")) {
+                            chat.put("unread", false)
+                            changed = true
+                        }
+                    }
+                    if (changed) {
+                        save(app, all)
+                        fireChange()
+                    }
+                }
+            }
+        }
+    }
+
+    fun markFromDismissal(c: Context, sbn: StatusBarNotification, allForPkg: Boolean) {
+        if (allForPkg) {
+            markPackageRead(c, sbn.packageName)
+            return
+        }
+        val app = c.applicationContext
+        val extras = sbn.notification.extras
+        val title = (extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: extras.getCharSequence(Notification.EXTRA_TITLE))
+            ?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) return
+        io.execute { runCatching { markRead(app, key(sbn.packageName, title)) } }
+    }
+
+    @Synchronized fun remove(c: Context, k: String) {
+        val all = load(c)
+        if (all.remove(k) != null) {
+            save(c, all)
+            fireChange()
+        }
+    }
+
+    @Synchronized fun clear(c: Context) {
+        file(c).delete()
+        cachedUnreadTotal = 0
+        cachedUnreadByPkg = emptyMap()
+        fireChange()
+    }
 }
 
 /**

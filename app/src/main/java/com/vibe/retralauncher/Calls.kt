@@ -15,6 +15,13 @@ import org.json.JSONObject
 object CallLog {
     private const val PREFS = "calls"
     private const val KEY = "log"
+    private const val KEY_SEEN_MISSED = "seen_missed_ts"
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    private fun fireChange() { main.post { listeners.forEach { it() } } }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -47,6 +54,7 @@ object CallLog {
         if (peer.isBlank()) return
         val next = CallLogMath.add(list(c), CallLogMath.CallEntry(peer, media, dir, System.currentTimeMillis(), reason))
         save(c, next)
+        fireChange()
     }
 
     fun remove(c: Context, index: Int) {
@@ -54,11 +62,24 @@ object CallLog {
         if (index in cur.indices) {
             cur.removeAt(index)
             save(c, cur)
+            fireChange()
         }
     }
 
     fun clear(c: Context) {
         prefs(c).edit().remove(KEY).apply()
+        fireChange()
+    }
+
+    fun unreadMissedCount(c: Context): Int {
+        val seen = prefs(c).getLong(KEY_SEEN_MISSED, 0L)
+        return list(c).count { it.dir == "missed" && it.ts > seen }
+    }
+
+    fun markMissedSeen(c: Context) {
+        val hadUnread = unreadMissedCount(c) > 0
+        prefs(c).edit().putLong(KEY_SEEN_MISSED, System.currentTimeMillis()).apply()
+        if (hadUnread) fireChange()
     }
 
     fun savedRadicaPeople(c: Context): List<Pair<String, String>> {
@@ -85,9 +106,10 @@ object CallLog {
 class CallsActivity : LcdScreen() {
     override val screenTitle = "Calls"
     override val needsNode = true
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var conversations: JSONArray? = null
+    private var refreshed = false
     private val names = HashMap<String, String>()
     private var busy: String? = null
     private var error: String? = null
@@ -99,6 +121,7 @@ class CallsActivity : LcdScreen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        conversations = MessagesCache.loadRaw(this, MessagesKey.number(this)).optJSONArray("convs")
         if (CallService.possible(this)) {
             holding = true
             CallService.hold(this)
@@ -106,6 +129,7 @@ class CallsActivity : LcdScreen() {
     }
 
     override fun onResume() {
+        CallLog.markMissedSeen(this)
         super.onResume()
         if (holding) CallService.send(this, null)
         else if (CallService.possible(this)) {
@@ -178,8 +202,8 @@ class CallsActivity : LcdScreen() {
         add(recBox)
 
         val peopleBox = Lcd.box(this, p, t("Contacts & chats"))
-        if (conversations == null && busy == null && error == null) {
-            root.post { if (busy == null && conversations == null) refreshConversations(who) }
+        if ((conversations == null || !refreshed) && busy == null && error == null) {
+            root.post { if (busy == null && (conversations == null || !refreshed)) refreshConversations(who) }
         }
         val peopleMap = LinkedHashMap<String, String>()
         CallLog.savedRadicaPeople(this).forEach { (k, n) -> peopleMap[k] = n }
@@ -261,12 +285,14 @@ class CallsActivity : LcdScreen() {
     }
 
     private fun refreshConversations(who: JSONObject) {
+        refreshed = true
         busy = t("Loading contacts…"); error = null; render()
         engine.call("conversations", JSONArray().put(who)) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess { conversations = JSONArray(it) }
-                .onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess {
+                conversations = JSONArray(it).also { arr -> MessagesCache.saveConversations(this, MessagesKey.number(this), arr) }
+            }.onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
             render()
         }
     }
@@ -284,7 +310,7 @@ class CallsActivity : LcdScreen() {
 
     override fun onDestroy() {
         if (holding) CallService.release(this)
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 }

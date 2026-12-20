@@ -72,4 +72,37 @@ class RatioLogicTest {
         dock = DockMath.toggle(dock, "c")
         assertEquals(listOf("a", "b", "d", "e"), dock)
     }
+
+    @Test fun badgeMathFormatsAndResolves() {
+        assertEquals("", BadgeMath.formatCount(0))
+        assertEquals("5", BadgeMath.formatCount(5))
+        assertEquals("99", BadgeMath.formatCount(99))
+        assertEquals("99+", BadgeMath.formatCount(120))
+
+        val resolved = BadgeMath.resolve(
+            activeNotifsByPkg = mapOf(
+                "com.whatsapp" to 2,
+                "com.android.dialer" to 3,
+                "com.example.mail" to 1,
+                "liliput.ignore" to 9
+            ),
+            totalNotifs = 6,
+            unreadChatsByPkg = mapOf(
+                "com.whatsapp" to 5, // muted app: unread chats > active notifs
+                "org.telegram.messenger" to 1
+            ),
+            totalUnreadChats = 6,
+            unreadFreenetMessages = 2,
+            missedFreenetCalls = 1
+        )
+        assertEquals(5, resolved["com.whatsapp"])
+        assertEquals(1, resolved["org.telegram.messenger"])
+        assertEquals(1, resolved["com.example.mail"])
+        assertEquals(6, resolved["liliput.notifications"])
+        assertEquals(6, resolved["liliput.chats"])
+        assertEquals(2, resolved["liliput.messages"])
+        assertEquals(1, resolved["liliput.calls"])
+        assertEquals(3, resolved["liliput.phone"])
+        assertFalse("liliput.ignore" in resolved)
+    }
 }

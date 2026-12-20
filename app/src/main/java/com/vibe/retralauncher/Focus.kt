@@ -26,6 +26,7 @@ object Launch {
             return
         }
         try {
+            if (!app.pkg.startsWith("liliput.")) ChatStore.markPackageRead(activity.applicationContext, app.pkg)
             activity.startActivity(app.launch)
         } catch (e: Exception) {
             Toast.makeText(activity, activity.t("Cannot open {0}", app.label), Toast.LENGTH_SHORT).show()

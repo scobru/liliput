@@ -8,7 +8,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { checkNumber, newSecret, publicOf } from "./identity.js";
 import { entryMsg2, powBits, signEntry, POW_BITS } from "./log.js";
-import { fold, open, roomOf, seal } from "./messages.js";
+import { deviceKeyTimes, fold, open, revokedDeviceKeys, roomOf, seal } from "./messages.js";
 import { RADICA_PATH } from "./radica.js";
 
 const enc = new TextEncoder();
@@ -82,4 +82,31 @@ test("fold: edits by the sender, deletes for both or for me, clears", () => {
   assert.deepEqual(fold(a, B, log).map((m) => [m.id, m.text, m.edited]), [["m1", "UNO", true]]);
   assert.deepEqual(fold(b, A, log).map((m) => [m.id, m.text]), [["m1", "UNO"], ["m2", "due"]]);
   assert.deepEqual(fold(b, A, log, 1500).map((m) => m.id), ["m2"]);
+});
+
+test("deviceKeyTimes filters revoked keys and sorts oldest first", () => {
+  const k1 = publicOf(newSecret()), k2 = publicOf(newSecret()), k3 = publicOf(newSecret());
+  const entries = [
+    { author: A, ts: 100, body: JSON.stringify({ type: "device", enc_pub: k1 }) },
+    { author: A, ts: 50, body: JSON.stringify({ type: "device", enc_pub: k2 }) },
+    { author: A, ts: 200, body: JSON.stringify({ type: "device", enc_pub: k3 }) },
+    { author: A, ts: 250, body: JSON.stringify({ type: "device_revoke", enc_pub: k1 }) },
+    { author: A, ts: 300, body: JSON.stringify({ type: "device", enc_pub: k1 }) }, // re-announce ignored
+    { author: B, ts: 400, body: JSON.stringify({ type: "device_revoke", enc_pub: k2 }) }, // wrong author ignored
+  ];
+  assert.deepEqual([...revokedDeviceKeys(entries, A)], [k1]);
+  assert.deepEqual([...deviceKeyTimes(entries, A).keys()], [k2, k3]);
+});
+
+test("fold decrypts copies on own messages sent from another Viso device", () => {
+  const aliceDev2 = newSecret();
+  const A2 = publicOf(aliceDev2);
+  const room = roomOf(A, B);
+  const m = {
+    id: "m_multi", room_id: room, sender: A, recipient: B,
+    text: seal(aliceDev2, B, "da altro dispositivo"), timestamp: 5000,
+    enc_pub: A2, to_enc_pub: B, copies: { [A]: seal(aliceDev2, A, "da altro dispositivo") },
+  };
+  const log = [signEntry({ sk: alice }, `dm/${room}`, { type: "chat", message: m }, { now: 5000 })];
+  assert.deepEqual(fold({ sk: alice }, B, log).map((x) => [x.id, x.mine, x.text]), [["m_multi", true, "da altro dispositivo"]]);
 });

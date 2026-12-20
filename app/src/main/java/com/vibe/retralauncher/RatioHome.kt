@@ -185,6 +185,7 @@ class RatioTilesView(
     )
 
     private var apps: List<AppInfo> = emptyList()
+    private var badges: Map<String, Int> = emptyMap()
     private var query: String = ""
     private var p = ThemeManager.current(activity)
     private var lastSignature: String = ""
@@ -203,6 +204,7 @@ class RatioTilesView(
 
     fun update(newApps: List<AppInfo>, force: Boolean = false) {
         apps = newApps
+        badges = BadgeCounts.snapshot(activity)
         p = ThemeManager.current(activity)
         val sig = buildString {
             append(p.bg).append('|').append(p.fg).append('|').append(p.accent).append('|')
@@ -213,7 +215,8 @@ class RatioTilesView(
             append(RatioPrefs.hiddenApps(activity).sorted()).append('|')
             append(RatioPrefs.customCategories(activity).entries.sortedBy { it.key }).append('|')
             append(RatioPrefs.categoryOrder(activity)).append('|')
-            append(newApps.map { it.pkg }.hashCode())
+            append(newApps.map { it.pkg }.hashCode()).append('|')
+            append(badges.hashCode())
         }
         if (!force && sig == lastSignature) return
         lastSignature = sig
@@ -484,6 +487,15 @@ class RatioTilesView(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = LcdTextView.interLight(activity)
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            if (!expanded) {
+                val catBadges = catApps.sumOf { badges[it.pkg] ?: 0 }
+                if (catBadges > 0) {
+                    header.addView(RatioAppTiles.buildBadgePill(activity, p, catBadges, p.bg),
+                        LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                            marginEnd = Lcd.dp(activity, 6)
+                        })
+                }
+            }
             header.addView(TextView(activity).apply {
                 text = catApps.size.toString()
                 setTextColor(p.tertiary)
@@ -495,7 +507,7 @@ class RatioTilesView(
             if (expanded) {
                 val grid = GridLayout(activity).apply { columnCount = cols }
                 catApps.forEachIndexed { idx, app ->
-                    val tile = RatioAppTiles.buildTile(activity, app, p, sortedCats) { onAppsChanged() }
+                    val tile = RatioAppTiles.buildTile(activity, app, p, sortedCats, badgeCount = badges[app.pkg] ?: 0) { onAppsChanged() }
                     val lp = GridLayout.LayoutParams().apply {
                         width = 0
                         height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -843,6 +855,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     private var builtPalette: ThemeManager.Palette? = null
     private var builtRetro: Boolean? = null
     private var builtLang: String? = null
+    var onClockRateChanged: (() -> Unit)? = null
     private var cachedEvents: List<Pair<String, String>> = emptyList()
     private var cachedEventsAt: Long = 0L
 
@@ -851,6 +864,12 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
     fun showApps(list: List<AppInfo>) {
         apps = list
         tilesView?.update(list)
+        renderRoot()
+    }
+
+    fun onBadgesChanged() {
+        tilesView?.update(apps)
+        if (BuildConfig.NOTIFICATIONS && pager?.currentPage == 0) treeView?.refresh()
         renderRoot()
     }
 
@@ -979,6 +998,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         if (activity.isDestroyed || activity.isFinishing) return
         val content = rootScrollContent ?: return
         p = ThemeManager.current(activity)
+        val badges = BadgeCounts.snapshot(activity)
         pomTimeView = null
         pomPhaseView = null
         pomBtnView = null
@@ -1003,9 +1023,9 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
                 "today" -> buildTodaySection()
                 "notes" -> buildNotesSection()
                 "toggles" -> buildTogglesSection()
-                "suggestions" -> buildSuggestionsSection()
+                "suggestions" -> buildSuggestionsSection(badges)
                 "pomodoro" -> buildPomodoroSection()
-                "pins" -> buildPinsSection()
+                "pins" -> buildPinsSection(badges)
                 else -> null
             } ?: return@forEach
 
@@ -1015,7 +1035,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         // Bottom spacer so last card clears the chips strip + floating pill dock
         content.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 128)))
         renderQuickChips()
-        renderDock()
+        renderDock(badges)
     }
 
     private fun buildWellbeingBanners(content: LinearLayout) {
@@ -1478,7 +1498,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         return box
     }
 
-    private fun buildSuggestionsSection(): View? {
+    private fun buildSuggestionsSection(badges: Map<String, Int>): View? {
         if (!UsageHelper.hasPermission(activity)) return null
         UsageHelper.refreshSuggestedAsync(activity, 4) { renderRoot() }
         val pkgs = UsageHelper.peekSuggested(activity)
@@ -1492,7 +1512,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
 
         val grid = GridLayout(activity).apply { columnCount = 4 }
         suggested.forEachIndexed { idx, app ->
-            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList()) { renderRoot(); tilesView?.update(apps) }
+            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList(), badgeCount = badges[app.pkg] ?: 0) { renderRoot(); tilesView?.update(apps) }
             grid.addView(tile, GridLayout.LayoutParams().apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1543,10 +1563,16 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 8), Lcd.dp(activity, 14), Lcd.dp(activity, 8))
             setOnClickListener { Sounds.key(activity); onClick(); renderRoot() }
         }
-        val toggleBtn = btn(if (Pomodoro.isRunning(activity)) "Pause" else "Start", true) { Pomodoro.toggle(activity) }
+        val toggleBtn = btn(if (Pomodoro.isRunning(activity)) "Pause" else "Start", true) {
+            Pomodoro.toggle(activity)
+            onClockRateChanged?.invoke()
+        }
         pomBtnView = toggleBtn
         row.addView(toggleBtn)
-        row.addView(btn("Reset", false) { Pomodoro.reset(activity) },
+        row.addView(btn("Reset", false) {
+            Pomodoro.reset(activity)
+            onClockRateChanged?.invoke()
+        },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = Lcd.dp(activity, 8)
             })
@@ -1554,7 +1580,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         return box
     }
 
-    private fun buildPinsSection(): View? {
+    private fun buildPinsSection(badges: Map<String, Int>): View? {
         val pins = ThemeManager.pins(activity)
         if (pins.isEmpty()) return null
         val byPkg = apps.associateBy { it.pkg }
@@ -1566,7 +1592,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         val cols = RatioPrefs.tilesColumns(activity)
         val grid = GridLayout(activity).apply { columnCount = cols }
         pinnedApps.forEachIndexed { idx, app ->
-            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList()) { renderRoot(); tilesView?.update(apps) }
+            val tile = RatioAppTiles.buildTile(activity, app, p, emptyList(), badgeCount = badges[app.pkg] ?: 0) { renderRoot(); tilesView?.update(apps) }
             grid.addView(tile, GridLayout.LayoutParams().apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1589,6 +1615,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             "radio" to { open(RadioActivity::class.java) },
             "pomodoro" to {
                 Pomodoro.toggle(activity)
+                onClockRateChanged?.invoke()
                 renderRoot()
             },
             "wellbeing" to { open(WellbeingActivity::class.java) }
@@ -1623,16 +1650,20 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
     }
 
-    private fun renderDock() {
+    private fun renderDock(badges: Map<String, Int> = BadgeCounts.snapshot(activity)) {
         val dock = dockRow ?: return
         dock.removeAllViews()
         dock.background = Lcd.pillBg(activity, p)
+        dock.clipChildren = false
+        dock.clipToPadding = false
 
         val dockApps = RatioPrefs.resolvedDock(activity, apps)
         dockApps.forEach { app ->
+            val badge = badges[app.pkg] ?: 0
             val item = FrameLayout(activity).apply {
-                contentDescription = app.label
-                setPadding(Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8), Lcd.dp(activity, 8))
+                clipChildren = false
+                clipToPadding = false
+                contentDescription = if (badge > 0) "${app.label} ($badge)" else app.label
                 setOnClickListener { Sounds.key(activity); Launch.open(activity, app) }
                 setOnLongClickListener {
                     RatioAppTiles.showMenu(activity, app, emptyList()) { renderRoot(); tilesView?.update(apps) }
@@ -1641,6 +1672,15 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             }
             item.addView(RatioAppTiles.buildIconView(activity, app, p, 24),
                 FrameLayout.LayoutParams(Lcd.dp(activity, 24), Lcd.dp(activity, 24), Gravity.CENTER))
+            if (badge > 0) {
+                item.addView(
+                    RatioAppTiles.buildBadgePill(activity, p, badge, p.dockBg),
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                        topMargin = Lcd.dp(activity, 3)
+                        marginEnd = Lcd.dp(activity, 2)
+                    }
+                )
+            }
             dock.addView(item, LinearLayout.LayoutParams(Lcd.dp(activity, 44), Lcd.dp(activity, 44)))
         }
 

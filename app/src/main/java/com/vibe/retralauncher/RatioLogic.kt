@@ -225,3 +225,41 @@ object DockMath {
     fun toggle(list: List<String>, pkg: String): List<String> =
         if (pkg in list) remove(list, pkg) else add(list, pkg)
 }
+
+/** Pure badge count aggregation for launcher icons, dock, mini apps, and collapsed categories. */
+object BadgeMath {
+    private val DIALER_PACKAGES = setOf(
+        "com.android.server.telecom", "com.android.dialer", "com.google.android.dialer",
+        "com.samsung.android.dialer", "com.samsung.android.incallui"
+    )
+
+    fun formatCount(count: Int): String = when {
+        count <= 0 -> ""
+        count > 99 -> "99+"
+        else -> count.toString()
+    }
+
+    fun resolve(
+        activeNotifsByPkg: Map<String, Int>,
+        totalNotifs: Int,
+        unreadChatsByPkg: Map<String, Int>,
+        totalUnreadChats: Int,
+        unreadFreenetMessages: Int,
+        missedFreenetCalls: Int
+    ): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val allPkgs = HashSet<String>(activeNotifsByPkg.keys).apply { addAll(unreadChatsByPkg.keys) }
+        for (pkg in allPkgs) {
+            if (pkg.startsWith("liliput.")) continue
+            val n = maxOf(activeNotifsByPkg[pkg] ?: 0, unreadChatsByPkg[pkg] ?: 0)
+            if (n > 0) out[pkg] = n
+        }
+        if (totalNotifs > 0) out["liliput.notifications"] = totalNotifs
+        if (totalUnreadChats > 0) out["liliput.chats"] = totalUnreadChats
+        if (unreadFreenetMessages > 0) out["liliput.messages"] = unreadFreenetMessages
+        if (missedFreenetCalls > 0) out["liliput.calls"] = missedFreenetCalls
+        val phoneCount = DIALER_PACKAGES.sumOf { activeNotifsByPkg[it] ?: 0 }
+        if (phoneCount > 0) out["liliput.phone"] = phoneCount
+        return out
+    }
+}

@@ -712,3 +712,22 @@ object CallLogMath {
         }
     }
 }
+
+/** Pure cache TTL and eviction helpers for Radica's local persistent cache. */
+object RadicaCacheMath {
+    const val FRESH_TTL_MS = 3 * 60_000L
+    const val HANDLE_TTL_MS = 15 * 60_000L
+    const val MAX_CACHED_FEEDS = 60
+    const val MAX_GLOBAL_POSTS = 80
+
+    fun isStale(savedAt: Long, now: Long, ttlMs: Long = FRESH_TTL_MS): Boolean =
+        savedAt <= 0L || now - savedAt >= ttlMs
+
+    fun pruneFeedKeys(timestampsByKey: Map<String, Long>, maxEntries: Int = MAX_CACHED_FEEDS): List<String> {
+        if (timestampsByKey.size <= maxEntries) return emptyList()
+        return timestampsByKey.entries
+            .sortedBy { it.value }
+            .take(timestampsByKey.size - maxEntries)
+            .map { it.key }
+    }
+}

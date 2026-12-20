@@ -1,7 +1,7 @@
 // Radica feeds (read only): the node checks every signature in a feed contract, so the state it hands back is
 // what the owner signed.
 import { ContractKey } from "@freenetorg/freenet-stdlib";
-import { getJson } from "./freenet.js";
+import { getJson, withTimeout } from "./freenet.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 
 // shortcut: Radica's feed contract generations (radica ui/src/legacy.ts, CURRENT.feed then LEGACY.feed) are pinned
@@ -15,6 +15,14 @@ export const FEED_CODE_HASHES = [
 ];
 export const RADICA_PATH = "/v1/contract/web/Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw/";
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+const MEM_TTL_MS = 45_000;
+const FAST_TIMEOUT_MS = 6_000;
+const genHint = new Map();
+const memCache = new Map();
+
+export function invalidateFeedCache(ownerHex) {
+  memCache.delete(ownerHex);
+}
 
 /** Contract key of a persona's feed, as Radica derives it: BLAKE3(code hash || owner key || app path). */
 export function feedKey(ownerHex, codeHashHex) {
@@ -26,18 +34,41 @@ export function feedKey(ownerHex, codeHashHex) {
   return new ContractKey(blake3(pre), hash);
 }
 
-/** A persona's feed as Radica stores it (JSON), or null when it was never published under any generation. */
-export async function getFeed(ownerHex) {
+/** A persona's feed as Radica stores it (JSON), or null when it was never published under any generation.
+ *  `opts` may be a boolean (`force`) or `{ force, fast }`. `fast` probes only v4/v3 (plus any hinted generation)
+ *  with a shorter timeout so batch callers (globalFeed) do not stall on unpublished users. */
+export async function getFeed(ownerHex, opts = {}) {
   if (!/^[0-9a-f]{64}$/.test(ownerHex)) throw new Error("not a Radica key");
+  const force = typeof opts === "boolean" ? opts : Boolean(opts?.force);
+  const fast = typeof opts === "object" && Boolean(opts?.fast);
+  if (!force) {
+    const hit = memCache.get(ownerHex);
+    if (hit && Date.now() - hit.at < MEM_TTL_MS && (hit.feed !== null || !hit.fast || fast)) return hit.feed;
+  }
+  const hinted = genHint.get(ownerHex);
+  const indices = [0];
+  if (typeof hinted === "number" && hinted > 0 && hinted < FEED_CODE_HASHES.length) indices.push(hinted);
+  if (fast) {
+    if (!indices.includes(1) && FEED_CODE_HASHES.length > 1) indices.push(1);
+  } else {
+    for (let i = 1; i < FEED_CODE_HASHES.length; i++) if (!indices.includes(i)) indices.push(i);
+  }
   let lastErr;
-  for (const codeHash of FEED_CODE_HASHES) {
+  for (const idx of indices) {
+    const codeHash = FEED_CODE_HASHES[idx];
     try {
-      const feed = await getJson(feedKey(ownerHex, codeHash));
-      if (feed) return feed;
+      const p = getJson(feedKey(ownerHex, codeHash));
+      const feed = await (fast ? withTimeout(p, FAST_TIMEOUT_MS) : p);
+      if (feed) {
+        genHint.set(ownerHex, idx);
+        memCache.set(ownerHex, { at: Date.now(), feed, fast });
+        return feed;
+      }
     } catch (e) {
       lastErr = e;
     }
   }
   if (lastErr) throw lastErr;
+  memCache.set(ownerHex, { at: Date.now(), feed: null, fast });
   return null;
 }

@@ -522,3 +522,15 @@ class I18nMathTest {
         assertEquals("C\\D", parsed["A\\B"])
     }
 }
+
+class RadicaCacheMathTest {
+    @Test fun stalenessAndPruning() {
+        assertTrue(RadicaCacheMath.isStale(0L, 10_000L))
+        assertTrue(!RadicaCacheMath.isStale(100_000L, 100_000L + 60_000L, 180_000L))
+        assertTrue(RadicaCacheMath.isStale(100_000L, 100_000L + 180_000L, 180_000L))
+
+        val times = mapOf("k1" to 10L, "k2" to 40L, "k3" to 20L, "k4" to 30L)
+        assertEquals(listOf("k1", "k3"), RadicaCacheMath.pruneFeedKeys(times, maxEntries = 2))
+        assertEquals(emptyList<String>(), RadicaCacheMath.pruneFeedKeys(times, maxEntries = 5))
+    }
+}

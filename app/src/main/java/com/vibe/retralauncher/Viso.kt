@@ -18,7 +18,7 @@ object VisoSignIn {
     const val VISO = "GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac"
 
     /** [appKey]: the app's web contract key (Orto), or null for Radica. [status] shows progress; null clears it. */
-    fun start(a: Activity, engine: LiliputEngine, appKey: String?, status: (String?) -> Unit, done: (Result<JSONObject>) -> Unit) {
+    fun start(a: Activity, engine: RpcCaller, appKey: String?, status: (String?) -> Unit, done: (Result<JSONObject>) -> Unit) {
         val node = a.getSharedPreferences("freenet", Activity.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
         status(a.t("Opening Viso…"))
         val args = JSONArray().put(node).put(VISO).apply { if (appKey != null) put(appKey) }
@@ -28,7 +28,7 @@ object VisoSignIn {
         }
     }
 
-    private fun show(a: Activity, engine: LiliputEngine, start: JSONObject, status: (String?) -> Unit, done: (Result<JSONObject>) -> Unit) {
+    private fun show(a: Activity, engine: RpcCaller, start: JSONObject, status: (String?) -> Unit, done: (Result<JSONObject>) -> Unit) {
         val back = start.getString("returnUrl")
         val pending = start.getJSONObject("pending")
         val dialog = Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar)
@@ -117,7 +117,7 @@ object VisoVault {
 /** Viso mini app: make or import a Viso seed, keep personas, choose the one Liliput uses (Messages, Radica, Orto). */
 class VisoActivity : LcdScreen() {
     override val screenTitle = "Viso"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var busy: String? = null
     private var error: String? = null
@@ -248,7 +248,7 @@ class VisoActivity : LcdScreen() {
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 }

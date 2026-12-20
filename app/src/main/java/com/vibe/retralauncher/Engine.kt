@@ -12,16 +12,22 @@ import android.webkit.WebViewClient
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Common RPC contract implemented by dedicated [LiliputEngine] and pooled [LiliputEngine.Session]. */
+interface RpcCaller {
+    fun call(method: String, args: JSONArray, done: (Result<String>) -> Unit)
+}
+
 /**
  * Runs engine/ (bundled as assets/liliput-engine.js) in a WebView that is never shown. Its base URL is the Freenet
  * node set in the Freenet mini app, so the engine's WebSocket to the node is same-origin; the screens stay native.
  */
-class LiliputEngine(private val context: Context) {
+class LiliputEngine(private val context: Context) : RpcCaller {
     private val main = Handler(Looper.getMainLooper())
     private val pending = HashMap<Int, (Result<String>) -> Unit>()
     private val queued = mutableListOf<String>()
     private var nextId = 0
     private var ready = false
+    private val nodeAddr = FreenetNode.address(context)
 
     private inner class Bridge {
         @JavascriptInterface
@@ -66,16 +72,24 @@ class LiliputEngine(private val context: Context) {
                 queued.clear()
             }
         }
-        val node = context.getSharedPreferences("freenet", Context.MODE_PRIVATE).getString("node", FreenetMath.DEFAULT_NODE)
-        loadDataWithBaseURL("http://$node/", "<!doctype html><script src=\"$DIR/engine.js\"></script>", "text/html", "utf-8", null)
+        loadDataWithBaseURL("http://$nodeAddr/", "<!doctype html><script src=\"$DIR/engine.js\"></script>", "text/html", "utf-8", null)
     }
 
     /** Calls engine method [method] with [args]; [done] gets its JSON answer on the main thread. */
-    fun call(method: String, args: JSONArray, done: (Result<String>) -> Unit) {
+    override fun call(method: String, args: JSONArray, done: (Result<String>) -> Unit) {
+        callTracked(method, args, done)
+    }
+
+    private fun callTracked(method: String, args: JSONArray, done: (Result<String>) -> Unit): Int {
         val id = ++nextId
         pending[id] = done
         val js = "LiliputEngine.call($id, ${JSONObject.quote(method)}, ${JSONObject.quote(args.toString())})"
         if (ready) web.evaluateJavascript(js, null) else queued += js
+        return id
+    }
+
+    private fun cancel(id: Int) {
+        pending.remove(id)
     }
 
     /** The page itself: during a video call it is the call's picture, which the screen shows. */
@@ -86,7 +100,67 @@ class LiliputEngine(private val context: Context) {
         web.destroy()
     }
 
+    /** Lightweight handle to the shared warm RPC engine; removes pending callbacks when released. */
+    class Session internal constructor(private val engine: LiliputEngine) : RpcCaller {
+        private val inflight = HashSet<Int>()
+        private var released = false
+
+        override fun call(method: String, args: JSONArray, done: (Result<String>) -> Unit) {
+            if (released) return
+            var reqId = 0
+            reqId = engine.callTracked(method, args) { res ->
+                inflight.remove(reqId)
+                if (!released) done(res)
+            }
+            inflight.add(reqId)
+        }
+
+        fun release() {
+            if (released) return
+            released = true
+            inflight.forEach { engine.cancel(it) }
+            inflight.clear()
+            releaseShared(engine)
+        }
+    }
+
     companion object {
         private const val DIR = "/liliput-engine"
+        private const val IDLE_DESTROY_MS = 5 * 60_000L
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var shared: LiliputEngine? = null
+        private var sharedSessions = 0
+        private val idleDestroy = Runnable {
+            if (sharedSessions == 0) {
+                shared?.destroy()
+                shared = null
+            }
+        }
+
+        /** Acquires a session on a shared warm WebView engine (recreated if the node address changed). */
+        fun acquire(context: Context): Session {
+            mainHandler.removeCallbacks(idleDestroy)
+            val app = context.applicationContext
+            val addr = FreenetNode.address(app)
+            val cur = shared
+            val target = if (cur != null && cur.nodeAddr == addr) {
+                cur
+            } else {
+                cur?.destroy()
+                LiliputEngine(app).also { shared = it }
+            }
+            sharedSessions++
+            return Session(target)
+        }
+
+        private fun releaseShared(engine: LiliputEngine) {
+            if (shared === engine) {
+                sharedSessions = maxOf(0, sharedSessions - 1)
+                if (sharedSessions == 0) {
+                    mainHandler.removeCallbacks(idleDestroy)
+                    mainHandler.postDelayed(idleDestroy, IDLE_DESTROY_MS)
+                }
+            }
+        }
     }
 }

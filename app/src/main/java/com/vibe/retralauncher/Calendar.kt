@@ -28,7 +28,7 @@ import java.util.TimeZone
  */
 class CalendarActivity : LcdScreen() {
     override val screenTitle = "Calendar"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
 
     private class Ev(val day: String, val start: Long, val end: Long, val allDay: Boolean, val title: String, val id: Long?, val source: String) {
@@ -163,7 +163,7 @@ class CalendarActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 

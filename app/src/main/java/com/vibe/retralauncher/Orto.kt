@@ -15,9 +15,11 @@ object OrtoKey {
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun id(c: Context): JSONObject? = prefs(c).getString("id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
     fun save(c: Context, id: JSONObject?) = prefs(c).edit().apply { if (id == null) clear() else putString("id", id.toString()) }.commit()
-    /** Orto's events as last read, for the Calendar mini app; kept with the key, out of backups, cleared on disconnect. */
+    /** Orto's events and notes as last read; kept with the key, out of backups, cleared on disconnect. */
     fun events(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrDefault(JSONArray())
     fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
+    fun notes(c: Context): JSONArray? = prefs(c).getString("notes", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+    fun saveNotes(c: Context, list: JSONArray) = prefs(c).edit().putString("notes", list.toString()).apply()
 }
 
 /** Shared Orto sync helpers (deleted-soul queue and sync card) for offline-capable mini apps. */
@@ -69,11 +71,14 @@ object OrtoSync {
 class OrtoActivity : LcdScreen() {
     override val screenTitle = "Orto"
     override val needsNode = true
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var tab = "Notes"
     private var notes: JSONArray? = null
     private var events: JSONArray? = null
+    private var notesRefreshed = false
+    private var eventsRefreshed = false
+    private var hydrated = false
     private var editing: JSONObject? = null // the note or event open in the editor; no "soul" when new
     private val fields = HashMap<String, EditText>()
     private var showPast = false
@@ -84,6 +89,11 @@ class OrtoActivity : LcdScreen() {
 
     override fun build() {
         val id = OrtoKey.id(this) ?: return setup()
+        if (!hydrated) {
+            hydrated = true
+            notes = OrtoKey.notes(this)
+            events = OrtoKey.events(this).takeIf { it.length() > 0 }
+        }
         val open = editing
         if (open != null) {
             if (tab == "Notes") noteEditor(id, open) else eventEditor(id, open)
@@ -140,14 +150,14 @@ class OrtoActivity : LcdScreen() {
 
     private fun connect(id: JSONObject) {
         OrtoKey.save(this, id)
-        notes = null; events = null; error = null
+        notes = null; events = null; notesRefreshed = false; eventsRefreshed = false; hydrated = false; error = null
         render()
     }
 
     private fun accountMenu() {
         AlertDialog.Builder(this).setItems(arrayOf(t("Disconnect Orto on this phone"))) { _, _ ->
             Lcd.confirm(this, t("Disconnect? Your Orto data stays on Freenet; connect again to see it here.")) {
-                OrtoKey.save(this, null); notes = null; events = null; render()
+                OrtoKey.save(this, null); notes = null; events = null; notesRefreshed = false; eventsRefreshed = false; hydrated = false; render()
             }
         }.show()
     }
@@ -157,7 +167,9 @@ class OrtoActivity : LcdScreen() {
     private fun notesList(id: JSONObject) {
         add(Lcd.row(this, p, t("+ New note"), "") { edit(JSONObject()) })
         val list = notes
-        if (list == null && busy == null && error == null) root.post { if (busy == null && notes == null) reload(id) } // not inside this render
+        if ((list == null || !notesRefreshed) && busy == null && error == null) {
+            root.post { if (busy == null && (notes == null || !notesRefreshed)) reload(id) } // not inside this render
+        }
         if (list != null) {
             val shown = list.objects().filter { !it.optBoolean("trash") }
                 .sortedWith(compareByDescending<JSONObject> { it.optBoolean("pinned") }.thenByDescending { it.optLong("timestamp") })
@@ -217,7 +229,9 @@ class OrtoActivity : LcdScreen() {
     private fun calendarList(id: JSONObject) {
         add(Lcd.row(this, p, t("+ New event"), "") { edit(JSONObject()) })
         val list = events
-        if (list == null && busy == null && error == null) root.post { if (busy == null && events == null) reload(id) } // not inside this render
+        if ((list == null || !eventsRefreshed) && busy == null && error == null) {
+            root.post { if (busy == null && (events == null || !eventsRefreshed)) reload(id) } // not inside this render
+        }
         if (list != null) {
             val from = OrtoMath.today()
             val shown = list.objects().filter { !it.optBoolean("trash") && (showPast || it.optLong("end", it.optLong("start")) >= from) }
@@ -279,15 +293,19 @@ class OrtoActivity : LcdScreen() {
 
     private fun reload(id: JSONObject) {
         val coll = if (tab == "Notes") "vault" else "calendar"
+        if (coll == "vault") notesRefreshed = true else eventsRefreshed = true
         val label = if (notes == null && events == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
-        ask(label, "ortoList", JSONArray().put(id).put(coll)) { if (coll == "vault") notes = JSONArray(it) else events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) } }
+        ask(label, "ortoList", JSONArray().put(id).put(coll)) {
+            if (coll == "vault") notes = JSONArray(it).also { n -> OrtoKey.saveNotes(this, n) }
+            else events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) }
+        }
     }
 
     private fun write(id: JSONObject, coll: String, items: JSONArray, done: String) =
         ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put(coll).put(items)) {
             toast(done)
             editing = null; fields.clear()
-            if (coll == "vault") notes = null else events = null // read again, with Orto's other changes
+            if (coll == "vault") { notes = null; notesRefreshed = false } else { events = null; eventsRefreshed = false } // read again, with Orto's other changes
         }
 
     private fun status() {
@@ -322,7 +340,7 @@ class OrtoActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 

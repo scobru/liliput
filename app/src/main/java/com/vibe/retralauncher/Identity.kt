@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 class IdentityActivity : LcdScreen() {
     override val screenTitle = "Identity"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var busy: String? = null
     private var error: String? = null
@@ -216,7 +216,7 @@ class IdentityActivity : LcdScreen() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 }

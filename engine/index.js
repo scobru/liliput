@@ -7,12 +7,12 @@ import { list as ortoList, put as ortoPut, fromPersona as ortoFromPersona } from
 import { newSecret, publicOf, fromVisoSeed, visoStart, visoFinish } from "./identity.js";
 import { conversations, messages, send, edit, remove, clear, forget } from "./messages.js";
 import { saveBackup, loadBackup } from "./backup.js";
-import { callWatch, callUnwatch, callStart, callAnswer, callHangup, callState } from "./calls.js";
+import { callWatch, callUnwatch, callStart, callAnswer, callHangup, callSetMuted, callSetCameraOff, callSwitchCamera, callState } from "./calls.js";
 
 const methods = {
   feed: getFeed, resolveHandle, publish, globalFeed, ortoList, ortoPut, ortoFromPersona, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
   conversations, messages, send, edit, remove, clear, forget, saveBackup, loadBackup,
-  callWatch, callUnwatch, callStart, callAnswer, callHangup, callState,
+  callWatch, callUnwatch, callStart, callAnswer, callHangup, callSetMuted, callSetCameraOff, callSwitchCamera, callState,
 };
 
 window.LiliputEngine = {

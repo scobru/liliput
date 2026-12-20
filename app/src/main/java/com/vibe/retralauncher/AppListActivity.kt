@@ -16,19 +16,30 @@ class AppListActivity : Activity() {
     private lateinit var root: LinearLayout
     private var apps: List<AppInfo> = emptyList()
     private var ratioTiles: RatioTilesView? = null
+    private val badgeListener: () -> Unit = {
+        if (!isDestroyed && !isFinishing) ratioTiles?.update(apps)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        apps = AppLoader.peek(this).orEmpty()
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(root)
+        if (apps.isNotEmpty()) render()
         Net.async({ AppLoader.load(this) }) { r -> apps = r.getOrDefault(emptyList()); render() }
     }
 
     override fun onResume() {
         super.onResume()
+        BadgeCounts.addListener(badgeListener)
         render()
         // Reload so uninstalled apps disappear when coming back from the system dialog.
         Net.async({ AppLoader.load(this) }) { r -> r.getOrNull()?.let { if (it.size != apps.size) { apps = it; render() } } }
+    }
+
+    override fun onPause() {
+        BadgeCounts.removeListener(badgeListener)
+        super.onPause()
     }
 
     private fun render() {
