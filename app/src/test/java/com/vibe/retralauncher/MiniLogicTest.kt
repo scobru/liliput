@@ -461,6 +461,37 @@ class OrtoSyncMathTest {
         assertTrue(res.push[0].trash)
     }
 
+    @Test fun checklistAndHabitsKeepLocalWithoutMirroringDeletes() {
+        val checkLocal = listOf(
+            OrtoSyncMath.LocalCheckItem("Kept locally", false, "task-1", 100L),
+            OrtoSyncMath.LocalCheckItem("Keep me", false, "task-2", 100L)
+        )
+        val checkRemote = listOf(
+            OrtoSyncMath.RemoteTask("task-1", "Kept locally", "todo", true, 200L),
+            OrtoSyncMath.RemoteTask("task-2", "Keep me", "todo", false, 100L),
+            OrtoSyncMath.RemoteTask("task-3", "Deleted locally", "todo", false, 100L)
+        )
+        val checkRes = OrtoSyncMath.mergeChecklist(checkLocal, checkRemote, setOf("task-3"), mirrorDeletes = false)
+        assertEquals(listOf("Kept locally", "Keep me"), checkRes.local.map { it.text })
+        assertEquals(1, checkRes.push.size)
+        assertEquals("task-1", checkRes.push[0].soul)
+        assertEquals(false, checkRes.push[0].trash)
+
+        val habLocal = listOf(
+            OrtoSyncMath.LocalHabit("Run", listOf("2026-12-16"), "hab-1", 100L)
+        )
+        val habRemote = listOf(
+            OrtoSyncMath.RemoteHabit("hab-1", "Run", listOf("2026-12-17"), true, 300L),
+            OrtoSyncMath.RemoteHabit("hab-2", "Deleted locally", listOf("2026-12-17"), false, 100L)
+        )
+        val habRes = OrtoSyncMath.mergeHabits(habLocal, habRemote, setOf("hab-2"), mirrorDeletes = false)
+        assertEquals(listOf("Run"), habRes.local.map { it.name })
+        assertEquals(listOf("2026-12-16", "2026-12-17"), habRes.local[0].days)
+        assertEquals(1, habRes.push.size)
+        assertEquals("hab-1", habRes.push[0].soul)
+        assertEquals(false, habRes.push[0].trash)
+    }
+
     @Test fun habitsMergeUnionsDays() {
         val local = listOf(
             OrtoSyncMath.LocalHabit("Run", listOf("2026-12-16", "2026-12-18"), "hab-1", 100L),
@@ -532,5 +563,28 @@ class RadicaCacheMathTest {
         val times = mapOf("k1" to 10L, "k2" to 40L, "k3" to 20L, "k4" to 30L)
         assertEquals(listOf("k1", "k3"), RadicaCacheMath.pruneFeedKeys(times, maxEntries = 2))
         assertEquals(emptyList<String>(), RadicaCacheMath.pruneFeedKeys(times, maxEntries = 5))
+    }
+}
+
+class RunnerMathTest {
+    @Test fun jumpStepAndOverlap() {
+        val (y1, vy1, landed1) = RunnerMath.stepJump(0f, RunnerMath.JUMP_VELOCITY, 0.1f)
+        assertTrue(y1 > 0f)
+        assertTrue(vy1 < RunnerMath.JUMP_VELOCITY)
+        assertEquals(false, landed1)
+
+        val (y2, vy2, landed2) = RunnerMath.stepJump(5f, -500f, 0.1f)
+        assertEquals(0f, y2)
+        assertEquals(0f, vy2)
+        assertEquals(true, landed2)
+
+        assertTrue(RunnerMath.speedForScore(500) > RunnerMath.speedForScore(0))
+        assertEquals(RunnerMath.MAX_SPEED, RunnerMath.speedForScore(5000))
+
+        val player = RunnerMath.Box(10f, 0f, 30f, 40f)
+        val pipe = RunnerMath.Box(25f, 0f, 20f, 35f)
+        val high = RunnerMath.Box(25f, 60f, 20f, 20f)
+        assertTrue(RunnerMath.overlaps(player, pipe, inset = 4f))
+        assertEquals(false, RunnerMath.overlaps(player, high, inset = 4f))
     }
 }

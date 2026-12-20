@@ -201,14 +201,18 @@ class VisoActivity : LcdScreen() {
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
-    /** Makes the persona Liliput's number. Orto then offers it under Connect Orto, My Viso persona. */
+    /** Makes the persona Liliput's number and keeps Orto aligned with it. */
     private fun use(o: JSONObject) {
         val seed = VisoVault.seed(this) ?: return toast(t("Could not open the seed"))
         val go = {
             derive(seed, o.optInt("index")) { who ->
                 MessagesKey.save(this, who, who.getString("persona"))
-                toast(t("{0} is now your number", o.optString("name")))
-                render()
+                OrtoKey.syncFromVisoPersona(this, engine, who) {
+                    if (!isDestroyed) {
+                        toast(t("{0} is now your number", o.optString("name")))
+                        render()
+                    }
+                }
             }
         }
         if (MessagesKey.number(this) == null) go()

@@ -548,7 +548,8 @@ object OrtoSyncMath {
     fun mergeChecklist(
         local: List<LocalCheckItem>,
         remote: List<RemoteTask>,
-        deletedSouls: Set<String> = emptySet()
+        deletedSouls: Set<String> = emptySet(),
+        mirrorDeletes: Boolean = true
     ): ChecklistSyncResult {
         val remoteBySoul = remote.associateBy { it.soul }
         val localSouls = local.mapNotNull { it.soul }.toSet()
@@ -561,7 +562,7 @@ object OrtoSyncMath {
 
         for (s in deletedSouls) {
             val r = remoteBySoul[s]
-            if (r != null && !r.trash) {
+            if (mirrorDeletes && r != null && !r.trash) {
                 push += CheckPush(r.soul, r.title, r.status == "done", true, null)
             }
             handledRemote += s
@@ -579,7 +580,7 @@ object OrtoSyncMath {
                 continue
             }
             handledRemote += r.soul
-            if (r.trash && r.updatedAt >= item.updatedAt) {
+            if (mirrorDeletes && r.trash && r.updatedAt >= item.updatedAt) {
                 pulled++
                 continue
             }
@@ -589,9 +590,10 @@ object OrtoSyncMath {
             val idx = merged.size
             if (!titleDiff && !doneDiff && !r.trash) {
                 merged += item.copy(soul = r.soul, updatedAt = maxOf(item.updatedAt, r.updatedAt))
-            } else if (item.updatedAt > r.updatedAt || (item.soul == null && item.done && !remoteDone && item.updatedAt == 0L)) {
-                merged += item.copy(soul = r.soul)
-                push += CheckPush(r.soul, item.text.trim(), item.done, false, idx)
+            } else if (r.trash || item.updatedAt > r.updatedAt || (item.soul == null && item.done && !remoteDone && item.updatedAt == 0L)) {
+                val next = if (r.trash && !mirrorDeletes) item.copy(soul = r.soul, updatedAt = maxOf(item.updatedAt, r.updatedAt)) else item.copy(soul = r.soul)
+                merged += next
+                push += CheckPush(r.soul, next.text.trim(), next.done, false, idx)
             } else {
                 merged += LocalCheckItem(r.title.trim(), remoteDone, r.soul, r.updatedAt)
                 if (titleDiff || doneDiff) pulled++
@@ -617,7 +619,8 @@ object OrtoSyncMath {
     fun mergeHabits(
         local: List<LocalHabit>,
         remote: List<RemoteHabit>,
-        deletedSouls: Set<String> = emptySet()
+        deletedSouls: Set<String> = emptySet(),
+        mirrorDeletes: Boolean = true
     ): HabitsSyncResult {
         val remoteBySoul = remote.associateBy { it.soul }
         val localSouls = local.mapNotNull { it.soul }.toSet()
@@ -630,7 +633,7 @@ object OrtoSyncMath {
 
         for (s in deletedSouls) {
             val r = remoteBySoul[s]
-            if (r != null && !r.trash) {
+            if (mirrorDeletes && r != null && !r.trash) {
                 push += HabitPush(r.soul, r.name, normalizeDays(r.days), true, null)
             }
             handledRemote += s
@@ -649,13 +652,13 @@ object OrtoSyncMath {
                 continue
             }
             handledRemote += r.soul
-            if (r.trash && r.updatedAt >= item.updatedAt) {
+            if (mirrorDeletes && r.trash && r.updatedAt >= item.updatedAt) {
                 pulled++
                 continue
             }
             val remoteDays = normalizeDays(r.days)
             val unionDays = normalizeDays(localDays + remoteDays)
-            val mergedName = if (item.updatedAt > r.updatedAt) item.name.trim() else r.name.trim()
+            val mergedName = if (!mirrorDeletes && r.trash) item.name.trim() else if (item.updatedAt > r.updatedAt) item.name.trim() else r.name.trim()
             val mergedTs = maxOf(item.updatedAt, r.updatedAt)
             val idx = merged.size
             merged += LocalHabit(mergedName, unionDays, r.soul, mergedTs)
@@ -729,5 +732,41 @@ object RadicaCacheMath {
             .sortedBy { it.value }
             .take(timestampsByKey.size - maxEntries)
             .map { it.key }
+    }
+}
+
+/** Pure physics, difficulty scaling and collision helpers for the Liliput Run endless runner. */
+object RunnerMath {
+    const val GRAVITY = -2200f
+    const val JUMP_VELOCITY = 790f
+    const val DOUBLE_JUMP_VELOCITY = 700f
+    const val FAST_FALL_VELOCITY = -900f
+    const val BASE_SPEED = 290f
+    const val MAX_SPEED = 660f
+
+    enum class ObstacleKind { PIPE, SPIKES, BLOCK, FLYER }
+
+    data class Box(val x: Float, val y: Float, val w: Float, val h: Float)
+
+    fun speedForScore(score: Int): Float =
+        (BASE_SPEED + score * 0.45f).coerceAtMost(MAX_SPEED)
+
+    /** Advances vertical position/velocity; [y] is height above ground (>= 0). Returns (nextY, nextVy, landed). */
+    fun stepJump(y: Float, vy: Float, dt: Float, gravity: Float = GRAVITY): Triple<Float, Float, Boolean> {
+        val nextVy = vy + gravity * dt
+        val nextY = y + nextVy * dt
+        return if (nextY <= 0f) Triple(0f, 0f, true) else Triple(nextY, nextVy, false)
+    }
+
+    /** Mario-style variable jump: releasing touch early trims upward velocity. */
+    fun cutJump(vy: Float): Float = if (vy > 220f) vy * 0.55f else vy
+
+    fun overlaps(a: Box, b: Box, inset: Float = 0f): Boolean {
+        val al = a.x + inset
+        val ar = a.x + a.w - inset
+        val ab = a.y + inset
+        val at = a.y + a.h - inset
+        if (al >= ar || ab >= at) return false
+        return al < b.x + b.w && ar > b.x && ab < b.y + b.h && at > b.y
     }
 }

@@ -14,7 +14,26 @@ object OrtoKey {
     const val PREFS = "orto_key"
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun id(c: Context): JSONObject? = prefs(c).getString("id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-    fun save(c: Context, id: JSONObject?) = prefs(c).edit().apply { if (id == null) clear() else putString("id", id.toString()) }.commit()
+    fun save(c: Context, id: JSONObject?) = prefs(c).edit().clear().apply {
+        if (id != null) putString("id", id.toString())
+    }.commit()
+
+    /** Keeps Orto aligned when the phone's Viso persona changes (unless Orto uses its own secret key). */
+    fun syncFromVisoPersona(c: Context, engine: RpcCaller, who: JSONObject, done: () -> Unit = {}) {
+        val current = id(c)
+        if (current != null && current.has("secret")) { done(); return }
+        val persona = who.optString("persona")
+        if (current != null && current.optString("persona") == persona) { done(); return }
+        if (who.has("rk") && who.has("sk") && persona.isNotEmpty()) {
+            engine.call("ortoFromPersona", JSONArray().put(who.getString("sk"))) { r ->
+                r.onSuccess { save(c, JSONObject(it)) }
+                done()
+            }
+        } else {
+            if (current != null && persona.isNotEmpty()) save(c, null)
+            done()
+        }
+    }
     /** Orto's events and notes as last read; kept with the key, out of backups, cleared on disconnect. */
     fun events(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrDefault(JSONArray())
     fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
@@ -40,12 +59,20 @@ object OrtoSync {
         c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).edit().remove(key).apply()
     }
 
+    fun keepLocal(c: Context): Boolean =
+        c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getBoolean("orto_keep_local", false)
+
+    fun setKeepLocal(c: Context, keep: Boolean) {
+        c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).edit().putBoolean("orto_keep_local", keep).apply()
+    }
+
     fun buildBox(
         screen: LcdScreen,
         p: ThemeManager.Palette,
         busy: String?,
         error: String?,
         hint: String,
+        showKeepLocalOption: Boolean = false,
         onSync: (JSONObject) -> Unit
     ): View {
         val box = Lcd.box(screen, p, "Orto")
@@ -58,6 +85,14 @@ object OrtoSync {
             })
         } else {
             box.addView(Lcd.row(screen, p, screen.t("Sync with Orto"), ">") { onSync(id) })
+            if (showKeepLocalOption) {
+                val keep = keepLocal(screen)
+                val mark = if (keep) "[x] " else "[ ] "
+                box.addView(Lcd.row(screen, p, mark + screen.t("Keep Liliput items (no deletes)"), "") {
+                    setKeepLocal(screen, !keep)
+                    screen.render()
+                })
+            }
             box.addView(Lcd.text(screen, hint, 13f, p.dim))
         }
         return box
@@ -118,11 +153,12 @@ class OrtoActivity : LcdScreen() {
             "vault on Freenet with the same identity as Orto: your Viso persona, or Orto's own Freenet key."), p.fg))
         val who = MessagesKey.who(this)
         val seed = who != null && who.has("rk") && who.has("persona") // a Viso persona whose key this phone holds
-        val keys = (if (seed) listOf(t("My Viso persona")) else emptyList()) + listOf(t("Sign in with Viso"), t("Orto key"))
+        val myPersonaLabel = if (seed) t("My Viso persona ({0})", RadicaMath.short(who!!.optString("persona"))) else ""
+        val keys = (if (seed) listOf(myPersonaLabel) else emptyList()) + listOf(t("Sign in with Viso"), t("Orto key"))
         keys.forEach { k ->
             box.addView(Lcd.row(this, p, k, ">") {
                 when (k) {
-                    t("My Viso persona") -> ask(t("Opening your Orto vault…"), "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
+                    myPersonaLabel -> ask(t("Opening your Orto vault…"), "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
                     t("Sign in with Viso") -> {
                         error = null
                         VisoSignIn.start(this, engine, ORTO, { busy = it; render() }) { r -> r.onSuccess(::connect).onFailure(::fail) }
@@ -155,11 +191,29 @@ class OrtoActivity : LcdScreen() {
     }
 
     private fun accountMenu() {
-        AlertDialog.Builder(this).setItems(arrayOf(t("Disconnect Orto on this phone"))) { _, _ ->
+        val id = OrtoKey.id(this)
+        val who = MessagesKey.who(this)
+        val curPersona = id?.optString("persona").orEmpty()
+        val activePersona = who?.optString("persona").orEmpty()
+        val canSwitchToActive = who != null && who.has("rk") && activePersona.isNotEmpty() && activePersona != curPersona
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (canSwitchToActive) {
+            items += t("Use active Viso persona ({0})", RadicaMath.short(activePersona)) to {
+                ask(t("Opening your Orto vault…"), "ortoFromPersona", JSONArray().put(who!!.getString("sk"))) { connect(JSONObject(it)) }
+            }
+        }
+        items += t("Disconnect Orto on this phone") to {
             Lcd.confirm(this, t("Disconnect? Your Orto data stays on Freenet; connect again to see it here.")) {
                 OrtoKey.save(this, null); notes = null; events = null; notesRefreshed = false; eventsRefreshed = false; hydrated = false; render()
             }
-        }.show()
+        }
+        val title = when {
+            id == null -> t("Orto account")
+            curPersona.isNotEmpty() -> t("Viso: {0}", RadicaMath.short(curPersona))
+            else -> t("Orto's own key")
+        }
+        AlertDialog.Builder(this).setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     // ---- notes ----

@@ -268,6 +268,11 @@
             android:name=".RootWidgetsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".LiliputRunActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- Liliput's call node (libp2p-rtc's rtc-node), in its own process: the library runs once per process -->
         <service
             android:name=".RtcService"
@@ -341,6 +346,17 @@
             android:name=".RadioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".RadioWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_radio_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -42,7 +42,8 @@ object MiniApps {
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
         "Gallery" to GalleryActivity::class.java,
-        "Insights" to InsightsActivity::class.java
+        "Insights" to InsightsActivity::class.java,
+        "Liliput Run" to LiliputRunActivity::class.java
     ).filter { BuildConfig.NOTIFICATIONS || (it.second != NotificationsActivity::class.java && it.second != ChatsActivity::class.java) }
 
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
@@ -231,11 +232,15 @@ class ChecklistActivity : LcdScreen() {
             })
         }
         add(Lcd.text(this, t("Tap to tick, long-press to remove"), 13f, p.dim))
-        add(OrtoSync.buildBox(this, p, busy, error, t("Syncs your checklist with Orto tasks (newest change wins).")) { sync(it) })
+        val keepLocal = OrtoSync.keepLocal(this)
+        val hint = if (keepLocal) t("Syncs your checklist with Orto without deleting items from Liliput.")
+        else t("Syncs your checklist with Orto tasks (newest change wins).")
+        add(OrtoSync.buildBox(this, p, busy, error, hint, showKeepLocalOption = true) { sync(it) })
     }
 
     private fun sync(id: JSONObject) {
         if (busy != null) return
+        val keepLocal = OrtoSync.keepLocal(this)
         ask(t("Reading Orto tasks…"), "ortoList", JSONArray().put(id).put("tasks")) { raw ->
             val rawBySoul = HashMap<String, JSONObject>()
             val remote = ArrayList<OrtoSyncMath.RemoteTask>()
@@ -251,7 +256,7 @@ class ChecklistActivity : LcdScreen() {
                 OrtoSyncMath.LocalCheckItem(it.getString("t"), it.getBoolean("d"), it.optString("soul").takeIf { s -> s.isNotEmpty() }, it.optLong("updatedAt"))
             }
             val deleted = OrtoSync.deletedSouls(this, DELETED_KEY)
-            val res = OrtoSyncMath.mergeChecklist(local, remote, deleted)
+            val res = OrtoSyncMath.mergeChecklist(local, remote, deleted, mirrorDeletes = !keepLocal)
             val nextArray = JSONArray()
             res.local.forEach { it ->
                 nextArray.put(JSONObject().put("t", it.text).put("d", it.done).put("updatedAt", it.updatedAt)
@@ -259,7 +264,7 @@ class ChecklistActivity : LcdScreen() {
             }
             if (res.push.isEmpty()) {
                 save("checklist", nextArray)
-                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                if (!keepLocal) OrtoSync.clearDeletedSouls(this, DELETED_KEY)
                 Toast.makeText(this, if (res.pulledCount == 0) t("Already in sync") else t("Synced: {0} from Orto", res.pulledCount), Toast.LENGTH_SHORT).show()
                 return@ask
             }
@@ -290,7 +295,7 @@ class ChecklistActivity : LcdScreen() {
                     }
                 }
                 save("checklist", nextArray)
-                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                if (!keepLocal) OrtoSync.clearDeletedSouls(this, DELETED_KEY)
                 Toast.makeText(this, t("Synced: {0} to Orto, {1} from Orto", res.push.size, res.pulledCount), Toast.LENGTH_SHORT).show()
             }
         }
@@ -363,11 +368,15 @@ class HabitsActivity : LcdScreen() {
             })
         }
         add(Lcd.text(this, t("Tap to tick today, long-press to delete"), 13f, p.dim))
-        add(OrtoSync.buildBox(this, p, busy, error, t("Syncs your habits and completed days with Orto.")) { sync(it) })
+        val keepLocal = OrtoSync.keepLocal(this)
+        val hint = if (keepLocal) t("Syncs your habits with Orto without deleting items from Liliput.")
+        else t("Syncs your habits and completed days with Orto.")
+        add(OrtoSync.buildBox(this, p, busy, error, hint, showKeepLocalOption = true) { sync(it) })
     }
 
     private fun sync(id: JSONObject) {
         if (busy != null) return
+        val keepLocal = OrtoSync.keepLocal(this)
         ask(t("Reading Orto habits…"), "ortoList", JSONArray().put(id).put("habits")) { raw ->
             val rawBySoul = HashMap<String, JSONObject>()
             val remote = ArrayList<OrtoSyncMath.RemoteHabit>()
@@ -387,7 +396,7 @@ class HabitsActivity : LcdScreen() {
                 OrtoSyncMath.LocalHabit(obj.getString("name"), lDays, obj.optString("soul").takeIf { s -> s.isNotEmpty() }, obj.optLong("updatedAt"))
             }
             val deleted = OrtoSync.deletedSouls(this, DELETED_KEY)
-            val res = OrtoSyncMath.mergeHabits(local, remote, deleted)
+            val res = OrtoSyncMath.mergeHabits(local, remote, deleted, mirrorDeletes = !keepLocal)
             val nextArray = JSONArray()
             res.local.forEach { it ->
                 nextArray.put(JSONObject().put("name", it.name).put("days", JSONArray(it.days)).put("updatedAt", it.updatedAt)
@@ -395,7 +404,7 @@ class HabitsActivity : LcdScreen() {
             }
             if (res.push.isEmpty()) {
                 save("habits", nextArray)
-                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                if (!keepLocal) OrtoSync.clearDeletedSouls(this, DELETED_KEY)
                 Toast.makeText(this, if (res.pulledCount == 0) t("Already in sync") else t("Synced: {0} from Orto", res.pulledCount), Toast.LENGTH_SHORT).show()
                 return@ask
             }
@@ -415,7 +424,7 @@ class HabitsActivity : LcdScreen() {
                     }
                 }
                 save("habits", nextArray)
-                OrtoSync.clearDeletedSouls(this, DELETED_KEY)
+                if (!keepLocal) OrtoSync.clearDeletedSouls(this, DELETED_KEY)
                 Toast.makeText(this, t("Synced: {0} to Orto, {1} from Orto", res.push.size, res.pulledCount), Toast.LENGTH_SHORT).show()
             }
         }

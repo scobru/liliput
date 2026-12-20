@@ -30,6 +30,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.widget.LinearLayout
 import android.widget.Toast
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** A song on the phone, from MediaStore. */
 class Song(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long) {
@@ -185,6 +186,11 @@ class MusicService : Service() {
             private set
         var shuffle = false
         var repeat = false
+        private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+        fun addListener(l: () -> Unit) { listeners += l }
+        fun removeListener(l: () -> Unit) { listeners -= l }
+        private fun notifyListeners() { Handler(Looper.getMainLooper()).post { listeners.forEach { it() } } }
 
         fun setQueue(songs: List<Song>, start: Int) {
             queue = songs
@@ -343,6 +349,7 @@ class MusicService : Service() {
         if (!playing) {
             @Suppress("DEPRECATION") stopForeground(false)
         }
+        notifyListeners()
     }
 
     private fun stopAll() {
@@ -352,6 +359,7 @@ class MusicService : Service() {
         else {
             @Suppress("DEPRECATION") audio.abandonAudioFocus(focusListener)
         }
+        notifyListeners()
         @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
     }
@@ -362,6 +370,7 @@ class MusicService : Service() {
         runCatching { unregisterReceiver(noisy) }
         session?.release(); session = null
         player?.release(); player = null
+        notifyListeners()
         super.onDestroy()
     }
 }

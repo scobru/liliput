@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.widget.Toast
 import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** Plays one stream, or a SporeFM channel track after track, in the foreground so it keeps going with the screen off. */
 class RadioService : Service() {
@@ -39,8 +40,11 @@ class RadioService : Service() {
         var track: String? = null
             private set
         private var sleepMinutes = 0
+        private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
         fun sleepLabel() = if (sleepMinutes == 0) "off" else "${sleepMinutes}m"
+        fun addListener(l: () -> Unit) { listeners += l }
+        fun removeListener(l: () -> Unit) { listeners -= l }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -64,12 +68,13 @@ class RadioService : Service() {
 
     /** Loads the channel's playlist and joins it where the shared clock says it is now. */
     private fun tuneSpore(name: String, channel: String) {
-        goForeground(name)
         player?.release(); player = null
         handler.removeCallbacks(next)
         spore = emptyList()
         playing = name
         track = t("tuning…")
+        goForeground(name)
+        publishState()
         Net.async({
             val arr = JSONObject(Net.get("${SporeFm.BASE}/playlists/${Net.enc(channel)}.json")).getJSONArray("tracks")
             val tracks = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
@@ -101,9 +106,10 @@ class RadioService : Service() {
     }
 
     private fun play(name: String, url: String, seekMs: Int) {
-        goForeground(name)
         player?.release()
         playing = name
+        goForeground(name)
+        publishState()
         player = MediaPlayer().apply {
             setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -149,6 +155,15 @@ class RadioService : Service() {
         else startForeground(1, n)
     }
 
+    private fun publishState() {
+        getSharedPreferences("radio", Context.MODE_PRIVATE).edit().apply {
+            if (playing == null) remove("playing") else putString("playing", playing)
+            if (track == null) remove("track") else putString("track", track)
+        }.apply()
+        RadioWidget.updateAll(this)
+        handler.post { listeners.forEach { it() } }
+    }
+
     private fun stopAll() {
         handler.removeCallbacks(sleep)
         handler.removeCallbacks(next)
@@ -158,6 +173,7 @@ class RadioService : Service() {
         player = null
         playing = null
         sleepMinutes = 0
+        publishState()
         @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
     }
@@ -168,6 +184,7 @@ class RadioService : Service() {
         playing = null
         track = null
         handler.removeCallbacks(next)
+        publishState()
         super.onDestroy()
     }
 }
