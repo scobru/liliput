@@ -43,33 +43,160 @@ object MessagesKey {
 
 /** Local search cache of Freenet conversations & loaded messages (no-backup storage). */
 object MessagesCache {
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var cachedRaw: JSONObject? = null
+    @Volatile private var cachedMe: String? = null
+    @Volatile private var cachedUnreadPeerCount: Int = -1
+    @Volatile private var cachedUnreadForMe: String? = null
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+
+    private fun fireChange() {
+        main.post { listeners.forEach { it() } }
+    }
+
     private fun file(c: Context) = java.io.File(c.noBackupFilesDir, "freenet_msgs.json")
 
     @Synchronized fun loadRaw(c: Context, me: String?): JSONObject {
         if (me == null) return JSONObject()
-        val obj = runCatching { JSONObject(file(c).readText()) }.getOrNull() ?: return JSONObject()
-        return if (obj.optString("me") == me) obj else JSONObject()
+        val hit = cachedRaw
+        if (hit != null && cachedMe == me) return JSONObject(hit.toString())
+        val obj = runCatching { JSONObject(file(c).readText()) }.getOrNull() ?: JSONObject()
+        val valid = if (obj.optString("me") == me) obj else JSONObject()
+        cachedRaw = valid
+        cachedMe = me
+        updateUnreadCacheLocked(me, valid)
+        return JSONObject(valid.toString())
     }
 
-    @Synchronized private fun writeRaw(c: Context, obj: JSONObject) {
-        runCatching { file(c).writeText(obj.toString()) }
+    @Synchronized private fun writeRaw(c: Context, me: String, obj: JSONObject): Boolean {
+        val prevUnread = if (cachedUnreadForMe == me) cachedUnreadPeerCount else -1
+        obj.put("me", me)
+        cachedRaw = obj
+        cachedMe = me
+        val nextUnread = updateUnreadCacheLocked(me, obj)
+        runCatching {
+            val f = file(c)
+            val tmp = java.io.File(f.path + ".tmp")
+            tmp.writeText(obj.toString())
+            if (!tmp.renameTo(f)) f.writeText(obj.toString())
+        }
+        return prevUnread != nextUnread
     }
 
-    fun saveConversations(c: Context, me: String?, convs: JSONArray) {
+    @Synchronized private fun updateUnreadCacheLocked(me: String, obj: JSONObject): Int {
+        val seen = obj.optJSONObject("seen") ?: return 0.also {
+            cachedUnreadPeerCount = 0
+            cachedUnreadForMe = me
+        }
+        val latest = HashMap<String, Long>()
+        obj.optJSONArray("convs")?.let { convs ->
+            for (i in 0 until convs.length()) {
+                val c = convs.optJSONObject(i) ?: continue
+                val peer = c.optString("peer").takeIf { it.isNotEmpty() } ?: continue
+                val ts = c.optLong("ts")
+                latest[peer] = maxOf(latest[peer] ?: 0L, ts)
+            }
+        }
+        obj.optJSONObject("inboxTs")?.let { inbox ->
+            val it = inbox.keys()
+            while (it.hasNext()) {
+                val peer = it.next()
+                val ts = inbox.optLong(peer)
+                latest[peer] = maxOf(latest[peer] ?: 0L, ts)
+            }
+        }
+        var count = 0
+        for ((peer, ts) in latest) {
+            if (ts > seen.optLong(peer, 0L)) count++
+        }
+        cachedUnreadPeerCount = count
+        cachedUnreadForMe = me
+        return count
+    }
+
+    @Synchronized fun unreadCount(c: Context): Int {
+        val me = MessagesKey.number(c) ?: return 0
+        if (cachedUnreadForMe != me || cachedUnreadPeerCount < 0) loadRaw(c, me)
+        return cachedUnreadPeerCount.coerceAtLeast(0)
+    }
+
+    @Synchronized fun saveConversations(c: Context, me: String?, convs: JSONArray) {
         if (me == null) return
-        val cur = loadRaw(c, me).put("me", me).put("convs", convs)
-        writeRaw(c, cur)
+        val cur = loadRaw(c, me)
+        cur.put("convs", convs)
+        if (!cur.has("seen")) {
+            val seen = JSONObject()
+            for (i in 0 until convs.length()) {
+                val conv = convs.optJSONObject(i) ?: continue
+                val peer = conv.optString("peer").takeIf { it.isNotEmpty() } ?: continue
+                seen.put(peer, conv.optLong("ts"))
+            }
+            cur.put("seen", seen)
+        }
+        if (writeRaw(c, me, cur)) fireChange()
     }
 
-    fun saveThread(c: Context, me: String?, peer: String, msgs: JSONArray) {
+    @Synchronized fun saveThread(c: Context, me: String?, peer: String, msgs: JSONArray) {
         if (me == null) return
-        val cur = loadRaw(c, me).put("me", me)
+        val cur = loadRaw(c, me)
         val threads = cur.optJSONObject("threads") ?: JSONObject()
         val tail = JSONArray()
         for (i in maxOf(0, msgs.length() - 50) until msgs.length()) tail.put(msgs.getJSONObject(i))
         threads.put(peer, tail)
         cur.put("threads", threads)
-        writeRaw(c, cur)
+        if (writeRaw(c, me, cur)) fireChange()
+    }
+
+    @Synchronized fun markPeerSeen(c: Context, me: String?, peer: String, ts: Long = System.currentTimeMillis()) {
+        if (me == null || peer.isBlank()) return
+        val cur = loadRaw(c, me)
+        val seen = cur.optJSONObject("seen") ?: JSONObject().also { cur.put("seen", it) }
+        var targetTs = maxOf(seen.optLong(peer, 0L), ts)
+        cur.optJSONArray("convs")?.let { convs ->
+            for (i in 0 until convs.length()) {
+                val conv = convs.optJSONObject(i) ?: continue
+                if (conv.optString("peer") == peer) targetTs = maxOf(targetTs, conv.optLong("ts"))
+            }
+        }
+        cur.optJSONObject("inboxTs")?.optLong(peer)?.let { targetTs = maxOf(targetTs, it) }
+        cur.optJSONObject("threads")?.optJSONArray(peer)?.let { arr ->
+            if (arr.length() > 0) targetTs = maxOf(targetTs, arr.getJSONObject(arr.length() - 1).optLong("ts"))
+        }
+        if (targetTs <= seen.optLong(peer, 0L) && cur.has("seen")) return
+        seen.put(peer, targetTs)
+        if (writeRaw(c, me, cur)) fireChange()
+    }
+
+    @Synchronized fun onInboxPeers(c: Context, me: String?, peers: JSONObject) {
+        if (me == null || peers.length() == 0) return
+        val cur = loadRaw(c, me)
+        if (!cur.has("seen")) {
+            val seen = JSONObject()
+            val it = peers.keys()
+            while (it.hasNext()) {
+                val peer = it.next()
+                seen.put(peer, peers.optLong(peer))
+            }
+            cur.put("seen", seen)
+            cur.put("inboxTs", JSONObject(peers.toString()))
+            if (writeRaw(c, me, cur)) fireChange()
+            return
+        }
+        val inboxTs = cur.optJSONObject("inboxTs") ?: JSONObject().also { cur.put("inboxTs", it) }
+        var changed = false
+        val it = peers.keys()
+        while (it.hasNext()) {
+            val peer = it.next()
+            val ts = peers.optLong(peer)
+            if (ts > inboxTs.optLong(peer, 0L)) {
+                inboxTs.put(peer, ts)
+                changed = true
+            }
+        }
+        if (changed && writeRaw(c, me, cur)) fireChange()
     }
 }
 
@@ -80,11 +207,13 @@ object MessagesCache {
 class MessagesActivity : LcdScreen() {
     override val screenTitle = "Messages"
     override val needsNode = true
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var peer: String? = null // open conversation
     private var conversations: JSONArray? = null
     private val threads = HashMap<String, JSONArray>()
+    private val refreshedThreads = HashSet<String>()
+    private var refreshedConvsFor: String? = null
     private val names = HashMap<String, String>()
     private var busy: String? = null
     private var error: String? = null
@@ -103,7 +232,26 @@ class MessagesActivity : LcdScreen() {
     override fun build() {
         val who = MessagesKey.who(this)
         val me = MessagesKey.number(this)
-        if (me != shown) { shown = me; conversations = null; threads.clear(); peer = null } // changed in Identity
+        if (me != shown) {
+            shown = me
+            threads.clear()
+            refreshedThreads.clear()
+            refreshedConvsFor = null
+            if (me != null) {
+                val cached = MessagesCache.loadRaw(this, me)
+                conversations = cached.optJSONArray("convs")
+                cached.optJSONObject("threads")?.let { obj ->
+                    val it = obj.keys()
+                    while (it.hasNext()) {
+                        val k = it.next()
+                        obj.optJSONArray(k)?.let { arr -> threads[k] = arr }
+                    }
+                }
+            } else {
+                conversations = null
+            }
+            peer = intent.getStringExtra("peer")?.let { RadicaMath.ownerKey(it) }
+        } // changed in Identity
         when {
             who == null -> setup()
             peer != null -> thread(who, peer!!)
@@ -141,7 +289,9 @@ class MessagesActivity : LcdScreen() {
 
         val list = Lcd.box(this, p, t("Conversations"))
         val convs = conversations
-        if (convs == null && busy == null && error == null) root.post { if (busy == null && conversations == null) refresh(who) } // not inside this render
+        if ((convs == null || refreshedConvsFor != me) && busy == null && error == null) {
+            root.post { if (busy == null && (conversations == null || refreshedConvsFor != me)) refresh(who) } // not inside this render
+        }
         if (convs != null) {
             if (convs.length() == 0) list.addView(Lcd.wrapped(this, t("No conversations yet."), p.dim))
             for (i in 0 until convs.length()) {
@@ -165,7 +315,9 @@ class MessagesActivity : LcdScreen() {
         field?.let { draft = it.text.toString() } // a redraw must not drop what is being typed
         val box = Lcd.box(this, p, nameOf(k))
         val msgs = threads[k]
-        if (msgs == null && busy == null && error == null) root.post { if (busy == null && threads[k] == null) loadThread(who, k) } // not inside this render
+        if ((msgs == null || k !in refreshedThreads) && busy == null && error == null) {
+            root.post { if (busy == null && (threads[k] == null || k !in refreshedThreads)) loadThread(who, k) } // not inside this render
+        }
         if (msgs != null) {
             if (msgs.length() == 0) box.addView(Lcd.wrapped(this, t("No messages yet. Say hello."), p.dim))
             for (i in maxOf(0, msgs.length() - 50) until msgs.length()) {
@@ -240,23 +392,36 @@ class MessagesActivity : LcdScreen() {
 
     private fun open(who: JSONObject, k: String) {
         peer = k; draft = ""; field = null; error = null
-        if (threads[k] == null) loadThread(who, k) else render()
+        MessagesCache.markPeerSeen(this, MessagesKey.number(this), k)
+        if (threads[k] == null || k !in refreshedThreads) loadThread(who, k) else render()
     }
 
-    private fun refresh(who: JSONObject) = ask(t("Reading your inbox…"), "conversations", JSONArray().put(who)) {
-        conversations = JSONArray(it).also { arr -> MessagesCache.saveConversations(this, MessagesKey.number(this), arr) }
+    private fun refresh(who: JSONObject) {
+        val me = MessagesKey.number(this)
+        refreshedConvsFor = me
+        ask(t("Reading your inbox…"), "conversations", JSONArray().put(who)) {
+            conversations = JSONArray(it).also { arr -> MessagesCache.saveConversations(this, me, arr) }
+        }
     }
 
-    private fun loadThread(who: JSONObject, k: String) = ask(t("Reading messages…"), "messages", JSONArray().put(who).put(k)) {
-        threads[k] = JSONArray(it).also { arr -> MessagesCache.saveThread(this, MessagesKey.number(this), k, arr) }
+    private fun loadThread(who: JSONObject, k: String) {
+        refreshedThreads += k
+        ask(t("Reading messages…"), "messages", JSONArray().put(who).put(k)) {
+            threads[k] = JSONArray(it).also { arr ->
+                MessagesCache.saveThread(this, MessagesKey.number(this), k, arr)
+                MessagesCache.markPeerSeen(this, MessagesKey.number(this), k)
+            }
+        }
     }
 
     private fun send(who: JSONObject, k: String, text: String) =
         ask(t("Sending… (a short proof of work first)"), "send", JSONArray().put(who).put(k).put(text)) {
             draft = ""
             field?.setText("")
-            val arr = threads.getOrPut(k) { JSONArray() }.put(JSONObject(it))
+            val sentMsg = JSONObject(it)
+            val arr = threads.getOrPut(k) { JSONArray() }.put(sentMsg)
             MessagesCache.saveThread(this, MessagesKey.number(this), k, arr)
+            MessagesCache.markPeerSeen(this, MessagesKey.number(this), k, sentMsg.optLong("ts", System.currentTimeMillis()))
             conversations = null // the list shows this conversation on the next look
         }
 
@@ -297,7 +462,7 @@ class MessagesActivity : LcdScreen() {
 
     /** A change to a conversation: once written, the thread and the list are read again. */
     private fun change(label: String, method: String, args: JSONArray, k: String) = ask(label, method, args) {
-        threads.remove(k); conversations = null
+        threads.remove(k); refreshedThreads.remove(k); conversations = null; refreshedConvsFor = null
     }
 
     /** One engine call with a status line; [ok] gets the JSON answer. */
@@ -333,7 +498,7 @@ class MessagesActivity : LcdScreen() {
 
     override fun onDestroy() {
         if (calls) CallService.release(this) // a call goes on in CallService; calls stop with it unless in the background
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 }

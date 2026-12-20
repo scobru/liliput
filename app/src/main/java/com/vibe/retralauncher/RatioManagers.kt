@@ -156,12 +156,7 @@ object RatioPrefs {
 
     fun appCategory(c: Context, app: AppInfo, custom: Map<String, String>): String {
         custom[app.pkg]?.let { return it }
-        val sysCat = if (Build.VERSION.SDK_INT >= 26 && !app.pkg.startsWith("liliput.") &&
-            !app.pkg.startsWith("web.") && !app.pkg.startsWith("shortcut.")
-        ) {
-            runCatching { c.packageManager.getApplicationInfo(app.pkg, 0).category }.getOrDefault(-1)
-        } else -1
-        return AppCategorizer.categorize(sysCat, app.label, app.pkg)
+        return AppCategorizer.categorize(app.systemCategory, app.label, app.pkg)
     }
 }
 
@@ -290,8 +285,61 @@ object RatioToggles {
     }
 }
 
+object BadgeCounts {
+    fun snapshot(c: Context): Map<String, Int> = BadgeMath.resolve(
+        activeNotifsByPkg = NotifyService.countsByPackage(c),
+        totalNotifs = if (NotifyService.connected()) NotifyService.list(c).size else 0,
+        unreadChatsByPkg = ChatStore.unreadByPackage(c),
+        totalUnreadChats = ChatStore.unreadCount(c),
+        unreadFreenetMessages = MessagesCache.unreadCount(c),
+        missedFreenetCalls = CallLog.unreadMissedCount(c)
+    )
+
+    fun addListener(l: () -> Unit) {
+        NotifyService.addListener(l)
+        ChatStore.addListener(l)
+        MessagesCache.addListener(l)
+        CallLog.addListener(l)
+    }
+
+    fun removeListener(l: () -> Unit) {
+        NotifyService.removeListener(l)
+        ChatStore.removeListener(l)
+        MessagesCache.removeListener(l)
+        CallLog.removeListener(l)
+    }
+}
+
 object RatioAppTiles {
     private val iconCache = android.util.LruCache<String, android.graphics.drawable.Drawable.ConstantState>(256)
+
+    fun buildBadgePill(
+        context: Context,
+        p: ThemeManager.Palette,
+        count: Int,
+        strokeColor: Int = p.card
+    ): TextView {
+        val label = BadgeMath.formatCount(count)
+        val retro = ThemeManager.retro(context)
+        return TextView(context).apply {
+            text = label
+            minWidth = Lcd.dp(context, 16)
+            minHeight = Lcd.dp(context, 16)
+            val padH = Lcd.dp(context, if (label.length > 1) 4 else 2)
+            setPadding(padH, 0, padH, 0)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(p.onAccent)
+            typeface = if (retro) LcdTextView.font(context) else LcdTextView.interSemibold(context)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (retro) 11f else 9.5f)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = Lcd.dpF(context, 8f)
+                setColor(p.accent)
+                setStroke(Lcd.dp(context, 1), strokeColor)
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
 
     fun buildIconView(context: Context, app: AppInfo, p: ThemeManager.Palette, sizeDp: Int): View {
         val pm = context.packageManager
@@ -329,16 +377,37 @@ object RatioAppTiles {
         app: AppInfo,
         p: ThemeManager.Palette,
         allCategories: List<String>,
+        badgeCount: Int = 0,
         onChanged: () -> Unit
     ): View {
         val outer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = Lcd.tileBg(activity, p, 10f)
-            setPadding(Lcd.dp(activity, 4), Lcd.dp(activity, 11), Lcd.dp(activity, 4), Lcd.dp(activity, 11))
-            contentDescription = app.label
+            setPadding(Lcd.dp(activity, 4), Lcd.dp(activity, 9), Lcd.dp(activity, 4), Lcd.dp(activity, 11))
+            clipChildren = false
+            clipToPadding = false
+            contentDescription = if (badgeCount > 0) "${app.label} ($badgeCount)" else app.label
         }
-        outer.addView(buildIconView(activity, app, p, 24))
+        val iconWrap = android.widget.FrameLayout(activity).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val icon = buildIconView(activity, app, p, 24)
+        iconWrap.addView(icon, android.widget.FrameLayout.LayoutParams(
+            Lcd.dp(activity, 24), Lcd.dp(activity, 24), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ))
+        if (badgeCount > 0) {
+            iconWrap.addView(
+                buildBadgePill(activity, p, badgeCount, p.card),
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END
+                )
+            )
+        }
+        outer.addView(iconWrap, LinearLayout.LayoutParams(Lcd.dp(activity, 40), Lcd.dp(activity, 28)))
         outer.addView(TextView(activity).apply {
             text = app.label
             setTextColor(p.fg)

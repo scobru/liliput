@@ -9,12 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,7 +41,29 @@ class CallService : Service() {
             private set
         /** How the last call ended, { peer, reason }, until a screen shows it. */
         var ended: JSONObject? = null
+        @Volatile var speakerOn: Boolean = true
+            private set
         private var screens = 0 // open Messages screens
+
+        @Suppress("DEPRECATION")
+        fun setSpeaker(c: Context, on: Boolean) {
+            speakerOn = on
+            runCatching {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.mode = if (on) AudioManager.MODE_NORMAL else AudioManager.MODE_IN_COMMUNICATION
+                am.isSpeakerphoneOn = on
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        fun resetAudioMode(c: Context) {
+            speakerOn = true
+            runCatching {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.isSpeakerphoneOn = false
+                am.mode = AudioManager.MODE_NORMAL
+            }
+        }
 
         private fun prefs(c: Context) = c.getSharedPreferences("calls", Context.MODE_PRIVATE)
         fun background(c: Context) = prefs(c).getBoolean("background", false)
@@ -71,6 +96,8 @@ class CallService : Service() {
     private var watched = "" // the identity the engine listens for
     private var shown = ""
     private var ringtone: Ringtone? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var activePeer = ""
     private var activeMedia = "audio"
     private var activeDir = ""
@@ -107,6 +134,7 @@ class CallService : Service() {
 
     private fun pollState() = engine?.call("callState", JSONArray()) { r ->
         val s = r.getOrNull()?.let { JSONObject(it) } ?: return@call
+        s.optJSONObject("inboxPeers")?.let { MessagesCache.onInboxPeers(this, MessagesKey.number(this), it) }
         val nextSt = s.optString("state")
         when (nextSt) {
             "ringing" -> {
@@ -150,10 +178,40 @@ class CallService : Service() {
         shown = key
         val st = state.optString("state")
         ring(st == "incoming")
+        if (idle()) {
+            releaseCallLocks()
+            resetAudioMode(this)
+        } else {
+            acquireCallLocks()
+        }
         foreground()
         // a screen to answer on: shown at once while Liliput is on screen, else the notification's full-screen intent
         if (st == "incoming") runCatching { startActivity(Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         if (idle()) stopIfUnwanted()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireCallLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Liliput:call").apply { setReferenceCounted(false) }
+            }
+            if (wakeLock?.isHeld == false) wakeLock?.acquire(4 * 3600_000L)
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                wifiLock = wm.createWifiLock(mode, "Liliput:callWifi").apply { setReferenceCounted(false) }
+            }
+            if (wifiLock?.isHeld == false) wifiLock?.acquire()
+        }
+    }
+
+    private fun releaseCallLocks() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
     }
 
     private fun ring(on: Boolean) {
@@ -212,6 +270,8 @@ class CallService : Service() {
     private fun shutdown() {
         tick.removeCallbacks(poll)
         ring(false)
+        releaseCallLocks()
+        resetAudioMode(this)
         engine?.let { it.call("callUnwatch", JSONArray()) {}; it.destroy() }
         engine = null
         watched = ""

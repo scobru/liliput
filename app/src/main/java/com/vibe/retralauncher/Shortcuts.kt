@@ -38,6 +38,7 @@ object Shortcuts {
         for (i in 0 until a.length()) a.getJSONObject(i).let { if (key(it.getString("pkg"), it.getString("id")) != key(pkg, id)) out.put(it) }
         out.put(JSONObject().put("pkg", pkg).put("id", id).put("label", label))
         prefs(c).edit().putString("list", out.toString()).apply()
+        AppLoader.invalidate()
     }
 
     fun remove(c: Context, appKey: String) {
@@ -45,6 +46,7 @@ object Shortcuts {
         val out = JSONArray()
         for (i in 0 until a.length()) a.getJSONObject(i).let { if (key(it.getString("pkg"), it.getString("id")) != appKey) out.put(it) }
         prefs(c).edit().putString("list", out.toString()).apply()
+        AppLoader.invalidate()
         if (appKey in ThemeManager.pins(c)) ThemeManager.togglePin(c, appKey)
     }
 }

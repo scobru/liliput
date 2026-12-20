@@ -317,8 +317,12 @@ class RatioClockHeroView(
         val cal = Calendar.getInstance()
         analogView?.invalidate()
         flipView?.update(animate = true)
-        textView?.text = style.format(cal, use24h, showSeconds)
-        dateView.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(cal.timeInMillis))
+        textView?.let { tv ->
+            val next = style.format(cal, use24h, showSeconds)
+            if (tv.text.toString() != next) tv.text = next
+        }
+        val nextDate = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(cal.timeInMillis))
+        if (dateView.text.toString() != nextDate) dateView.text = nextDate
     }
 }
 

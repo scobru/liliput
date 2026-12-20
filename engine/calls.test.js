@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { newSecret, publicOf } from "./identity.js";
-import { callSlot, packChunk, parseChunk, parseSignal, signalsOf } from "./calls.js";
+import { callSlot, createPeerGate, fitFrame, packChunk, parseChunk, parseSignal, signalsOf } from "./calls.js";
 import { seal } from "./messages.js";
 
 // Radica logfold.ts stateSlot, verbatim but for the types
@@ -39,8 +39,9 @@ test("audio packets are Radica's", () => {
 
 test("parseSignal keeps only what Radica sends", () => {
   const p2p = { peerId: "12D3KooWabc", hint: "" };
-  const invite = { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p, extra: 1, audioOnly: ["libp2p"] };
-  assert.deepEqual(parseSignal(invite), { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p });
+  const invite = { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p, extra: 1, audioOnly: ["libp2p", "bogus"] };
+  assert.deepEqual(parseSignal(invite), { v: 1, call, kind: "invite", from: A, to: B, media: "video", transport: "libp2p", p2p, audioOnly: ["libp2p"] });
+  assert.equal(parseSignal({ v: 1, call, kind: "hangup", from: A, to: B, media: "audio", transport: "libp2p", audioOnly: ["libp2p"] }).audioOnly, undefined);
   assert.equal(parseSignal({ ...invite, p2p: undefined }), null); // an invite needs its description
   assert.equal(parseSignal({ ...invite, call: "nope" }), null);
   assert.deepEqual(parseSignal({ v: 1, call, kind: "hangup", from: A, to: B, media: "audio", transport: "libp2p", reason: "ended" }).reason, "ended");
@@ -56,4 +57,51 @@ test("a signal sealed by one side is read by the other, and by the sender's own 
   assert.deepEqual(signalsOf({ sk: newSecret() }, entries), []);
   const forged = [{ ...entries[0], author: publicOf(newSecret()) }];
   assert.deepEqual(signalsOf({ sk: bob }, forged), []);
+});
+
+test("signalsOf sorts own-device signals first and decrypts copies on own entries", () => {
+  const aliceDev2 = newSecret();
+  const A2 = publicOf(aliceDev2);
+  const invite = { v: 1, call, kind: "invite", from: B, to: A, media: "audio", transport: "libp2p", p2p: { peerId: "pb", hint: "" } };
+  const accept = { v: 1, call, kind: "accept", from: A, to: B, media: "audio", transport: "libp2p", p2p: { peerId: "pa", hint: "" } };
+  const peerEntry = { author: B, id: callSlot(A), ts: 10, body: JSON.stringify({ type: "call_signal", to: A, text: seal(bob, A, JSON.stringify(invite)), enc_pub: B, to_enc_pub: A }), sig: "s1" };
+  const ownEntry = {
+    author: A, id: callSlot(B), ts: 20, sig: "s2",
+    body: JSON.stringify({
+      type: "call_signal", to: B, text: seal(aliceDev2, B, JSON.stringify(accept)),
+      enc_pub: A2, to_enc_pub: B, copies: { [A]: seal(aliceDev2, A, JSON.stringify(accept)) },
+    }),
+  };
+  const out = signalsOf({ sk: alice }, [peerEntry, ownEntry]);
+  assert.deepEqual(out.map((x) => x.signal.kind), ["accept", "invite"]);
+});
+
+test("createPeerGate holds early channels until verify, enforces peer id, and caps queue at 8", () => {
+  const accepted = [];
+  const gate = createPeerGate((ch) => accepted.push(ch.id));
+  const mk = (id, peer) => ({ id, peer, resetCount: 0, reset() { this.resetCount++; } });
+  const early = Array.from({ length: 9 }, (_, i) => mk(i, i % 2 === 0 ? "good" : "bad"));
+  early.forEach((ch) => gate.offer(ch));
+  assert.deepEqual(accepted, []);
+  assert.equal(early[8].resetCount, 1); // overflow dropped
+  gate.verify("good");
+  assert.deepEqual(accepted, [0, 2, 4, 6]);
+  assert.equal(early[1].resetCount, 1);
+  assert.equal(early[3].resetCount, 1);
+  const lateBad = mk(99, "bad");
+  gate.offer(lateBad);
+  assert.equal(lateBad.resetCount, 1);
+  gate.offer(mk(100, "good"));
+  assert.deepEqual(accepted, [0, 2, 4, 6, 100]);
+});
+
+test("fitFrame preserves landscape and portrait bounds with even dimensions", () => {
+  assert.deepEqual(fitFrame(1280, 720), { width: 640, height: 360 });
+  assert.deepEqual(fitFrame(720, 1280), { width: 360, height: 640 });
+  assert.deepEqual(fitFrame(320, 240), { width: 320, height: 240 });
+  const odd = fitFrame(641, 359);
+  assert.equal(odd.width % 2, 0);
+  assert.equal(odd.height % 2, 0);
+  assert.ok(odd.width <= 640 && odd.height <= 360);
+  assert.equal(fitFrame(0, 100), null);
 });

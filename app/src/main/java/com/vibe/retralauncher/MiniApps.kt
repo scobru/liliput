@@ -57,7 +57,7 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { get
 /** Notes: a list by first line; tap to edit, saved when you leave. */
 class NotesActivity : LcdScreen() {
     override val screenTitle = "Notes"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var editing: Int? = null // index, or -1 for a new note
     private var editor: EditText? = null
@@ -168,7 +168,7 @@ class NotesActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 
@@ -181,7 +181,7 @@ class NotesActivity : LcdScreen() {
 /** Checklist: add things, tick them off. Long-press removes one. */
 class ChecklistActivity : LcdScreen() {
     override val screenTitle = "Checklist"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var busy: String? = null
     private var error: String? = null
@@ -307,7 +307,7 @@ class ChecklistActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 
@@ -319,7 +319,7 @@ class ChecklistActivity : LcdScreen() {
 /** Habits: tick today for each habit, see the last 7 days. No streaks. */
 class HabitsActivity : LcdScreen() {
     override val screenTitle = "Habits"
-    private val engineLazy = lazy { LiliputEngine(this) }
+    private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var busy: String? = null
     private var error: String? = null
@@ -432,7 +432,7 @@ class HabitsActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
-        if (engineLazy.isInitialized()) engine.destroy()
+        if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 

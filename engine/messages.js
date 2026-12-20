@@ -35,10 +35,78 @@ export function open(readKeyHex, peerEncPub, sealed) {
   }
 }
 
-/** The key a persona reads direct messages with: its Radica profile's, else its own number (a local identity). */
+const KEYS_CACHE_TTL_MS = 60_000;
+const keysCache = new Map(); // pubkey -> { at, keys }
+
+/** Device keys `persona` revoked (radica ui/src/logfold.ts revokedDeviceKeys): a revoke is permanent. */
+export function revokedDeviceKeys(entries, persona) {
+  const out = new Set();
+  for (const { e, b } of bodies(entries)) {
+    if (e.author === persona && b?.type === "device_revoke" && HEX64.test(b.enc_pub)) out.add(b.enc_pub);
+  }
+  return out;
+}
+
+/** Unrevoked encryption keys announced in `devices/<persona>`, oldest first (radica ui/src/logfold.ts deviceKeyTimes). */
+export function deviceKeyTimes(entries, persona) {
+  const revoked = revokedDeviceKeys(entries, persona);
+  const seen = new Map();
+  for (const { e, b } of bodies(entries)) {
+    if (e.author !== persona || b?.type === "device_revoke" || !HEX64.test(b?.enc_pub) || revoked.has(b.enc_pub)) continue;
+    seen.set(b.enc_pub, Math.max(seen.get(b.enc_pub) ?? 0, e.ts));
+  }
+  return new Map([...seen].sort((a, z) => a[1] - z[1]));
+}
+
+async function deviceKeysOf(pubkey, force = false) {
+  const hit = keysCache.get(pubkey);
+  if (!force && hit && Date.now() - hit.at < KEYS_CACHE_TTL_MS) return hit.keys;
+  const entries = await entriesOf(`devices/${pubkey}`).catch(() => []);
+  const keys = [...deviceKeyTimes(entries, pubkey).keys()];
+  keysCache.set(pubkey, { at: Date.now(), keys });
+  return keys;
+}
+
+/** Reading key + unrevoked device keys for `peer` (and `who`'s own devices when `who` is given). */
+export async function readingKeysOf(who, peer) {
+  const me = who ? authorOf(who) : null;
+  const [feed, peerDeviceKeys, myDeviceKeys] = await Promise.all([
+    getFeed(peer, { fast: true }).catch(() => null),
+    deviceKeysOf(peer),
+    me ? deviceKeysOf(me) : Promise.resolve([]),
+  ]);
+  const profKey = feed?.profile?.enc_pub;
+  const toEncPub = typeof profKey === "string" && HEX64.test(profKey)
+    ? profKey
+    : peerDeviceKeys.at(-1) ?? peer;
+  return { toEncPub, peerDeviceKeys, myDeviceKeys };
+}
+
+/** The key a persona reads direct messages with: its Radica profile's, newest announced device key, or its own number. */
 export async function readingKeyOf(number) {
-  const k = (await getFeed(number).catch(() => null))?.profile?.enc_pub;
-  return typeof k === "string" && HEX64.test(k) ? k : number;
+  return (await readingKeysOf(null, number)).toEncPub;
+}
+
+/** Seal `plaintext` from `who` to `peer` with multi-device `copies` (matching radica ui/src/freenet.ts sealDirect). */
+export async function sealDirect(who, peer, plaintext, { perSide = Infinity, mineFirst = false, maxBodyBytes = 0 } = {}) {
+  const rk = readKeyOf(who), myEncPub = encPubOf(who);
+  const { toEncPub, peerDeviceKeys, myDeviceKeys } = await readingKeysOf(who, peer);
+  const text = seal(rk, toEncPub, plaintext);
+  const newest = (keys) => keys.slice(-perSide).reverse();
+  const sides = [newest(peerDeviceKeys), newest(myDeviceKeys)];
+  if (mineFirst) sides.reverse();
+  const others = [...new Set(sides.flat())].filter((k) => k !== toEncPub && k !== myEncPub);
+  const body = { text, enc_pub: myEncPub, to_enc_pub: toEncPub };
+  if (others.length) {
+    const copies = Object.fromEntries(others.map((k) => [k, seal(rk, k, plaintext)]));
+    body.copies = copies;
+    if (maxBodyBytes > 0) {
+      const keys = Object.keys(copies);
+      while (keys.length && JSON.stringify(body).length > maxBodyBytes) delete copies[keys.pop()];
+      if (!Object.keys(copies).length) delete body.copies;
+    }
+  }
+  return body;
 }
 
 /** My clears (room -> up to when) and removals (peer -> up to when), from my own entries in my inbox. */
@@ -79,9 +147,11 @@ export function fold(who, peer, entries, clearedUpTo = 0) {
     // A sender seals to the recipient's reading key (to_enc_pub) with its own (enc_pub): the X25519 secret is the same
     // from both sides. Copies (`copies[key]`) go to other device keys: this phone reads the one sealed to its key.
     const myKey = encPubOf(who);
-    const other = mine ? m.to_enc_pub || peer : m.enc_pub || peer;
-    const sealed = !mine && m.to_enc_pub && m.to_enc_pub !== myKey ? m.copies?.[myKey] ?? m.text : m.text;
-    out.push({ id: m.id, mine, ts, edited: !!m.edited_at, text: (sealed && open(rk, other, sealed)) ?? "(could not decrypt)" });
+    const copy = m.copies?.[myKey];
+    const plain = copy && m.enc_pub
+      ? open(rk, m.enc_pub, copy)
+      : (m.text && open(rk, mine ? m.to_enc_pub || peer : m.enc_pub || peer, m.text));
+    out.push({ id: m.id, mine, ts, edited: !!m.edited_at, text: plain ?? "(could not decrypt)" });
   }
   return out.sort((a, b) => a.ts - b.ts);
 }
@@ -124,11 +194,10 @@ export async function send(who, peer, text, now = Date.now()) {
   checkNumber(peer);
   if (!text.trim()) throw new Error("empty message");
   const me = authorOf(who), room = roomOf(me, peer);
-  const toEncPub = await readingKeyOf(peer);
-  const sealed = seal(readKeyOf(who), toEncPub, text);
+  const sealedBody = await sealDirect(who, peer, text);
   const id = `msg_${now}_${Math.random().toString(36).substring(2, 8)}`;
-  const sig = signWith(who, `${id}:${room}:${me}:${peer}:${sealed}:${now}`);
-  const message = { id, room_id: room, sender: me, recipient: peer, text: sealed, timestamp: now, sig, enc_pub: encPubOf(who), to_enc_pub: toEncPub };
+  const sig = signWith(who, `${id}:${room}:${me}:${peer}:${sealedBody.text}:${now}`);
+  const message = { id, room_id: room, sender: me, recipient: peer, timestamp: now, sig, ...sealedBody };
   await append(`dm/${room}`, [signEntry(who, `dm/${room}`, { type: "chat", message }, { now })]);
   // the first message tells both inboxes about the conversation (as Radica does, once per conversation)
   const mine = await entriesOf(`inbox/${me}`);
@@ -145,7 +214,8 @@ export async function edit(who, peer, id, text) {
   checkNumber(peer);
   if (!text.trim()) throw new Error("empty message");
   const room = roomOf(authorOf(who), peer);
-  const body = { type: "chat_edit", roomId: room, messageId: id, text: seal(readKeyOf(who), await readingKeyOf(peer), text) };
+  const sealedBody = await sealDirect(who, peer, text);
+  const body = { type: "chat_edit", roomId: room, messageId: id, ...sealedBody };
   await append(`dm/${room}`, [signEntry(who, `dm/${room}`, body)]);
 }
 

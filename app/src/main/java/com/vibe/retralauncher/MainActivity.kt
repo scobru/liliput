@@ -14,15 +14,28 @@ class MainActivity : Activity() {
     private var apps: List<AppInfo> = emptyList()
     private var lastAppPkgs: List<String> = emptyList()
 
+    private val badgeListener: () -> Unit = {
+        if (!isDestroyed && !isFinishing) ratioHome?.onBadgesChanged()
+    }
+
     private val clockRunnable = object : Runnable {
         override fun run() {
             ratioHome?.tick()
-            handler.postDelayed(this, 1000)
+            val delay = if (RatioClockPrefs.showSeconds(this@MainActivity) || Pomodoro.isRunning(this@MainActivity)) {
+                1_000L
+            } else {
+                (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(500L, 60_000L)
+            }
+            handler.postDelayed(this, delay)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLoader.peek(this)?.let {
+            apps = it
+            lastAppPkgs = it.map { a -> a.pkg }
+        }
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setContentView(root)
         WelcomeActivity.once(this)
@@ -31,7 +44,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (ratioHome == null) ratioHome = RatioHome(this, root)
+        if (ratioHome == null) {
+            ratioHome = RatioHome(this, root).apply {
+                onClockRateChanged = {
+                    handler.removeCallbacks(clockRunnable)
+                    handler.post(clockRunnable)
+                }
+            }
+        }
+        BadgeCounts.addListener(badgeListener)
         ratioHome!!.render(apps)
         loadApps()
         Steps.start(this)
@@ -40,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        BadgeCounts.removeListener(badgeListener)
         Steps.stop(this)
         handler.removeCallbacks(clockRunnable)
     }

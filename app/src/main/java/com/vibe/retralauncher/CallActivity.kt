@@ -82,7 +82,7 @@ class CallActivity : LcdScreen() {
             if (!waiting) { toast(endedText(this, CallLog.personName(this, e.optString("peer")), e.optString("reason"))); return finish() }
         }
         val s = CallService.state
-        val key = s.optString("state") + s.optString("peer") + s.optString("media")
+        val key = "${s.optString("state")}|${s.optString("peer")}|${s.optString("media")}|${s.optBoolean("muted")}|${s.optBoolean("cameraOff")}|${s.optString("facing")}|${s.optBoolean("peerSetup")}|${CallService.speakerOn}"
         if (key == shown) return
         shown = key
         if (s.optString("state") != "idle") waiting = false
@@ -95,13 +95,16 @@ class CallActivity : LcdScreen() {
         val state = s.optString("state")
         val name = CallLog.personName(this, s.optString("peer"))
         val video = s.optString("media") == "video"
+        val muted = s.optBoolean("muted")
+        val cameraOff = s.optBoolean("cameraOff")
+        val peerSetup = s.optBoolean("peerSetup")
         val box = Lcd.box(this, p, if (video) t("Video call") else t("Call"))
         if (state == "idle") {
             box.addView(Lcd.wrapped(this, if (waiting) t("Starting the call…") else t("No call."), p.fg))
             return add(box)
         }
         box.addView(Lcd.wrapped(this, when (state) {
-            "ringing" -> t("Calling {0}…", name)
+            "ringing" -> if (peerSetup) t("Calling {0}… (starting calls)", name) else t("Calling {0}…", name)
             "incoming" -> if (video) t("{0} is calling (video)", name) else t("{0} is calling", name)
             "connecting" -> t("Connecting to {0}…", name)
             else -> t("In a call with {0}", name)
@@ -113,6 +116,25 @@ class CallActivity : LcdScreen() {
             (picture.parent as? ViewGroup)?.removeView(picture)
             box.addView(picture, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 resources.displayMetrics.heightPixels * 11 / 20).apply { topMargin = Lcd.dp(this@CallActivity, 6) })
+        }
+        if (state == "ringing" || state == "connecting" || state == "connected") {
+            val muteLbl = if (muted) t("Unmute") else t("Mute")
+            val spkLbl = if (CallService.speakerOn) t("Speaker") else t("Earpiece")
+            box.addView(Lcd.keyRow(this, p, listOf(muteLbl, spkLbl), 15f) { key ->
+                if (key == muteLbl) act("callSetMuted", JSONArray().put(!muted))
+                else {
+                    CallService.setSpeaker(this, !CallService.speakerOn)
+                    render()
+                }
+            })
+            if (video) {
+                val camLbl = if (cameraOff) t("Camera on") else t("Camera off")
+                val flipLbl = t("Flip camera")
+                box.addView(Lcd.keyRow(this, p, listOf(camLbl, flipLbl), 15f) { key ->
+                    if (key == camLbl) act("callSetCameraOff", JSONArray().put(!cameraOff))
+                    else act("callSwitchCamera", JSONArray())
+                })
+            }
         }
         val keys = when {
             state != "incoming" -> listOf(t("Hang up"))

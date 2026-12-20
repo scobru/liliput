@@ -1,9 +1,9 @@
 // Radica posts: write a thought to my own feed, and read the global feed (everyone who said hello on Radica).
 import { sha256 } from "@noble/hashes/sha2.js";
-import { asset, getJson, putJson, updateJson } from "./freenet.js";
+import { asset, getJson, putJson, updateJson, withTimeout } from "./freenet.js";
 import { authorOf, signWith } from "./identity.js";
 import { entriesOf, lp } from "./log.js";
-import { FEED_CODE_HASHES, RADICA_PATH, feedKey, getFeed } from "./radica.js";
+import { FEED_CODE_HASHES, RADICA_PATH, feedKey, getFeed, invalidateFeedCache } from "./radica.js";
 
 const enc = new TextEncoder();
 const CURRENT = FEED_CODE_HASHES[0];
@@ -46,6 +46,7 @@ export async function publish(who, caption) {
   const owner = post.author, key = feedKey(owner, CURRENT);
   if (await getJson(key)) {
     await updateJson(key, { owner, posts: { [post.id]: post }, following: [] });
+    invalidateFeedCache(owner);
     return post;
   }
   const code = await asset("feed.wasm", CURRENT);
@@ -57,6 +58,7 @@ export async function publish(who, caption) {
     if (!old) throw e;
     await putJson(key, code, params, { owner, posts: { [post.id]: post } }); // the old state did not carry: Radica merges it later
   }
+  invalidateFeedCache(owner);
   return post;
 }
 
@@ -70,11 +72,31 @@ export function helloAuthors(entries) {
   return [...seen].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 /** The newest posts of the people seen most recently on Radica, plus `extra` keys (me, people I saved). */
 export async function globalFeed(extra = [], people = 20, max = 60) {
-  const logs = await Promise.all(["people", "directory"].map((n) => entriesOf(n).catch(() => [])));
-  const keys = [...new Set([...extra.filter((k) => /^[0-9a-f]{64}$/.test(k)), ...helloAuthors(logs.flat()).slice(0, people)])];
-  const feeds = await Promise.all(keys.map((k) => getFeed(k).catch(() => null)));
+  // TASK-118: `people` is the state-slot phone book; `directory` may be huge/slow, so cap wait at 2.5 s and skip if `people` suffices.
+  const dirP = withTimeout(entriesOf("directory"), 2500).catch(() => []);
+  const peopleEntries = await entriesOf("people").catch(() => []);
+  let authors = helloAuthors(peopleEntries);
+  if (authors.length < people) {
+    const dirEntries = await dirP;
+    authors = helloAuthors([...peopleEntries, ...dirEntries]);
+  }
+  const keys = [...new Set([...extra.filter((k) => /^[0-9a-f]{64}$/.test(k)), ...authors.slice(0, people)])];
+  const feeds = await mapLimit(keys, 6, (k) => getFeed(k, { fast: true }).catch(() => null));
   const posts = [];
   feeds.forEach((f, i) => {
     if (!f) return;

@@ -9,6 +9,9 @@ import java.net.URLEncoder
 /** Tiny blocking HTTP GET, run on a background thread with the result posted to the main thread. */
 object Net {
     private val main = Handler(Looper.getMainLooper())
+    private val pool = java.util.concurrent.Executors.newCachedThreadPool { r ->
+        Thread(r, "liliput-io").apply { isDaemon = true }
+    }
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -27,9 +30,9 @@ object Net {
 
     /** Runs [work] off the main thread, then [done] on it with the result or the error. */
     fun <T> async(work: () -> T, done: (Result<T>) -> Unit) {
-        Thread {
+        pool.execute {
             val r = runCatching(work)
             main.post { done(r) }
-        }.start()
+        }
     }
 }

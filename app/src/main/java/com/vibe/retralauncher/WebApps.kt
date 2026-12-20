@@ -16,7 +16,10 @@ object WebApps {
 
     fun list(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("list", "[]")) }.getOrDefault(JSONArray())
 
-    private fun save(c: Context, a: JSONArray) = prefs(c).edit().putString("list", a.toString()).apply()
+    private fun save(c: Context, a: JSONArray) {
+        prefs(c).edit().putString("list", a.toString()).apply()
+        AppLoader.invalidate()
+    }
 
     fun intent(c: Context, name: String, url: String): Intent =
         Intent(c, FreenetWebActivity::class.java).putExtra("name", name).putExtra("url", url)
