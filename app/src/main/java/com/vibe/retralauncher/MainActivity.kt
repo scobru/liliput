@@ -18,6 +18,10 @@ class MainActivity : Activity() {
         if (!isDestroyed && !isFinishing) ratioHome?.onBadgesChanged()
     }
 
+    private val mediaListener: () -> Unit = {
+        if (!isDestroyed && !isFinishing) ratioHome?.onMediaChanged()
+    }
+
     private val clockRunnable = object : Runnable {
         override fun run() {
             ratioHome?.tick()
@@ -53,6 +57,7 @@ class MainActivity : Activity() {
             }
         }
         BadgeCounts.addListener(badgeListener)
+        RatioMedia.addListener(mediaListener)
         ratioHome!!.render(apps)
         loadApps()
         Steps.start(this)
@@ -62,6 +67,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         BadgeCounts.removeListener(badgeListener)
+        RatioMedia.removeListener(mediaListener)
         Steps.stop(this)
         handler.removeCallbacks(clockRunnable)
     }

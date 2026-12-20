@@ -71,7 +71,7 @@ class IdentityActivity : LcdScreen() {
         orto.addView(Lcd.text(this, when {
             id == null -> t("Not connected")
             id.has("secret") -> t("Connected with Orto's own key")
-            else -> t("Connected with your Viso persona")
+            else -> t("Connected with Viso ({0})", RadicaMath.short(id.optString("persona")))
         }, 15f, p.fg))
         orto.addView(Lcd.row(this, p, if (id == null) t("Connect Orto") else t("Open Orto"), ">") { startActivity(Intent(this, OrtoActivity::class.java)) })
         if (id != null) orto.addView(Lcd.row(this, p, t("Disconnect Orto"), ">") {
@@ -124,11 +124,15 @@ class IdentityActivity : LcdScreen() {
         VisoSignIn.start(this, engine, null, { busy = it; render() }) { r -> r.onSuccess(::keep).onFailure(::fail) }
     }
 
-    /** Keeps an identity from Viso: the persona is the number. */
+    /** Keeps an identity from Viso: the persona is the number, and aligns Orto with it. */
     private fun keep(who: JSONObject) {
-        busy = null
         MessagesKey.save(this, who, who.getString("persona"))
-        render()
+        OrtoKey.syncFromVisoPersona(this, engine, who) {
+            if (!isDestroyed) {
+                busy = null
+                render()
+            }
+        }
     }
 
     /** Takes [secret] as this phone's key, once the engine has worked out its number. */

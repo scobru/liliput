@@ -873,6 +873,10 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         renderRoot()
     }
 
+    fun onMediaChanged() {
+        renderRoot()
+    }
+
     fun onBackPressed() {
         val pg = pager ?: return
         if (pg.currentPage != rootIndex) {

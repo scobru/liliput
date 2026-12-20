@@ -172,11 +172,17 @@ object RatioMedia {
     )
 
     fun current(c: Context): NowPlaying? {
-        MusicService.current()?.let { s ->
-            return NowPlaying(s.title, s.artist, MusicService.playing, Source.MUSIC)
+        if (MusicService.playing) {
+            MusicService.current()?.let { s ->
+                return NowPlaying(s.title, s.artist, true, Source.MUSIC)
+            }
         }
         RadioService.playing?.let { station ->
-            return NowPlaying(RadioService.track ?: station, station, true, Source.RADIO)
+            val track = RadioService.track
+            return NowPlaying(track ?: station, if (track != null) station else c.t("Radio"), true, Source.RADIO)
+        }
+        MusicService.current()?.let { s ->
+            return NowPlaying(s.title, s.artist, false, Source.MUSIC)
         }
         if (NotifyService.enabled(c)) {
             runCatching {
@@ -198,6 +204,16 @@ object RatioMedia {
             }
         }
         return null
+    }
+
+    fun addListener(l: () -> Unit) {
+        RadioService.addListener(l)
+        MusicService.addListener(l)
+    }
+
+    fun removeListener(l: () -> Unit) {
+        RadioService.removeListener(l)
+        MusicService.removeListener(l)
     }
 
     fun togglePlay(c: Context, np: NowPlaying) {

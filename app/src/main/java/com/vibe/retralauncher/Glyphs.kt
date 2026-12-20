@@ -474,6 +474,20 @@ object Glyphs {
             "..###..###..",
             "...######..."
         ),
+        "runner" to arrayOf(
+            "....####....",
+            "....#..#....",
+            "....####....",
+            ".....##.....",
+            "..########..",
+            ".#..####..#.",
+            "....####....",
+            "....#..#....",
+            "...##..##...",
+            "..##....#...",
+            "............",
+            "############"
+        ),
         "app" to arrayOf(
             "............",
             ".####..####.",
@@ -501,6 +515,7 @@ object Glyphs {
         "currency" to listOf("liliput.currency"),
         "insights" to listOf("liliput.insights"),
         "freenet" to listOf("liliput.freenet"),
+        "runner" to listOf("liliput.liliput run"),
         "browser" to listOf("liliput.web"),
         "radica" to listOf("liliput.radica"),
         "orto" to listOf("liliput.orto"),
