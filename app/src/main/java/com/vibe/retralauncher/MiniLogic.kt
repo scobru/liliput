@@ -935,8 +935,9 @@ object PaintMath {
     }
 }
 
-/** Monophonic 16-step melody synthesizer & cool/random pattern generator. */
+/** Polyphonic 44.1 kHz 16-step melody synthesizer with delicate acoustic/ambient voices & pattern generator. */
 object MelodyMath {
+    const val RATE = 44100
     const val STEPS = 16
     const val ROWS = 8
 
@@ -946,10 +947,12 @@ object MelodyMath {
         Scale("Pentatonic", doubleArrayOf(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25)),
         Scale("Minor", doubleArrayOf(220.00, 246.94, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00)),
         Scale("Hirajoshi", doubleArrayOf(220.00, 246.94, 261.63, 329.63, 349.23, 440.00, 493.88, 523.25)),
-        Scale("Major", doubleArrayOf(261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25))
+        Scale("Major", doubleArrayOf(261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25)),
+        Scale("Lullaby", doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51)),
+        Scale("Dream", doubleArrayOf(261.63, 293.66, 329.63, 369.99, 392.00, 440.00, 493.88, 523.25))
     )
-    val waves = listOf("Square", "Pulse", "Soft")
-    val styles = listOf("Arp", "Chill", "Arcade", "Random")
+    val waves = listOf("Kalimba", "Music Box", "Bell", "Rhodes", "Harp", "Pad", "Chiptune", "Pulse")
+    val styles = listOf("Lullaby", "Chill", "Ambient", "Arp", "Arcade", "Random")
 
     fun emptySteps(): IntArray = IntArray(STEPS) { -1 }
 
@@ -970,6 +973,31 @@ object MelodyMath {
         val rng = kotlin.random.Random(seed)
         val out = emptySteps()
         when (style) {
+            "Lullaby" -> {
+                val roots = intArrayOf(0, 2, 3, 4)
+                val base = roots[rng.nextInt(roots.size)]
+                val phrase = intArrayOf(
+                    base, -1, (base + 2).coerceIn(0, ROWS - 1), -1,
+                    (base + 3).coerceIn(0, ROWS - 1), (base + 2).coerceIn(0, ROWS - 1), -1, -1,
+                    (base + 1).coerceIn(0, ROWS - 1), -1, (base + 3).coerceIn(0, ROWS - 1), -1,
+                    (base + 2).coerceIn(0, ROWS - 1), -1, base, -1
+                )
+                for (i in 0 until STEPS) {
+                    out[i] = phrase[i]
+                    if (out[i] == -1 && i % 4 == 3 && rng.nextInt(3) == 0) {
+                        out[i] = (base + rng.nextInt(1, 4)).coerceIn(0, ROWS - 1)
+                    }
+                }
+            }
+            "Ambient" -> {
+                val count = rng.nextInt(5, 9)
+                val slots = (0 until STEPS).shuffled(rng).take(count).sorted()
+                var note = rng.nextInt(1, ROWS - 1)
+                for (idx in slots) {
+                    note = (note + rng.nextInt(-2, 3)).coerceIn(0, ROWS - 1)
+                    out[idx] = note
+                }
+            }
             "Arp" -> {
                 val root = rng.nextInt(0, 3)
                 val motif = intArrayOf(root, root + 2, root + 4, root + 5)
@@ -1017,31 +1045,162 @@ object MelodyMath {
         }
     }
 
-    fun synthPcm(steps: IntArray, scaleIdx: Int, waveIdx: Int, bpm: Int, volume: Double = 0.28): ShortArray {
-        val notes = notesForSteps(steps, scaleIdx, bpm)
-        val out = ArrayList<Short>()
-        val amp = (Short.MAX_VALUE * volume).toInt()
-        val rate = ToneMath.RATE
-        val wIdx = waveIdx.coerceIn(0, waves.lastIndex)
-        for (n in notes) {
-            val total = rate * n.ms / 1000
-            val gap = if (n.hz == 0.0) total else minOf(total, rate * 14 / 1000)
-            val body = (total - gap).coerceAtLeast(1)
-            for (i in 0 until total) {
-                if (i >= total - gap || n.hz == 0.0) {
-                    out.add(0)
-                } else {
-                    val phase = (i * n.hz / rate) % 1.0
-                    val env = if (wIdx == 2) (1.0 - (i.toDouble() / body) * 0.55) else 1.0
-                    val sample = when (wIdx) {
-                        1 -> if (phase < 0.25) 1.0 else -1.0
-                        2 -> kotlin.math.sin(phase * 2.0 * kotlin.math.PI)
-                        else -> if (phase < 0.5) 1.0 else -1.0
-                    }
-                    out.add((amp * env * sample).toInt().toShort())
+    private fun durationSec(waveIdx: Int): Double = when (waveIdx) {
+        0 -> 0.65 // Kalimba
+        1 -> 0.85 // Music Box
+        2 -> 1.05 // Bell
+        3 -> 0.75 // Rhodes
+        4 -> 0.80 // Harp
+        5 -> 0.95 // Pad
+        6 -> 0.24 // Chiptune
+        else -> 0.22 // Pulse
+    }
+
+    private fun attackSec(waveIdx: Int): Double = when (waveIdx) {
+        0 -> 0.004
+        1 -> 0.003
+        2 -> 0.005
+        3 -> 0.008
+        4 -> 0.005
+        5 -> 0.055
+        6 -> 0.004
+        else -> 0.004
+    }
+
+    /** Polyphonic voice mixer with anti-click envelopes and optional soft echo. */
+    class VoiceEngine {
+        private class Voice(val hz: Double, val waveIdx: Int, var age: Int, val durSamples: Int)
+
+        private val voices = ArrayList<Voice>(8)
+        private val delayBuf = DoubleArray((RATE * 0.185).toInt())
+        private var delayPos = 0
+
+        fun reset() {
+            voices.clear()
+            delayBuf.fill(0.0)
+            delayPos = 0
+        }
+
+        fun trigger(hz: Double, waveIdx: Int) {
+            if (hz <= 0.0) return
+            val wIdx = waveIdx.coerceIn(0, waves.lastIndex)
+            if (voices.size >= 8) voices.removeAt(0)
+            val durSamples = (RATE * durationSec(wIdx)).toInt()
+            voices.add(Voice(hz, wIdx, 0, durSamples))
+        }
+
+        private fun sampleVoice(v: Voice): Double {
+            val t = v.age.toDouble() / RATE
+            val w = 2.0 * kotlin.math.PI * v.hz * t
+            val atk = minOf(1.0, t / attackSec(v.waveIdx))
+            val fadeSamples = RATE * 0.014
+            val endFade = ((v.durSamples - v.age) / fadeSamples).coerceIn(0.0, 1.0)
+            val raw = when (v.waveIdx) {
+                0 -> (kotlin.math.sin(w) * kotlin.math.exp(-5.2 * t) +
+                    0.22 * kotlin.math.sin(2.0 * w) * kotlin.math.exp(-9.5 * t) +
+                    0.16 * kotlin.math.sin(2.92 * w) * kotlin.math.exp(-34.0 * t)) * 0.78
+                1 -> (kotlin.math.sin(w) * kotlin.math.exp(-3.8 * t) +
+                    0.28 * kotlin.math.sin(2.0 * w) * kotlin.math.exp(-6.5 * t) +
+                    0.14 * kotlin.math.sin(3.0 * w) * kotlin.math.exp(-11.0 * t) +
+                    0.08 * kotlin.math.sin(4.02 * w) * kotlin.math.exp(-18.0 * t) +
+                    0.06 * kotlin.math.sin(6.2 * w) * kotlin.math.exp(-48.0 * t)) * 0.72
+                2 -> {
+                    val mod = 0.55 * kotlin.math.exp(-7.5 * t) * kotlin.math.sin(2.0 * w)
+                    (kotlin.math.sin(w + mod) * kotlin.math.exp(-2.9 * t) +
+                        0.18 * kotlin.math.sin(3.0 * w) * kotlin.math.exp(-7.0 * t)) * 0.75
+                }
+                3 -> {
+                    val trem = 1.0 - 0.10 * (0.5 + 0.5 * kotlin.math.sin(2.0 * kotlin.math.PI * 4.5 * t))
+                    ((kotlin.math.sin(w) * kotlin.math.exp(-3.4 * t) +
+                        0.26 * kotlin.math.sin(2.0 * w) * kotlin.math.exp(-6.0 * t) +
+                        0.09 * kotlin.math.sin(3.0 * w) * kotlin.math.exp(-10.0 * t)) * trem +
+                        0.12 * kotlin.math.sin(7.0 * w) * kotlin.math.exp(-38.0 * t)) * 0.74
+                }
+                4 -> (kotlin.math.sin(w) * kotlin.math.exp(-3.6 * t) +
+                    0.36 * kotlin.math.sin(2.0 * w) * kotlin.math.exp(-5.8 * t) +
+                    0.18 * kotlin.math.sin(3.0 * w) * kotlin.math.exp(-9.0 * t) +
+                    0.08 * kotlin.math.sin(4.0 * w) * kotlin.math.exp(-14.0 * t)) * 0.66
+                5 -> (0.55 * kotlin.math.sin(w) +
+                    0.32 * kotlin.math.sin(w * 1.004) +
+                    0.22 * kotlin.math.sin(w * 0.996) +
+                    0.16 * kotlin.math.sin(2.0 * w) * kotlin.math.exp(-3.5 * t)) * kotlin.math.exp(-2.0 * t) * 0.65
+                6 -> {
+                    val phase = (v.hz * t) % 1.0
+                    val tri = 1.0 - 4.0 * kotlin.math.abs((phase + 0.25) % 1.0 - 0.5)
+                    val sq = if (phase < 0.5) 1.0 else -1.0
+                    (0.65 * tri + 0.35 * sq) * kotlin.math.exp(-6.5 * t) * 0.60
+                }
+                else -> {
+                    val phase = (v.hz * t) % 1.0
+                    (if (phase < 0.25) 1.0 else -1.0) * kotlin.math.exp(-7.5 * t) * 0.48
                 }
             }
+            return raw * atk * endFade
         }
-        return out.toShortArray()
+
+        fun renderSamples(count: Int, volume: Double, echo: Boolean): ShortArray {
+            val out = ShortArray(count)
+            val amp = Short.MAX_VALUE * volume
+            for (i in 0 until count) {
+                var dry = 0.0
+                var vi = voices.lastIndex
+                while (vi >= 0) {
+                    val v = voices[vi]
+                    dry += sampleVoice(v)
+                    v.age++
+                    if (v.age >= v.durSamples) voices.removeAt(vi)
+                    vi--
+                }
+                val mixed = if (echo) {
+                    val delayed = delayBuf[delayPos]
+                    delayBuf[delayPos] = dry + 0.24 * delayed
+                    delayPos = (delayPos + 1) % delayBuf.size
+                    dry + 0.22 * delayed
+                } else {
+                    dry
+                }
+                val limited = kotlin.math.tanh(mixed * 0.95)
+                out[i] = (limited * amp).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            return out
+        }
+    }
+
+    fun synthPcm(
+        steps: IntArray,
+        scaleIdx: Int,
+        waveIdx: Int,
+        bpm: Int,
+        volume: Double = 0.34,
+        echo: Boolean = true
+    ): ShortArray {
+        val hz = scales[scaleIdx.coerceIn(0, scales.lastIndex)].hz
+        val stepSamples = RATE * stepMs(bpm) / 1000
+        val engine = VoiceEngine()
+        // Pass 1 warms up note ring-out tails & echo buffer for seamless looping.
+        for (i in 0 until STEPS) {
+            val r = steps.getOrElse(i) { -1 }
+            if (r in 0 until ROWS) engine.trigger(hz[r], waveIdx)
+            engine.renderSamples(stepSamples, volume, echo)
+        }
+        val out = ShortArray(STEPS * stepSamples)
+        var offset = 0
+        for (i in 0 until STEPS) {
+            val r = steps.getOrElse(i) { -1 }
+            if (r in 0 until ROWS) engine.trigger(hz[r], waveIdx)
+            val chunk = engine.renderSamples(stepSamples, volume, echo)
+            chunk.copyInto(out, offset)
+            offset += stepSamples
+        }
+        return out
+    }
+
+    fun synthSingleNote(hz: Double, waveIdx: Int, echo: Boolean = true, volume: Double = 0.36): ShortArray {
+        if (hz <= 0.0) return ShortArray(0)
+        val wIdx = waveIdx.coerceIn(0, waves.lastIndex)
+        val engine = VoiceEngine()
+        engine.trigger(hz, wIdx)
+        val total = minOf((RATE * (durationSec(wIdx) + if (echo) 0.18 else 0.0)).toInt(), RATE)
+        return engine.renderSamples(total, volume, echo)
     }
 }

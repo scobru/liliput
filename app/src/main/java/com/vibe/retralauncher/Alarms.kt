@@ -163,7 +163,7 @@ class AlarmService : Service() {
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(ToneMath.RATE)
+                            .setSampleRate(MelodyMath.RATE)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
