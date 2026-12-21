@@ -181,7 +181,7 @@ physical activity (steps), usage access (Insights, granted in system
 settings), notification access (Notifications), contacts and phone calls
 (contact search in Tiles), notifications (Radio, Calls, Focus), microphone and
 camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
-install apps (Freenet
+install apps (in-app updates; Freenet
 Node install, allowed by you in system settings).
 
 ## Build
