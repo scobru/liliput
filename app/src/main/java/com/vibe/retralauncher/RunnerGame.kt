@@ -22,6 +22,8 @@ class LiliputRunActivity : LcdScreen() {
     override val screenTitle = "Liliput Run"
     override val scrolls = false
     private var gameView: LiliputRunnerView? = null
+    private var leaderboardRow: View? = null
+    private var resumed = false
     private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var nodeUp = false
@@ -35,6 +37,7 @@ class LiliputRunActivity : LcdScreen() {
             buildLeaderboard()
             return
         }
+        gameView?.pauseLoop()
         val view = LiliputRunnerView(this, p) { newBest -> onNewBest(newBest) }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -47,17 +50,20 @@ class LiliputRunActivity : LcdScreen() {
         add(Lcd.text(this, t("Tap to jump, tap again in mid-air to double jump"), 13f, p.dim).apply {
             setPadding(0, Lcd.dp(this@LiliputRunActivity, 6), 0, 0)
         })
-        if (nodeUp) {
-            add(Lcd.row(this, p, t("Freenet leaderboard"), ">") {
-                showingBoard = true
-                loadLeaderboard()
-            })
+        leaderboardRow = Lcd.row(this, p, t("Freenet leaderboard"), ">") {
+            showingBoard = true
+            loadLeaderboard()
+        }.apply {
+            visibility = if (nodeUp) View.VISIBLE else View.GONE
         }
+        add(leaderboardRow!!)
+        if (resumed) view.resumeLoop()
     }
 
     private fun buildLeaderboard() {
         gameView?.pauseLoop()
         gameView = null
+        leaderboardRow = null
         val localBest = getSharedPreferences("mini_apps", MODE_PRIVATE).getInt("runner_best", 0)
         add(Lcd.keyRow(this, p, listOf(t("Back"), t("Refresh")), 15f) { k ->
             if (k == t("Back")) { showingBoard = false; render() } else loadLeaderboard()
@@ -90,22 +96,20 @@ class LiliputRunActivity : LcdScreen() {
     }
 
     override fun onResume() {
+        resumed = true
         super.onResume()
         if (!showingBoard) gameView?.resumeLoop()
         FreenetNode.probe(this) { up ->
-            if (isDestroyed) return@probe
+            if (isDestroyed || isFinishing) return@probe
             if (up != nodeUp) {
                 nodeUp = up
-                if (!showingBoard && gameView?.isIdle() != false) render()
-                else if (up && !showingBoard) {
-                    // Add the leaderboard row without resetting an active run when possible, or on next render.
-                    render()
-                }
+                if (!showingBoard) leaderboardRow?.visibility = if (up) View.VISIBLE else View.GONE
             }
         }
     }
 
     override fun onPause() {
+        resumed = false
         gameView?.pauseLoop()
         super.onPause()
     }
@@ -239,7 +243,8 @@ private class LiliputRunnerView(
     }
 
     private var state = State.READY
-    private var running = false
+    private var shouldRun = false
+    private var loopActive = false
     private var lastFrameMs = 0L
     private var gameOverAtMs = 0L
 
@@ -269,7 +274,10 @@ private class LiliputRunnerView(
 
     private val frameTick = object : Runnable {
         override fun run() {
-            if (!running) return
+            if (!loopActive || !isAttachedToWindow) {
+                loopActive = false
+                return
+            }
             val now = SystemClock.uptimeMillis()
             val dt = ((now - lastFrameMs).coerceIn(1L, 45L)) / 1000f
             lastFrameMs = now
@@ -279,22 +287,36 @@ private class LiliputRunnerView(
         }
     }
 
-    fun isIdle(): Boolean = state != State.PLAYING
-
     fun resumeLoop() {
-        if (running) return
-        running = true
-        lastFrameMs = SystemClock.uptimeMillis()
-        postOnAnimation(frameTick)
+        shouldRun = true
+        startLoopIfAttached()
     }
 
     fun pauseLoop() {
-        running = false
+        shouldRun = false
+        stopLoop()
+    }
+
+    private fun startLoopIfAttached() {
+        if (!shouldRun || loopActive || !isAttachedToWindow) return
+        loopActive = true
+        lastFrameMs = SystemClock.uptimeMillis()
+        removeCallbacks(frameTick)
+        postOnAnimation(frameTick)
+    }
+
+    private fun stopLoop() {
+        loopActive = false
         removeCallbacks(frameTick)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startLoopIfAttached()
+    }
+
     override fun onDetachedFromWindow() {
-        pauseLoop()
+        stopLoop()
         super.onDetachedFromWindow()
     }
 
@@ -313,6 +335,8 @@ private class LiliputRunnerView(
         popups.clear()
         nextSpawnDist = 280f
         triggerJump()
+        resumeLoop()
+        invalidate()
     }
 
     private fun triggerJump() {
@@ -457,7 +481,11 @@ private class LiliputRunnerView(
                 swipedDown = false
                 when (state) {
                     State.READY -> startNewGame()
-                    State.PLAYING -> triggerJump()
+                    State.PLAYING -> {
+                        triggerJump()
+                        if (!loopActive) resumeLoop()
+                        invalidate()
+                    }
                     State.GAME_OVER -> {
                         if (SystemClock.uptimeMillis() - gameOverAtMs > 320L) {
                             startNewGame()
