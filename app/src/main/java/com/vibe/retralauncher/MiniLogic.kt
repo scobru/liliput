@@ -141,6 +141,27 @@ object AlarmMath {
     }
 }
 
+/** In-app updates: which GitHub release is newer, and its APK for this edition. */
+object UpdateMath {
+    /** "v6.6.2" to [6, 6, 2]; null for builds without a version ("dev", a branch name). */
+    fun parts(v: String): List<Int>? =
+        Regex("""v?(\d{1,6}(?:\.\d{1,6})*)""").matchEntire(v.trim())?.groupValues?.get(1)?.split('.')?.map { it.toInt() }
+
+    /** True when [latest] is a later version than [current]; a build without a version takes any release. */
+    fun newer(current: String, latest: String): Boolean {
+        val l = parts(latest) ?: return false
+        val c = parts(current) ?: return true
+        for (i in 0 until maxOf(l.size, c.size)) {
+            val d = l.getOrElse(i) { 0 } - c.getOrElse(i) { 0 }
+            if (d != 0) return d > 0
+        }
+        return false
+    }
+
+    /** The release asset of this edition, as CI names it: liliput-v6.6.2.apk or liliput-full-v6.6.2.apk. */
+    fun assetName(tag: String, full: Boolean) = (if (full) "liliput-full-" else "liliput-") + tag + ".apk"
+}
+
 /** Liliput's mini apps that gave way to the phone's own apps, and how Home swaps them out. */
 object RetiredMath {
     val KEYS = setOf(
