@@ -218,7 +218,7 @@ object DetoxMode {
     private const val KEY_ALLOWED = "allowed_apps"
 
     private val ESSENTIAL_BUILTINS = setOf(
-        "liliput.phone", "liliput.contacts", "liliput.clock", "liliput.timer", "liliput.torch", "liliput.calls"
+        "liliput.calls"
     )
     private val DEFAULT_ALLOWED = setOf(
         "com.android.dialer", "com.google.android.dialer",

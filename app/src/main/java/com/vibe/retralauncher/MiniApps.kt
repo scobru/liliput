@@ -17,22 +17,13 @@ import org.json.JSONObject
 /** Built-in mini apps, listed alongside installed apps. */
 object MiniApps {
     val all: List<Pair<String, Class<out Activity>>> = listOf(
-        "Phone" to PhoneActivity::class.java,
-        "Contacts" to ContactsActivity::class.java,
-        "Clock" to ClockActivity::class.java,
         "Notifications" to NotificationsActivity::class.java,
         "Chats" to ChatsActivity::class.java,
-        "Torch" to TorchActivity::class.java,
         "Notes" to NotesActivity::class.java,
         "Checklist" to ChecklistActivity::class.java,
         "Habits" to HabitsActivity::class.java,
-        "Calculator" to CalculatorActivity::class.java,
-        "Converter" to ConverterActivity::class.java,
-        "Timer" to TimerActivity::class.java,
         "Calendar" to CalendarActivity::class.java,
         "Days" to DaysActivity::class.java,
-        "Currency" to CurrencyActivity::class.java,
-        "Music" to MusicActivity::class.java,
         "Radio" to RadioActivity::class.java,
         "Freenet" to FreenetActivity::class.java,
         "Radica" to RadicaActivity::class.java,
@@ -41,7 +32,6 @@ object MiniApps {
         "Orto" to OrtoActivity::class.java,
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
-        "Gallery" to GalleryActivity::class.java,
         "Insights" to InsightsActivity::class.java,
         "Liliput Run" to LiliputRunActivity::class.java,
         "Paint" to PaintActivity::class.java,
@@ -150,7 +140,7 @@ class NotesActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }
@@ -312,7 +302,7 @@ class ChecklistActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }
@@ -441,7 +431,7 @@ class HabitsActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }
@@ -459,185 +449,6 @@ class HabitsActivity : LcdScreen() {
 
     companion object {
         private const val DELETED_KEY = "habits_deleted_souls"
-    }
-}
-
-/** Calculator: big keys, the last sum above the answer. */
-class CalculatorActivity : LcdScreen() {
-    override val screenTitle = "Calculator"
-    override val scrolls = false
-    private val calc = Calc()
-
-    override fun build() {
-        val history = Lcd.text(this, calc.history, 18f, p.dim)
-        val display = Lcd.text(this, calc.display, 48f, p.fg)
-        add(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-            background = Lcd.border(this@CalculatorActivity, p)
-            val pad = Lcd.dp(this@CalculatorActivity, 10)
-            setPadding(pad, pad, pad, pad)
-            addView(history)
-            addView(display)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-                .apply { topMargin = Lcd.dp(this@CalculatorActivity, 8); bottomMargin = Lcd.dp(this@CalculatorActivity, 4) }
-        })
-        listOf(
-            listOf("C", "<", "%", "÷"),
-            listOf("7", "8", "9", "×"),
-            listOf("4", "5", "6", "-"),
-            listOf("1", "2", "3", "+"),
-            listOf("+/-", "0", ".", "=")
-        ).forEach { keys ->
-            add(Lcd.keyRow(this, p, keys, 28f) { key ->
-                calc.press(key)
-                history.setText(calc.history)
-                display.setText(calc.display)
-            })
-        }
-    }
-}
-
-/** Converter: pick a kind, tap the units to cycle them. */
-class ConverterActivity : LcdScreen() {
-    override val screenTitle = "Converter"
-    private var category = 0
-    private var from = 0
-    private var to = 1
-    private var input = "1"
-
-    override fun build() {
-        val (name, units) = Units.categories[category]
-        val box = Lcd.box(this, p, t("Convert"))
-        box.addView(Lcd.row(this, p, t("Kind"), t(name) + " >") {
-            category = (category + 1) % Units.categories.size; from = 0; to = 1; render()
-        })
-        box.addView(Lcd.row(this, p, t("From"), units[from].first + " >") { from = (from + 1) % units.size; render() })
-        box.addView(Lcd.row(this, p, t("To"), units[to].first + " >") { to = (to + 1) % units.size; render() })
-        add(box)
-
-        val result = Lcd.text(this, "", 36f, p.fg)
-        fun update(text: String) {
-            input = text
-            val v = text.replace(',', '.').toDoubleOrNull()
-            result.setText(if (v == null) "--" else Calc.fmt(Units.convert(category, v, from, to)) + " " + units[to].first)
-        }
-        val field = Lcd.input(this, p, t("Value")).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
-                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
-            setText(input)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) = update(s.toString())
-            })
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = Lcd.dp(this@ConverterActivity, 10) }
-        }
-        add(field)
-        add(Lcd.text(this, "=", 20f, p.dim).apply { setPadding(0, Lcd.dp(this@ConverterActivity, 8), 0, 0) })
-        add(result)
-        add(Lcd.row(this, p, t("Swap units"), "<>") { val t = from; from = to; to = t; render() })
-        update(input)
-    }
-}
-
-/** Timer: a countdown and a stopwatch on one screen. */
-class TimerActivity : LcdScreen() {
-    override val screenTitle = "Timer"
-    private val handler = Handler(Looper.getMainLooper())
-    private var countdownView: LcdTextView? = null
-    private var stopwatchView: LcdTextView? = null
-
-    // shortcut: countdown state lives in memory (lost if Android kills the app); the alarm itself is a system alarm and still rings.
-    companion object {
-        private var setMs = 5 * 60_000L
-        private var endAt = 0L      // elapsedRealtime when the countdown ends; 0 = not running
-        private var leftMs = 5 * 60_000L
-        private var swStart = 0L    // elapsedRealtime when the stopwatch was started; 0 = stopped
-        private var swAcc = 0L
-    }
-
-    private val ticker = object : Runnable {
-        override fun run() {
-            tick()
-            handler.postDelayed(this, 200)
-        }
-    }
-
-    override fun build() {
-        val cd = Lcd.box(this, p, t("Countdown"))
-        countdownView = Lcd.text(this, "", 48f, p.fg).apply { centered = true }
-        cd.addView(countdownView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        cd.addView(Lcd.keyRow(this, p, listOf("-1m", "+1m", "+5m")) { key ->
-            if (endAt == 0L) {
-                val delta = when (key) { "-1m" -> -60_000L; "+1m" -> 60_000L; else -> 300_000L }
-                setMs = (setMs + delta).coerceIn(60_000L, 99 * 60_000L)
-                leftMs = setMs
-                tick()
-            }
-        })
-        cd.addView(Lcd.keyRow(this, p, listOf(if (endAt != 0L) t("Pause") else t("Start"), t("Reset"))) { key ->
-            val now = SystemClock.elapsedRealtime()
-            when {
-                key == t("Reset") -> { endAt = 0L; leftMs = setMs; TimerAlarm.cancel(this) }
-                endAt != 0L -> { leftMs = (endAt - now).coerceAtLeast(0); endAt = 0L; TimerAlarm.cancel(this) }
-                leftMs > 0 -> {
-                    endAt = now + leftMs
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-                    }
-                    TimerAlarm.schedule(this, System.currentTimeMillis() + leftMs)
-                }
-            }
-            render()
-        })
-        add(cd)
-
-        val sw = Lcd.box(this, p, t("Stopwatch"))
-        stopwatchView = Lcd.text(this, "", 48f, p.fg).apply { centered = true }
-        sw.addView(stopwatchView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        sw.addView(Lcd.keyRow(this, p, listOf(if (swStart != 0L) t("Stop") else t("Start"), t("Reset"))) { key ->
-            val now = SystemClock.elapsedRealtime()
-            when {
-                key == t("Reset") -> { swStart = 0L; swAcc = 0L }
-                swStart != 0L -> { swAcc += now - swStart; swStart = 0L }
-                else -> swStart = now
-            }
-            render()
-        })
-        add(sw)
-        tick()
-    }
-
-    private fun tick() {
-        val now = SystemClock.elapsedRealtime()
-        if (endAt != 0L && now >= endAt) {
-            endAt = 0L
-            leftMs = 0L
-            Toast.makeText(this, t("Time's up"), Toast.LENGTH_LONG).show()
-            render()
-            return
-        }
-        val left = if (endAt != 0L) endAt - now else leftMs
-        countdownView?.setText(clock((left + 999) / 1000 * 1000, false))
-        stopwatchView?.setText(clock(swAcc + if (swStart != 0L) now - swStart else 0L, true))
-    }
-
-    private fun clock(ms: Long, tenths: Boolean): String {
-        val s = ms / 1000
-        val base = String.format(java.util.Locale.US, "%02d:%02d", s / 60, s % 60)
-        return if (tenths) base + "." + (ms % 1000) / 100 else base
-    }
-
-    override fun onResume() {
-        super.onResume()
-        handler.post(ticker)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(ticker)
     }
 }
 

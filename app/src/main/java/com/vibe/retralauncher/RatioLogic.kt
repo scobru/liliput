@@ -258,8 +258,9 @@ object BadgeMath {
         if (totalUnreadChats > 0) out["liliput.chats"] = totalUnreadChats
         if (unreadFreenetMessages > 0) out["liliput.messages"] = unreadFreenetMessages
         if (missedFreenetCalls > 0) out["liliput.calls"] = missedFreenetCalls
+        // missed calls notify from telecom, not the dialer: show them on whichever dialer is installed
         val phoneCount = DIALER_PACKAGES.sumOf { activeNotifsByPkg[it] ?: 0 }
-        if (phoneCount > 0) out["liliput.phone"] = phoneCount
+        if (phoneCount > 0) DIALER_PACKAGES.forEach { out[it] = phoneCount }
         return out
     }
 }

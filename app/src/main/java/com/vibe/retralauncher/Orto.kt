@@ -3,6 +3,7 @@ package com.vibe.retralauncher
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -23,7 +24,7 @@ object OrtoKey {
     /** Keeps Orto aligned when the phone's Viso persona changes (unless Orto uses its own secret key). */
     fun syncFromVisoPersona(c: Context, engine: RpcCaller, who: JSONObject, done: () -> Unit = {}) {
         val current = id(c)
-        if (current != null && current.has("secret")) { done(); return }
+        if (current != null && (current.has("secret") || current.has("server"))) { done(); return }
         val persona = who.optString("persona")
         if (current != null && current.optString("persona") == persona) { done(); return }
         if (who.has("rk") && who.has("sk") && persona.isNotEmpty()) {
@@ -43,6 +44,9 @@ object OrtoKey {
     fun saveNotes(c: Context, list: JSONArray) = prefs(c).edit().putString("notes", list.toString()).apply()
     fun posts(c: Context): JSONArray? = prefs(c).getString("posts", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
     fun savePosts(c: Context, list: JSONArray) = prefs(c).edit().putString("posts", list.toString()).apply()
+    /** An Orto call failed: what to check, for a Freenet vault or an Orto server. */
+    fun failed(c: Context, message: String?) = if (id(c)?.has("server") == true) c.t("{0}. Is the Orto server reachable?", message)
+        else c.t("{0}. Is the Freenet node running? (Freenet app, Node)", message)
 }
 
 /** Shared Orto sync helpers (deleted-soul queue and sync card) for offline-capable mini apps. */
@@ -104,12 +108,13 @@ object OrtoSync {
 }
 
 /**
- * Orto: the notes, calendar and public blog of an Orto account, read from and written to its vaults on Freenet,
- * so they are the same here and in Orto. Text only.
+ * Orto: the notes, calendar and public blog of an Orto account, read from and written to its vaults on Freenet or
+ * on an Orto server (the user picks), so they are the same here and in Orto. Text only.
  */
 class OrtoActivity : LcdScreen() {
     override val screenTitle = "Orto"
-    override val needsNode = true
+    // Freenet accounts need the node; an Orto server, or the setup screen (which offers one), does not
+    override val needsNode: Boolean get() = OrtoKey.id(this)?.has("server") == false
     private val engineLazy = lazy { LiliputEngine.acquire(this) }
     private val engine by engineLazy
     private var tab = "Notes"
@@ -120,12 +125,14 @@ class OrtoActivity : LcdScreen() {
     private var eventsRefreshed = false
     private var postsRefreshed = false
     private var blogKey: String? = null
+    private var blogUrl: String? = null // an Orto server's public blog page
     private var readingBlog: JSONObject? = null
     private var readingPost: JSONObject? = null
     private var hydrated = false
     private var editing: JSONObject? = null // the note, event or post open in the editor; no "soul" when new
     private val fields = HashMap<String, EditText>()
     private var showPast = false
+    private var serverForm = false // setup: the Orto server sign-in form is open
     private var busy: String? = null
     private var error: String? = null
 
@@ -175,13 +182,15 @@ class OrtoActivity : LcdScreen() {
     }
 
     private fun setup() {
+        if (serverForm) return serverSetup()
         val box = Lcd.box(this, p, t("Connect Orto"))
         box.addView(Lcd.wrapped(this, t("Your Orto notes and calendar, the same here and in Orto. Liliput opens your Orto " +
-            "vault on Freenet with the same identity as Orto: your Viso persona, or Orto's own Freenet key."), p.fg))
+            "vault on Freenet with the same identity as Orto (your Viso persona, or Orto's own Freenet key), or signs in " +
+            "to your Orto server with its username and password."), p.fg))
         val who = MessagesKey.who(this)
         val seed = who != null && who.has("rk") && who.has("persona") // a Viso persona whose key this phone holds
         val myPersonaLabel = if (seed) t("My Viso persona ({0})", RadicaMath.short(who!!.optString("persona"))) else ""
-        val keys = (if (seed) listOf(myPersonaLabel) else emptyList()) + listOf(t("Sign in with Viso"), t("Orto key"))
+        val keys = (if (seed) listOf(myPersonaLabel) else emptyList()) + listOf(t("Sign in with Viso"), t("Orto key"), t("Orto server"))
         keys.forEach { k ->
             box.addView(Lcd.row(this, p, k, ">") {
                 when (k) {
@@ -190,12 +199,36 @@ class OrtoActivity : LcdScreen() {
                         error = null
                         VisoSignIn.start(this, engine, ORTO, { busy = it; render() }) { r -> r.onSuccess(::connect).onFailure(::fail) }
                     }
+                    t("Orto server") -> { serverForm = true; fields.clear(); error = null; render() }
                     else -> pasteKey()
                 }
             })
         }
         box.addView(Lcd.text(this, t("The key stays on this phone and is never in Liliput's backup."), 13f, p.dim))
         add(box)
+        status()
+    }
+
+    /** Sign-in to an Orto server (Orto's server.js): no Freenet node needed. The password itself is never saved. */
+    private fun serverSetup() {
+        val box = Lcd.box(this, p, t("Orto server"))
+        box.addView(Lcd.wrapped(this, t("The address of your Orto server and your Orto username and password. Liliput " +
+            "keeps the encryption key and the login secret on this phone, never the password."), p.fg))
+        add(box)
+        val server = field("server", t("Server, e.g. orto.example.com"), "https://orto.scobrudot.dev")
+            .apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
+        val user = field("user", t("Username"), "")
+        val pass = field("pass", t("Password"), "").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val otp = field("otp", t("Two-factor code (if you set it up)"), "").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        listOf(server, user, pass, otp).forEach(::add)
+        add(Lcd.keyRow(this, p, listOf(t("Sign in"), t("Cancel")), 15f) { k ->
+            if (k == t("Cancel")) { serverForm = false; fields.clear(); error = null; render() }
+            else if (server.text.isBlank() || user.text.isBlank() || pass.text.isEmpty()) toast(t("Server, username and password"))
+            else ask(t("Signing in to Orto… (takes a few seconds)"), "ortoServerLogin", JSONArray().put(server.text.toString().trim())
+                .put(user.text.toString().trim()).put(pass.text.toString()).put(otp.text.toString().trim())) {
+                serverForm = false; fields.clear(); connect(JSONObject(it))
+            }
+        })
         status()
     }
 
@@ -215,7 +248,7 @@ class OrtoActivity : LcdScreen() {
         OrtoKey.save(this, id)
         notes = null; events = null; posts = null
         notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
-        blogKey = null; readingBlog = null; readingPost = null
+        blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
         hydrated = false; error = null
         render()
     }
@@ -233,16 +266,17 @@ class OrtoActivity : LcdScreen() {
             }
         }
         items += t("Disconnect Orto on this phone") to {
-            Lcd.confirm(this, t("Disconnect? Your Orto data stays on Freenet; connect again to see it here.")) {
+            Lcd.confirm(this, t("Disconnect? Your Orto data stays in Orto; connect again to see it here.")) {
                 OrtoKey.save(this, null)
                 notes = null; events = null; posts = null
                 notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
-                blogKey = null; readingBlog = null; readingPost = null
+                blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
                 hydrated = false; render()
             }
         }
         val title = when {
             id == null -> t("Orto account")
+            id.has("server") -> t("Orto server: {0}", id.optString("name"))
             curPersona.isNotEmpty() -> t("Viso: {0}", RadicaMath.short(curPersona))
             else -> t("Orto's own key")
         }
@@ -384,6 +418,7 @@ class OrtoActivity : LcdScreen() {
                 r.onSuccess {
                     if (!isDestroyed) {
                         blogKey = JSONObject(it).optString("key")
+                        blogUrl = JSONObject(it).optString("url").ifEmpty { null }
                         render()
                     }
                 }
@@ -411,6 +446,13 @@ class OrtoActivity : LcdScreen() {
                 toast(t("Blog key copied"))
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, bk), t("Share blog key")))
+            })
+        }
+
+        blogUrl?.let { url ->
+            add(Lcd.row(this, p, t("Share blog link"), ">") {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, url), t("Share blog link")))
             })
         }
 
@@ -590,7 +632,7 @@ class OrtoActivity : LcdScreen() {
 
     private fun fail(e: Throwable) {
         busy = null
-        error = t("{0}. Is the Freenet node running? (Freenet app, Node)", e.message)
+        error = if (serverForm) e.message else OrtoKey.failed(this, e.message)
         render()
     }
 

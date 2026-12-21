@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Export and import of everything Liliput keeps: settings, Home pins, mini-app data, alarms, presets.
+ * Export and import of everything Liliput keeps: settings, Home pins, mini-app data, presets.
  * All of it lives in SharedPreferences, so a backup is every preferences file as typed JSON.
  * Photos, songs and contacts stay in the phone's own storage and are not included.
  */
@@ -58,7 +58,7 @@ object Backup {
     }
 
     /**
-     * Replaces the preference files found in the backup at [uri] with its content, then reschedules alarms.
+     * Replaces the preference files found in the backup at [uri] with its content,.
      * Fails without touching anything when the file is not a Liliput backup.
      */
     fun import(c: Context, uri: Uri): Int =
@@ -102,7 +102,6 @@ object Backup {
             }
             e.commit()
         }
-        Alarms.scheduleAll(c)
         return plan.size
     }
 }

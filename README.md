@@ -45,33 +45,30 @@ Both are the same app, so one installs over the other and keeps your data.
 ### Mini apps
 
 Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
+Liliput keeps only what the phone's own apps don't do: for calls, contacts,
+alarms, timers, the calculator, photos and music it uses the phone's apps
+(the Home clock and "Next alarm" open the phone's clock). Updating from a
+version that had those mini apps swaps them on Home and in the dock for the
+phone's apps; Torch, Converter and Currency just go.
 
 | App | What it does |
 | --- | --- |
-| Phone | keypad, recent calls |
-| Contacts | search, call, text |
-| Clock | Liliput alarms (repeat days, snooze, lock-screen ringing screen) or system alarms; world clocks |
-| Timer | countdown that rings through a system alarm |
-| Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
 | Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
-| Gallery | your photos and videos as dithered pixel art; tap for full size, Colors, Play, Share |
 | Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
-| Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
 | Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
-| Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add events to a phone calendar or to Orto; **Sync** copies upcoming events each side lacks (matched by day, time and title; repeating phone events are left out) |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
-| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet (see below) |
+| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
-**Node first.** Radica, Messages and Orto (and the dApps in Freenet) need a
+**Node first.** Radica, Messages and Orto on Freenet (and the dApps in Freenet) need a
 running Freenet node: while it does not answer they show **Freenet node** with
 **Start node** and **Retry** instead of the app.
 
@@ -140,14 +137,24 @@ without it and the number is gone.
 
 ### Orto
 
-Your Orto notes, tasks, habits and calendar events, the same here and in Orto: Liliput
-opens Orto's encrypted vault on Freenet with the same keys, encryption and
-signed records as Orto. Connect with your Viso persona (if Identity holds it,
-from Import Viso seed), **Sign in with Viso**, or Orto's own Freenet key
-(Orto, Settings, Copy secret key). Write and edit notes, add and edit events
+Your Orto notes, tasks, habits and calendar events, the same here and in Orto.
+Choose where they sync:
+
+- **Freenet**: Liliput opens Orto's encrypted vault with the same keys,
+  encryption and signed records as Orto. Connect with your Viso persona (if
+  Identity holds it, from Import Viso seed), **Sign in with Viso**, or Orto's
+  own Freenet key (Orto, Settings, Copy secret key).
+- **Orto server**: the Orto server you run (address, username, password, and
+  the two-factor code if you set one up). No Freenet node needed. Liliput
+  keeps the encryption key and the login secret, never the password, and the
+  server only sees ciphertext, as with Orto's web app. The blog publishes to
+  the server's `/blog/<username>`; reading other people's blogs by key stays
+  on Freenet.
+
+Write and edit notes, add and edit events
 (date, time or all day, notes); deleting moves them to Orto's trash. **Notes**,
 **Checklist** (Orto tasks), **Habits** and **Calendar** each include **Sync with Orto**
-when connected. The key stays on the phone and out of every backup. Changes made in
+when connected. The key (or the server sign-in) stays on the phone and out of every backup. Changes made in
 Orto show after **Refresh** or **Sync**.
 
 ### Settings
@@ -157,7 +164,7 @@ Orto show after **Refresh** or **Sync**.
 - Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) on Home and lock screen.
 - **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
 - Weather city and unit.
-- **Backup**: export everything Liliput keeps (settings, Home, mini-app data, alarms, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
+- **Backup**: export everything Liliput keeps (settings, Home, mini-app data, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
 - **Identity**: your Freenet number, its key, the Freenet backup, Orto.
 - **About**: Liliput logo & version, Welcome guide, source code, about me, donation link.
 
@@ -165,10 +172,10 @@ Orto show after **Refresh** or **Sync**.
 
 All optional, asked when you use the feature: calendar (TODAY events, Calendar),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos and videos (Gallery), music (Music), notification access
-(Notifications), contacts, call log and phone calls (Contacts, Phone),
-notifications and exact alarms (Clock, Timer, Radio, Music), internet
-(weather, currency, radio, Freenet, Radica, Messages), install apps (Freenet
+settings), notification access (Notifications), contacts and phone calls
+(contact search in Tiles), notifications (Radio, Calls, Focus), microphone and
+camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
+install apps (Freenet
 Node install, allowed by you in system settings).
 
 ## Build
@@ -231,8 +238,8 @@ app/src/main/java/com/vibe/retralauncher/
 ├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)
-├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
-│   Gallery.kt, Notify.kt, Chats.kt, Sounds.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
+├── SystemApps.kt        calls, texts and the phone's own apps (clock, dialer…), Home migration
+├── RadioService.kt, Notify.kt, Chats.kt, Sounds.kt, Freenet.kt, Insights.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
 ├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso

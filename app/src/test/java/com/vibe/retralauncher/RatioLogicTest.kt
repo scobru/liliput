@@ -102,7 +102,8 @@ class RatioLogicTest {
         assertEquals(6, resolved["liliput.chats"])
         assertEquals(2, resolved["liliput.messages"])
         assertEquals(1, resolved["liliput.calls"])
-        assertEquals(3, resolved["liliput.phone"])
+        assertEquals(3, resolved["com.google.android.dialer"]) // telecom and dialer notifications show on every dialer
+        assertFalse("liliput.phone" in resolved)
         assertFalse("liliput.ignore" in resolved)
     }
 }

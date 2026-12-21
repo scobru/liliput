@@ -24,7 +24,7 @@ class WelcomeActivity : LcdScreen() {
 
         val what = Lcd.box(this, p, t("What is Liliput"))
         what.addView(Lcd.wrapped(this, t("A home screen for a calmer phone: clean rounded cards (or retro terminal mode with " +
-            "pixel glyphs), and built-in apps (phone, clock, notes, music, radio and more) that work without any account. " +
+            "pixel glyphs), and built-in apps (notes, checklist, habits, calendar, radio and more) that work without any account. " +
             "Focus puts a code in front of the apps that eat your time."), p.fg, 15f))
         add(what)
 

@@ -36,6 +36,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SystemApps.migrate(this) // Phone, Clock, Music… mini apps gave way to the phone's own apps
         AppLoader.peek(this)?.let {
             apps = it
             lastAppPkgs = it.map { a -> a.pkg }

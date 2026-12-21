@@ -72,26 +72,33 @@ export function parseBlogKey(input) {
   throw new Error("Paste an Orto blog key (Base58 or 64 hex)");
 }
 
+const b64 = (u8) => btoa(Array.from(u8, (b) => String.fromCharCode(b)).join(""));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
 /** Orto's deriveKeys: PBKDF2-SHA256 (210000 rounds) of the password, salted with the username. */
 export function deriveKeys(username, password) {
   const name = String(username).trim().toLowerCase();
   const bits = pbkdf2(sha256, enc.encode(password), enc.encode("zenos:v1:" + name), { c: 210000, dkLen: 64 });
   const key = bits.slice(0, 32);
-  return { key, vaultSecret: bytesToHex(sha256(new Uint8Array([...enc.encode("orto-vault-v1|"), ...key]))) };
+  return { name, key, auth: b64(bits.slice(32)), vaultSecret: bytesToHex(sha256(new Uint8Array([...enc.encode("orto-vault-v1|"), ...key]))) };
 }
 
 const saltOf = (s) => bytesToHex(sha256(enc.encode(s))).slice(0, 32);
 
 /**
  * How this phone reaches an Orto vault. `id` is {secret} (Orto's own Freenet key, Settings, Copy secret key) or a Viso
- * persona: {sk: Orto's app key, persona, cert} from Sign in with Viso, or {sk, persona, signSk: the persona's key}.
+ * persona: {sk: Orto's app key, persona, cert} from Sign in with Viso, or {sk, persona, signSk: the persona's key},
+ * or an Orto server account from serverLogin: {server, name, key, auth, token}.
  */
 const contexts = new Map();
 export function context(id) {
   const memo = JSON.stringify(id);
   if (contexts.has(memo)) return contexts.get(memo);
   let ctx;
-  if (id.persona) {
+  if (id.server) {
+    if (!HEX64.test(id.key ?? "")) throw new Error("bad Orto server sign-in");
+    ctx = { key: hexToBytes(id.key) };
+  } else if (id.persona) {
     if (!HEX64.test(id.sk ?? "") || !HEX64.test(id.persona)) throw new Error("bad Orto identity");
     const { key } = deriveKeys("fn_" + publicOf(id.sk).slice(0, 16), id.sk); // what Orto's loginWithFreenetKey does
     ctx = {
@@ -115,8 +122,6 @@ export function vaultKey(paramsHex) {
   return new ContractKey(blake3(new Uint8Array([...hash, ...hexToBytes(paramsHex)])), hash);
 }
 
-const b64 = (u8) => btoa(Array.from(u8, (b) => String.fromCharCode(b)).join(""));
-const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** Orto's seal: "e1." + base64(iv || AES-256-GCM(JSON)). */
 export function seal(key, value) {
@@ -158,10 +163,64 @@ export function signedDelta(ctx, coll, items, now = Date.now()) {
 const COLLS = ["vault", "calendar", "tasks", "habits"];
 const checkColl = (coll) => { if (!COLLS.includes(coll)) throw new Error(`unknown Orto collection ${coll}`); };
 
+// ---- an Orto server (server.js) instead of Freenet: the same sealed records, under /api/c/<coll> ----
+
+const serverUrl = (s) => {
+  const u = String(s ?? "").trim().replace(/\/+$/, "");
+  return /^https?:\/\//i.test(u) ? u : "https://" + u;
+};
+
+async function login(server, name, auth, otp) {
+  const r = await fetch(server + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, auth, ...(otp && { otp: String(otp) }) }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Orto server: HTTP ${r.status}`);
+  return j.token;
+}
+
+/**
+ * Signs in to an Orto server with Orto's username and password (and a two-factor code, if the account has one).
+ * The identity kept on the phone is {server, name, key, auth, token}: the encryption key and the login secret,
+ * never the password.
+ */
+export async function serverLogin(server, username, password, otp) {
+  if (!String(username ?? "").trim() || !password) throw new Error("Username and password are required");
+  const base = serverUrl(server);
+  const { name, key, auth } = deriveKeys(username, password);
+  return { server: base, name, key: bytesToHex(key), auth, token: await login(base, name, auth, otp) };
+}
+
+const tokens = new Map(); // server|name -> a token newer than the one saved in the identity
+async function api(id, method, path, body) {
+  const memo = id.server + "|" + id.name;
+  for (let retry = true; ; retry = false) {
+    const r = await fetch(id.server + "/api" + path, {
+      method, headers: { authorization: "Bearer " + (tokens.get(memo) ?? id.token), ...(body && { "content-type": "application/json" }) },
+      body: body && JSON.stringify(body),
+    });
+    if (r.status === 401 && retry) { // the session ran out: sign in again with the saved login secret
+      tokens.set(memo, await login(id.server, id.name, id.auth).catch((e) => {
+        throw new Error(/two-factor/i.test(e.message) ? "Orto session expired: disconnect and sign in again" : e.message);
+      }));
+      continue;
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Orto server: HTTP ${r.status}`);
+    return j;
+  }
+}
+
 /** Notes ("vault") or events ("calendar") of the vault `id` opens. */
 export async function list(id, coll) {
   checkColl(coll);
   const ctx = context(id);
+  if (id.server) {
+    const records = {};
+    for (const r of await api(id, "GET", "/c/" + coll)) records[`${coll}:${r.soul}`] = { data: r.data, updated_at: r.updatedAt, deleted: false };
+    return recordsOf(ctx, { records }, coll);
+  }
   return recordsOf(ctx, await getJson(vaultKey(ctx.params)), coll);
 }
 
@@ -191,6 +250,7 @@ export function blogContext(id) {
 }
 
 export function blogInfo(id) {
+  if (id.server) return { key: "", url: `${id.server}/blog/${encodeURIComponent(id.name)}` }; // the server's public blog page
   const b = blogContext(id);
   return { key: b.key, pubHex: b.ownerHex };
 }
@@ -252,6 +312,16 @@ export function signedBlogDelta(bctx, post, now = Date.now()) {
 export async function put(id, coll, items) {
   checkColl(coll);
   const ctx = context(id);
+  if (id.server) {
+    const souls = [];
+    for (const { soul, value } of items) {
+      const s = soul || PREFIX[coll] + Date.now().toString(36) + bytesToHex(randomBytes(4));
+      const { soul: _s, updatedAt: _u, ...clean } = value;
+      await api(id, "PUT", `/c/${coll}/${encodeURIComponent(s)}`, { data: seal(ctx.key, clean), encrypted: true });
+      souls.push(s);
+    }
+    return souls;
+  }
   const { delta, souls } = signedDelta(ctx, coll, items);
   const key = vaultKey(ctx.params);
   if (await getJson(key)) await updateJson(key, delta);
@@ -262,13 +332,28 @@ export async function put(id, coll, items) {
   return souls;
 }
 
+/** Your public posts: plain JSON on an Orto server (/api/c/posts), signed records on Freenet. */
 export async function listPosts(id) {
+  if (id.server) {
+    const records = {};
+    for (const r of await api(id, "GET", "/c/posts")) records[`posts:${r.soul}`] = { data: JSON.stringify(r), updated_at: r.updatedAt, deleted: false };
+    return publicPostsOf([{ records }]);
+  }
   const bctx = blogContext(id);
   const state = await getJson(vaultKey(bctx.params));
   return publicPostsOf([state]);
 }
 
 export async function putPost(id, post) {
+  if (id.server) {
+    const soul = post.soul || `post-${Date.now()}`;
+    if (post.deleted) await api(id, "DELETE", `/c/posts/${encodeURIComponent(soul)}`);
+    else await api(id, "PUT", `/c/posts/${encodeURIComponent(soul)}`, { // what Orto's publishBlogPost sends
+      id: post.id || soul, title: String(post.title || "").trim(), content: String(post.content || "").trim(),
+      tags: String(post.tags || "").trim(), authorAlias: id.name, authorPub: id.name, createdAt: Number(post.createdAt) || Date.now(), deleted: false,
+    });
+    return soul;
+  }
   const bctx = blogContext(id);
   const { delta, soul } = signedBlogDelta(bctx, post);
   const key = vaultKey(bctx.params);
