@@ -66,12 +66,12 @@ Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
-| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet (see below) |
+| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
-**Node first.** Radica, Messages and Orto (and the dApps in Freenet) need a
+**Node first.** Radica, Messages and Orto on Freenet (and the dApps in Freenet) need a
 running Freenet node: while it does not answer they show **Freenet node** with
 **Start node** and **Retry** instead of the app.
 
@@ -140,14 +140,24 @@ without it and the number is gone.
 
 ### Orto
 
-Your Orto notes, tasks, habits and calendar events, the same here and in Orto: Liliput
-opens Orto's encrypted vault on Freenet with the same keys, encryption and
-signed records as Orto. Connect with your Viso persona (if Identity holds it,
-from Import Viso seed), **Sign in with Viso**, or Orto's own Freenet key
-(Orto, Settings, Copy secret key). Write and edit notes, add and edit events
+Your Orto notes, tasks, habits and calendar events, the same here and in Orto.
+Choose where they sync:
+
+- **Freenet**: Liliput opens Orto's encrypted vault with the same keys,
+  encryption and signed records as Orto. Connect with your Viso persona (if
+  Identity holds it, from Import Viso seed), **Sign in with Viso**, or Orto's
+  own Freenet key (Orto, Settings, Copy secret key).
+- **Orto server**: the Orto server you run (address, username, password, and
+  the two-factor code if you set one up). No Freenet node needed. Liliput
+  keeps the encryption key and the login secret, never the password, and the
+  server only sees ciphertext, as with Orto's web app. The blog publishes to
+  the server's `/blog/<username>`; reading other people's blogs by key stays
+  on Freenet.
+
+Write and edit notes, add and edit events
 (date, time or all day, notes); deleting moves them to Orto's trash. **Notes**,
 **Checklist** (Orto tasks), **Habits** and **Calendar** each include **Sync with Orto**
-when connected. The key stays on the phone and out of every backup. Changes made in
+when connected. The key (or the server sign-in) stays on the phone and out of every backup. Changes made in
 Orto show after **Refresh** or **Sync**.
 
 ### Settings

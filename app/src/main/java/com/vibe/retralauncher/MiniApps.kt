@@ -150,7 +150,7 @@ class NotesActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }
@@ -312,7 +312,7 @@ class ChecklistActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }
@@ -441,7 +441,7 @@ class HabitsActivity : LcdScreen() {
         engine.call(method, args) { r ->
             if (isDestroyed) return@call
             busy = null
-            r.onSuccess(ok).onFailure { error = t("{0}. Is the Freenet node running? (Freenet app, Node)", it.message) }
+            r.onSuccess(ok).onFailure { error = OrtoKey.failed(this, it.message) }
             render()
         }
     }

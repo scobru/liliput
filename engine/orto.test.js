@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { blogContext, blogInfo, context, fromPersona, parseBlogKey, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, ORTO_PATH } from "./orto.js";
+import { blogContext, blogInfo, context, deriveKeys, fromPersona, list, listPosts, parseBlogKey, put, putPost, serverLogin, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, ORTO_PATH } from "./orto.js";
 import { publicOf } from "./identity.js";
 
 // Checked once against Orto's own web/orto.js (deriveKeys, encrypt/decrypt, login + _vaultStart + _vaultFlush).
@@ -81,4 +81,33 @@ test("orto: public blog params, Base58 key parsing, and signed post round-trip",
   assert.equal(posts.length, 1);
   assert.equal(posts[0].title, "Hello Orto");
   assert.equal(posts[0].tags, "freenet, notes");
+});
+
+test("orto: an Orto server account — login sends Orto's auth secret; records and posts round-trip through /api/c", async () => {
+  const store = { vault: new Map(), posts: new Map() }, calls = [];
+  globalThis.fetch = async (url, { method, headers, body }) => {
+    calls.push({ url, method, auth: headers.authorization, body: body && JSON.parse(body) });
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (url.endsWith("/api/login")) return ok({ token: "t1" });
+    const [, coll, soul] = url.match(/\/api\/c\/([^/]+)\/?(.*)$/);
+    if (method === "PUT") store[coll].set(soul, { soul: decodeURIComponent(soul), ...JSON.parse(body), updatedAt: 5 });
+    if (method === "DELETE") store[coll].delete(soul);
+    return ok(method === "GET" ? [...(store[coll]?.values() ?? [])] : {});
+  };
+  const id = await serverLogin("orto.example/", "Me", "pw");
+  assert.equal(id.server, "https://orto.example");
+  assert.equal(id.name, "me");
+  assert.equal(calls[0].body.auth, deriveKeys("me", "pw").auth);
+  assert.ok(!JSON.stringify(id).includes("pw"));
+  const [soul] = await put(id, "vault", [{ value: { title: "hi", body: "b", soul: "x", updatedAt: 1 } }]);
+  assert.ok(soul.startsWith("vault-"));
+  assert.equal(calls[1].auth, "Bearer t1");
+  assert.ok(calls[1].body.data.startsWith("e1.")); // the server sees ciphertext
+  assert.deepEqual((await list(id, "vault")).map((n) => [n.title, n.soul, n.updatedAt]), [["hi", soul, 5]]);
+  const post = await putPost(id, { title: "Hello", content: "world" });
+  assert.deepEqual((await listPosts(id)).map((p) => [p.title, p.soul, p.authorAlias]), [["Hello", post, "me"]]);
+  await putPost(id, { soul: post, deleted: true });
+  assert.equal((await listPosts(id)).length, 0);
+  assert.equal(blogInfo(id).url, "https://orto.example/blog/me");
+  delete globalThis.fetch;
 });
