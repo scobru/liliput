@@ -15,67 +15,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-/** Currency: 160+ currencies, rates refreshed daily and kept for offline use. */
-class CurrencyActivity : LcdScreen() {
-    override val screenTitle = "Currency"
-    private val prefs by lazy { getSharedPreferences("currency", Context.MODE_PRIVATE) }
-    private var amount = "1"
-
-    override fun build() {
-        refreshIfOld()
-        val data = prefs.getString("data", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val rates = data?.optJSONObject("rates")
-        if (rates == null) {
-            add(Lcd.text(this, t("Downloading rates… needs internet once."), 15f, p.dim))
-            add(Lcd.keyRow(this, p, listOf(t("Retry"))) { prefs.edit().remove("at").apply(); render() })
-            return
-        }
-        val codes = rates.keys().asSequence().sorted().toList()
-        val from = prefs.getString("from", "EUR")!!
-        val to = prefs.getString("to", "USD")!!
-
-        val result = Lcd.text(this, "", 34f, p.fg)
-        fun update() {
-            val v = amount.replace(',', '.').toDoubleOrNull()
-            val a = rates.optDouble(from)
-            val b = rates.optDouble(to)
-            result.setText(if (v == null || a.isNaN() || b.isNaN()) "--" else String.format(Locale.US, "%,.2f %s", v / a * b, to))
-        }
-        val box = Lcd.box(this, p, t("Convert"))
-        box.addView(Lcd.row(this, p, t("From"), "$from >") { pick(codes) { prefs.edit().putString("from", it).apply(); render() } })
-        box.addView(Lcd.row(this, p, t("To"), "$to >") { pick(codes) { prefs.edit().putString("to", it).apply(); render() } })
-        box.addView(Lcd.row(this, p, t("Swap"), "<>") { prefs.edit().putString("from", to).putString("to", from).apply(); render() })
-        add(box)
-        add(Lcd.input(this, p, t("Amount")).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(amount)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) { amount = s.toString(); update() }
-            })
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = Lcd.dp(this@CurrencyActivity, 10) }
-        })
-        add(result)
-        add(Lcd.text(this, t("Rates: {0}", data.optString("time_last_update_utc").take(16)), 13f, p.dim))
-        update()
-    }
-
-    private fun pick(codes: List<String>, chosen: (String) -> Unit) {
-        AlertDialog.Builder(this).setItems(codes.toTypedArray()) { _, i -> chosen(codes[i]) }.show()
-    }
-
-    private fun refreshIfOld() {
-        if (System.currentTimeMillis() - prefs.getLong("at", 0) < 12 * 3_600_000L) return
-        prefs.edit().putLong("at", System.currentTimeMillis()).apply()
-        Net.async({ Net.get("https://open.er-api.com/v6/latest/USD").also { JSONObject(it).getJSONObject("rates") } }) { r ->
-            r.onSuccess { prefs.edit().putString("data", it).apply(); render() }
-                .onFailure { if (!prefs.contains("data")) prefs.edit().remove("at").apply() }
-        }
-    }
-}
-
 /** Radio: internet stations near you or anywhere, six presets and a sleep timer. */
 class RadioActivity : LcdScreen() {
     override val screenTitle = "Radio"

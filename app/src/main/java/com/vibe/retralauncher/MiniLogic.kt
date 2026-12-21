@@ -5,91 +5,6 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** Pocket-calculator logic: left-to-right, no operator precedence, like a real one. */
-class Calc {
-    var display = "0"
-        private set
-    var history = ""
-        private set
-    private var acc: Double? = null
-    private var op: String? = null
-    private var fresh = true
-
-    fun press(key: String) {
-        when {
-            key.length == 1 && key[0].isDigit() -> {
-                display = if (fresh || display == "0") key else display + key
-                fresh = false
-            }
-            key == "." -> if (fresh) { display = "0."; fresh = false } else if ('.' !in display) display += "."
-            key == "C" -> { display = "0"; history = ""; acc = null; op = null; fresh = true }
-            key == "<" -> if (!fresh) display = display.dropLast(1).let { if (it.isEmpty() || it == "-") "0" else it }
-            key == "+/-" -> if (display != "0") display = if (display.startsWith("-")) display.drop(1) else "-$display"
-            key == "%" -> { display = fmt(value() / 100); fresh = true }
-            key in OPS -> {
-                val a = acc
-                val o = op
-                if (a != null && o != null && !fresh) display = fmt(apply(a, o, value()))
-                acc = value()
-                op = key
-                fresh = true
-                history = "${display} $key"
-            }
-            key == "=" -> {
-                val a = acc ?: return
-                val o = op ?: return
-                val b = value()
-                history = "${fmt(a)} $o ${fmt(b)} ="
-                display = fmt(apply(a, o, b))
-                acc = null; op = null; fresh = true
-            }
-        }
-    }
-
-    private fun value(): Double = display.toDoubleOrNull() ?: 0.0
-
-    private fun apply(a: Double, o: String, b: Double): Double = when (o) {
-        "+" -> a + b
-        "-" -> a - b
-        "×" -> a * b
-        else -> if (b == 0.0) Double.NaN else a / b
-    }
-
-    companion object {
-        val OPS = setOf("+", "-", "×", "÷")
-
-        fun fmt(d: Double): String = when {
-            d.isNaN() || d.isInfinite() -> "Error"
-            d == Math.rint(d) && Math.abs(d) < 1e15 -> d.toLong().toString()
-            else -> String.format(Locale.US, "%.10g", d).let { s ->
-                if ('e' in s || 'E' in s) s else s.trimEnd('0').trimEnd('.')
-            }
-        }
-    }
-}
-
-/** Unit conversion: every unit is a factor to its category's base unit, temperature aside. */
-object Units {
-    val categories: List<Pair<String, List<Pair<String, Double>>>> = listOf(
-        "Length" to listOf("m" to 1.0, "km" to 1000.0, "cm" to 0.01, "mm" to 0.001,
-            "mi" to 1609.344, "yd" to 0.9144, "ft" to 0.3048, "in" to 0.0254),
-        "Weight" to listOf("kg" to 1.0, "g" to 0.001, "lb" to 0.45359237, "oz" to 0.028349523125, "st" to 6.35029318),
-        "Volume" to listOf("l" to 1.0, "ml" to 0.001, "gal" to 3.785411784, "qt" to 0.946352946,
-            "cup" to 0.2365882365, "fl oz" to 0.0295735295625),
-        "Speed" to listOf("km/h" to 1.0, "m/s" to 3.6, "mph" to 1.609344, "kn" to 1.852),
-        "Temperature" to listOf("C" to 0.0, "F" to 0.0, "K" to 0.0)
-    )
-
-    fun convert(category: Int, value: Double, from: Int, to: Int): Double {
-        val (name, units) = categories[category]
-        if (name == "Temperature") {
-            val c = when (units[from].first) { "F" -> (value - 32) * 5 / 9; "K" -> value - 273.15; else -> value }
-            return when (units[to].first) { "F" -> c * 9 / 5 + 32; "K" -> c + 273.15; else -> c }
-        }
-        return value * units[from].second / units[to].second
-    }
-}
-
 /** Day counting for the Days app, in whole calendar days (UTC, so no DST drift). */
 object DaysMath {
     /** Parses yyyy-mm-dd into (year, month, day), or null. */
@@ -213,60 +128,9 @@ object SporeFm {
     }
 }
 
-/** Two-tone ordered dithering for the Gallery's pixel-art photos. */
-object Dither {
-    private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
-
-    /** True where a pixel of [lum] (0..255, row-major, [w] wide) gets dark ink. Levels are stretched to the picture's range. */
-    fun ink(lum: IntArray, w: Int, h: Int): BooleanArray {
-        require(lum.size == w * h)
-        val lo = lum.minOrNull() ?: 0
-        val hi = lum.maxOrNull() ?: 255
-        // Stretch only real pictures: a flat gray stays gray instead of turning black.
-        val stretch = hi - lo >= 32
-        return BooleanArray(lum.size) { i ->
-            val v = if (stretch) (lum[i] - lo) * 255 / (hi - lo) else lum[i]
-            v < bayer[(i / w % 4) * 4 + i % w % 4] * 16 + 8
-        }
-    }
-}
-
-/** Clock helpers: typed alarm times and world-clock cities. */
-object ClockMath {
-    /** "730" or "0730" to 7:30; null unless it is a real time of day. */
-    fun parseAlarm(digits: String): Pair<Int, Int>? {
-        if (digits.length !in 3..4 || !digits.all { it.isDigit() }) return null
-        val h = digits.dropLast(2).toInt()
-        val m = digits.takeLast(2).toInt()
-        return if (h in 0..23 && m in 0..59) h to m else null
-    }
-
-    /** Time zone whose city is [query] ("new york" to America/New_York), else the first that contains it. */
-    fun findZone(query: String, ids: Array<String>): String? {
-        val q = query.trim().replace(' ', '_')
-        if (q.length < 2) return null
-        val cities = ids.filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
-        return cities.firstOrNull { it.substringAfterLast('/').equals(q, true) } ?: cities.firstOrNull { it.contains(q, true) }
-    }
-}
-
-/** When an alarm rings next. [days] is a bitmask, bit 0 = Monday .. bit 6 = Sunday; 0 rings once. */
+/** Repeat-day labels (Focus schedules). [days] is a bitmask, bit 0 = Monday .. bit 6 = Sunday; 0 means once. */
 object AlarmMath {
     private val names = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
-
-    fun next(h: Int, m: Int, days: Int, now: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
-        val c = java.util.Calendar.getInstance(tz).apply {
-            timeInMillis = now
-            set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m)
-            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        }
-        repeat(8) {
-            val day = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 // Calendar: Sunday = 1, Monday = 2
-            if (c.timeInMillis > now && (days == 0 || days and (1 shl day) != 0)) return c.timeInMillis
-            c.add(java.util.Calendar.DAY_OF_YEAR, 1)
-        }
-        error("no day in mask $days")
-    }
 
     fun label(days: Int): String = when (days and 0x7f) {
         0 -> "Once"
@@ -275,8 +139,22 @@ object AlarmMath {
         0x60 -> "Weekends"
         else -> names.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(" ")
     }
+}
 
-    fun dayName(i: Int) = names[i]
+/** Liliput's mini apps that gave way to the phone's own apps, and how Home swaps them out. */
+object RetiredMath {
+    val KEYS = setOf(
+        "liliput.phone", "liliput.contacts", "liliput.clock", "liliput.timer", "liliput.torch",
+        "liliput.calculator", "liliput.converter", "liliput.currency", "liliput.music", "liliput.gallery",
+    )
+
+    /** Each retired key becomes its [replacement] where it stood, unless that app is already on a page; else it goes. */
+    fun swapPages(pages: List<List<String>>, replacement: (String) -> String?): List<List<String>> {
+        val seen = pages.flatten().filterNot { it in KEYS }.toMutableSet()
+        return pages.map { page ->
+            page.mapNotNull { k -> if (k !in KEYS) k else replacement(k)?.takeIf { seen.add(it) } }
+        }
+    }
 }
 
 /** Freenet dApp addresses: a contract key, served by a node as /v1/contract/web/<key>/. */
@@ -332,26 +210,6 @@ object WebMath {
 
     /** A name from the address when the user gave none: "www.example.com/x" becomes "example.com". */
     fun name(url: String): String = url.substringAfter("://").substringBefore('/').removePrefix("www.")
-}
-
-/** Music helpers: search, play order, times. */
-object MusicMath {
-    /** Songs whose title, artist or album contains every word of [query]. */
-    fun filter(songs: List<Song>, query: String): List<Song> {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return songs
-        return songs.filter { s -> val hay = "${s.title} ${s.artist} ${s.album}".lowercase(); words.all { it in hay } }
-    }
-
-    /** Play order over [size] songs starting at [start]; shuffled ones still begin with the chosen song. */
-    fun order(size: Int, start: Int, shuffle: Boolean, random: kotlin.random.Random = kotlin.random.Random): List<Int> {
-        if (size == 0) return emptyList()
-        val s = start.coerceIn(0, size - 1)
-        return if (shuffle) listOf(s) + (0 until size).filter { it != s }.shuffled(random)
-        else (s until size).toList() + (0 until s).toList()
-    }
-
-    fun time(ms: Long): String { val t = ms / 1000; return "%d:%02d".format(t / 60, t % 60) }
 }
 
 /** Radica reader: persona keys and post dates. */

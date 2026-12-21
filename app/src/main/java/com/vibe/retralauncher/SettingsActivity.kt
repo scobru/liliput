@@ -96,10 +96,9 @@ class SettingsActivity : LcdScreen() {
                 render()
             })
         }
-        screen.addView(Lcd.keyRow(this, p, listOf(t("Chime"), t("Focus"), t("Timer")), 14f) { label ->
+        screen.addView(Lcd.keyRow(this, p, listOf(t("Chime"), t("Focus")), 14f) { label ->
             val res = when (label) {
                 t("Focus") -> R.raw.liliput_focus_done
-                t("Timer") -> R.raw.liliput_timer_bell
                 else -> R.raw.liliput_soft_chime
             }
             Sounds.preview(this, res)

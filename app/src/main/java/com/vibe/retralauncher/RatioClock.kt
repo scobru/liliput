@@ -303,7 +303,7 @@ class RatioClockHeroView(
 
         setOnClickListener {
             Sounds.key(context)
-            context.startActivity(Intent(context, ClockActivity::class.java))
+            SystemApps.alarms(context)
         }
         setOnLongClickListener {
             Sounds.key(context)

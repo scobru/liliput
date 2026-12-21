@@ -148,7 +148,7 @@ object RatioPrefs {
             return dockPackages(c).mapNotNull { byPkg[it] }
         }
         if (apps.isEmpty()) return emptyList()
-        val defaults = listOf("liliput.phone", "liliput.chats", "liliput.messages", "liliput.notes", "liliput.clock")
+        val defaults = listOf("liliput.chats", "liliput.messages", "liliput.notes", "liliput.calendar")
         val seeded = defaults.mapNotNull { byPkg[it] }.take(4).ifEmpty { apps.take(4) }
         saveDockPackages(c, seeded.map { it.pkg })
         return seeded
@@ -161,7 +161,7 @@ object RatioPrefs {
 }
 
 object RatioMedia {
-    enum class Source { MUSIC, RADIO, SYSTEM }
+    enum class Source { RADIO, SYSTEM }
 
     data class NowPlaying(
         val title: String,
@@ -172,17 +172,9 @@ object RatioMedia {
     )
 
     fun current(c: Context): NowPlaying? {
-        if (MusicService.playing) {
-            MusicService.current()?.let { s ->
-                return NowPlaying(s.title, s.artist, true, Source.MUSIC)
-            }
-        }
         RadioService.playing?.let { station ->
             val track = RadioService.track
             return NowPlaying(track ?: station, if (track != null) station else c.t("Radio"), true, Source.RADIO)
-        }
-        MusicService.current()?.let { s ->
-            return NowPlaying(s.title, s.artist, false, Source.MUSIC)
         }
         if (NotifyService.enabled(c)) {
             runCatching {
@@ -208,17 +200,14 @@ object RatioMedia {
 
     fun addListener(l: () -> Unit) {
         RadioService.addListener(l)
-        MusicService.addListener(l)
     }
 
     fun removeListener(l: () -> Unit) {
         RadioService.removeListener(l)
-        MusicService.removeListener(l)
     }
 
     fun togglePlay(c: Context, np: NowPlaying) {
         when (np.source) {
-            Source.MUSIC -> sendMusic(c, MusicService.TOGGLE)
             Source.RADIO -> c.startService(Intent(c, RadioService::class.java).setAction(RadioService.STOP))
             Source.SYSTEM -> np.controller?.transportControls?.let {
                 if (np.isPlaying) it.pause() else it.play()
@@ -228,7 +217,6 @@ object RatioMedia {
 
     fun prev(c: Context, np: NowPlaying) {
         when (np.source) {
-            Source.MUSIC -> sendMusic(c, MusicService.PREV)
             Source.RADIO -> {}
             Source.SYSTEM -> np.controller?.transportControls?.skipToPrevious()
         }
@@ -236,14 +224,9 @@ object RatioMedia {
 
     fun next(c: Context, np: NowPlaying) {
         when (np.source) {
-            Source.MUSIC -> sendMusic(c, MusicService.NEXT)
             Source.RADIO -> {}
             Source.SYSTEM -> np.controller?.transportControls?.skipToNext()
         }
-    }
-
-    private fun sendMusic(c: Context, action: String) {
-        c.startService(Intent(c, MusicService::class.java).setAction(action))
     }
 }
 

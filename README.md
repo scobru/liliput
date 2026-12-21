@@ -45,21 +45,18 @@ Both are the same app, so one installs over the other and keeps your data.
 ### Mini apps
 
 Listed with your apps; "Add all Liliput apps" in Settings pins them to Home.
+Liliput keeps only what the phone's own apps don't do: for calls, contacts,
+alarms, timers, the calculator, photos and music it uses the phone's apps
+(the Home clock and "Next alarm" open the phone's clock). Updating from a
+version that had those mini apps swaps them on Home and in the dock for the
+phone's apps; Torch, Converter and Currency just go.
 
 | App | What it does |
 | --- | --- |
-| Phone | keypad, recent calls |
-| Contacts | search, call, text |
-| Clock | Liliput alarms (repeat days, snooze, lock-screen ringing screen) or system alarms; world clocks |
-| Timer | countdown that rings through a system alarm |
-| Music | songs on the phone, search, shuffle, repeat, lock-screen controls |
 | Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
-| Gallery | your photos and videos as dithered pixel art; tap for full size, Colors, Play, Share |
 | Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
-| Torch | flashlight, quick links to Wi-Fi, data, Bluetooth, volume |
 | Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
-| Calculator, Converter, Currency | math, units, daily exchange rates (work offline) |
 | Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add events to a phone calendar or to Orto; **Sync** copies upcoming events each side lacks (matched by day, time and title; repeating phone events are left out) |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
@@ -167,7 +164,7 @@ Orto show after **Refresh** or **Sync**.
 - Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) on Home and lock screen.
 - **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
 - Weather city and unit.
-- **Backup**: export everything Liliput keeps (settings, Home, mini-app data, alarms, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
+- **Backup**: export everything Liliput keeps (settings, Home, mini-app data, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
 - **Identity**: your Freenet number, its key, the Freenet backup, Orto.
 - **About**: Liliput logo & version, Welcome guide, source code, about me, donation link.
 
@@ -175,10 +172,10 @@ Orto show after **Refresh** or **Sync**.
 
 All optional, asked when you use the feature: calendar (TODAY events, Calendar),
 physical activity (steps), usage access (Insights, granted in system
-settings), photos and videos (Gallery), music (Music), notification access
-(Notifications), contacts, call log and phone calls (Contacts, Phone),
-notifications and exact alarms (Clock, Timer, Radio, Music), internet
-(weather, currency, radio, Freenet, Radica, Messages), install apps (Freenet
+settings), notification access (Notifications), contacts and phone calls
+(contact search in Tiles), notifications (Radio, Calls, Focus), microphone and
+camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
+install apps (Freenet
 Node install, allowed by you in system settings).
 
 ## Build
@@ -241,8 +238,8 @@ app/src/main/java/com/vibe/retralauncher/
 ├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)
-├── Phone.kt, Alarms.kt, TimerAlarm.kt, Music.kt, RadioService.kt,
-│   Gallery.kt, Notify.kt, Chats.kt, Sounds.kt, Torch.kt, Freenet.kt, Insights.kt, Online.kt
+├── SystemApps.kt        calls, texts and the phone's own apps (clock, dialer…), Home migration
+├── RadioService.kt, Notify.kt, Chats.kt, Sounds.kt, Freenet.kt, Insights.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
 ├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso

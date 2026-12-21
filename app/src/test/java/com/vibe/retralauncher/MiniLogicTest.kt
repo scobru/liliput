@@ -6,26 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MiniLogicTest {
-    private fun calc(vararg keys: String) = Calc().apply { keys.forEach { press(it) } }
-
-    @Test fun calcBasics() {
-        assertEquals("5", calc("2", "+", "3", "=").display)
-        assertEquals("20", calc("2", "+", "3", "×", "4", "=").display) // left to right
-        assertEquals("Error", calc("7", "÷", "0", "=").display)
-        assertEquals("2.75", calc("1", ".", "5", "+", "1", ".", "2", "5", "=").display)
-        assertEquals("0.3", calc(".", "1", "+", ".", "2", "=").display)
-        assertEquals("12", calc("1", "2", "3", "<").display)
-        assertEquals("-4", calc("4", "+/-").display)
-        assertEquals("2 + 3 =", calc("2", "+", "3", "=").history)
-    }
-
-    @Test fun units() {
-        assertEquals(1.609344, Units.convert(0, 1.0, 4, 1), 1e-9) // mi -> km
-        assertEquals(212.0, Units.convert(4, 100.0, 0, 1), 1e-9)  // C -> F
-        assertEquals(-273.15, Units.convert(4, 0.0, 2, 0), 1e-9)  // K -> C
-        assertEquals(453.59237, Units.convert(1, 1.0, 2, 1), 1e-9) // lb -> g
-    }
-
     @Test fun days() {
         val today = Triple(2026, 12, 14)
         assertEquals(11L, DaysMath.daysFrom(today, Triple(2026, 12, 25), false))
@@ -102,62 +82,7 @@ class SporeFmTest {
     }
 }
 
-class DitherTest {
-    @Test fun blackInksWhiteDoesNot() {
-        val ink = Dither.ink(IntArray(8) { if (it < 4) 0 else 255 }, 4, 2)
-        assertEquals(listOf(true, true, true, true, false, false, false, false), ink.toList())
-    }
-
-    @Test fun midGrayInksHalf() {
-        assertEquals(8, Dither.ink(IntArray(16) { 128 }, 4, 4).count { it })
-    }
-
-    @Test fun lowContrastIsStretched() {
-        // 100..160 spans the full range after stretching: darkest all ink, brightest none.
-        val lum = IntArray(32) { if (it < 16) 100 else 160 }
-        val ink = Dither.ink(lum, 4, 8)
-        assertEquals(16, ink.take(16).count { it })
-        assertEquals(0, ink.drop(16).count { it })
-    }
-}
-
-class ClockMathTest {
-    @Test fun parseAlarm() {
-        assertEquals(7 to 30, ClockMath.parseAlarm("730"))
-        assertEquals(23 to 5, ClockMath.parseAlarm("2305"))
-        assertNull(ClockMath.parseAlarm("2460"))
-        assertNull(ClockMath.parseAlarm("75"))
-    }
-
-    @Test fun findZone() {
-        val ids = arrayOf("America/New_York", "Asia/Tokyo", "Etc/GMT+1", "Europe/Rome")
-        assertEquals("America/New_York", ClockMath.findZone("new york", ids))
-        assertEquals("Europe/Rome", ClockMath.findZone("Rome", ids))
-        assertEquals("Asia/Tokyo", ClockMath.findZone("tok", ids))
-        assertNull(ClockMath.findZone("Atlantis", ids))
-        assertNull(ClockMath.findZone("GMT", ids))
-    }
-}
-
 class AlarmMathTest {
-    private val utc = java.util.TimeZone.getTimeZone("UTC")
-    // Monday 2026-12-14 08:00 UTC
-    private val mon8 = java.util.Calendar.getInstance(utc).apply { clear(); set(2026, 11, 14, 8, 0) }.timeInMillis
-    private val h = 3_600_000L
-
-    @Test fun onceLaterTodayOrTomorrow() {
-        assertEquals(mon8 + h, AlarmMath.next(9, 0, 0, mon8, utc))
-        assertEquals(mon8 + 23 * h, AlarmMath.next(7, 0, 0, mon8, utc))
-        assertEquals(mon8 + 24 * h, AlarmMath.next(8, 0, 0, mon8, utc)) // exactly now: next day
-    }
-
-    @Test fun repeatingSkipsToSelectedDay() {
-        val weekends = 0x60
-        assertEquals(mon8 + 5 * 24 * h - h, AlarmMath.next(7, 0, weekends, mon8, utc)) // Saturday 07:00
-        val mondays = 0x01
-        assertEquals(mon8 + 7 * 24 * h - h, AlarmMath.next(7, 0, mondays, mon8, utc)) // next Monday
-    }
-
     @Test fun labels() {
         assertEquals("Weekdays", AlarmMath.label(0x1f))
         assertEquals("Once", AlarmMath.label(0))
@@ -181,26 +106,7 @@ class FreenetMathTest {
 }
 
 
-class MusicMathTest {
-    private val songs = listOf(Song(1, "Blue in Green", "Miles Davis", "Kind of Blue", 0), Song(2, "So What", "Miles Davis", "Kind of Blue", 0),
-        Song(3, "Teardrop", "Massive Attack", "Mezzanine", 0))
-
-    @Test fun filterMatchesAllWords() {
-        assertEquals(listOf(1L, 2L), MusicMath.filter(songs, "miles blue").map { it.id })
-        assertEquals(listOf(3L), MusicMath.filter(songs, "mezz").map { it.id })
-        assertEquals(3, MusicMath.filter(songs, "  ").size)
-    }
-
-    @Test fun order() {
-        assertEquals(listOf(2, 3, 0, 1), MusicMath.order(4, 2, false))
-        val shuffled = MusicMath.order(5, 3, true, kotlin.random.Random(1))
-        assertEquals(3, shuffled.first())
-        assertEquals((0 until 5).toSet(), shuffled.toSet())
-        assertEquals(emptyList<Int>(), MusicMath.order(0, 0, true))
-    }
-
-    @Test fun time() = assertEquals("3:07", MusicMath.time(187_000))
-
+class WebMathTest {
     @Test fun webUrl() {
         assertEquals("https://example.com", WebMath.url(" example.com "))
         assertEquals("http://192.168.1.5:8080/app", WebMath.url("http://192.168.1.5:8080/app"))
@@ -641,5 +547,17 @@ class MelodyMathTest {
         assertTrue(notePcm.isNotEmpty())
         assertTrue(notePcm.any { it.toInt() != 0 })
         assertEquals(0, MelodyMath.synthSingleNote(0.0, waveIdx = 0).size)
+    }
+}
+
+class RetiredMathTest {
+    private val phone = mapOf("liliput.phone" to "com.dialer", "liliput.clock" to "com.clock", "liliput.timer" to "com.clock")
+
+    @Test fun swapsInPlaceDropsDuplicatesAndAppsWithoutReplacement() {
+        val pages = listOf(listOf("w:strip", "liliput.phone", "liliput.notes", "liliput.torch"), listOf("liliput.clock", "liliput.timer", "com.dialer"))
+        assertEquals(
+            listOf(listOf("w:strip", "liliput.notes"), listOf("com.clock", "com.dialer")),
+            RetiredMath.swapPages(pages) { phone[it] },
+        )
     }
 }

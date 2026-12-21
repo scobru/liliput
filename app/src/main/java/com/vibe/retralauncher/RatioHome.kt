@@ -1208,8 +1208,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             })
         }
         info.setOnClickListener {
-            val cls = if (np.source == RatioMedia.Source.RADIO) RadioActivity::class.java else MusicActivity::class.java
-            if (np.source != RatioMedia.Source.SYSTEM) activity.startActivity(Intent(activity, cls))
+            if (np.source == RatioMedia.Source.RADIO) activity.startActivity(Intent(activity, RadioActivity::class.java))
         }
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -1378,7 +1377,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
         if (alarm != null) {
             val label = SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(alarm))
-            addRow("Next alarm", "$label >") { open(ClockActivity::class.java) }
+            addRow("Next alarm", "$label >") { SystemApps.alarms(activity) }
         }
         if (NotifyService.enabled(activity)) {
             val n = NotifyService.list(activity).size
@@ -1614,8 +1613,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         row.removeAllViews()
         val items = listOf(
             "notes" to { open(NotesActivity::class.java) },
-            "timer" to { open(TimerActivity::class.java) },
-            "converter" to { open(ConverterActivity::class.java) },
+            "timer" to { SystemApps.timers(activity) },
             "radio" to { open(RadioActivity::class.java) },
             "pomodoro" to {
                 Pomodoro.toggle(activity)
