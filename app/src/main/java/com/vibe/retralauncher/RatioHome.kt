@@ -243,6 +243,13 @@ class RatioTilesView(
         }, 180)
     }
 
+    /** Off-screen, a search field that kept focus would bring the keyboard up over the other pages. */
+    fun leaveSearch() {
+        searchInput.clearFocus()
+        val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
+    }
+
     private fun buildShell() {
         val topPad = Lcd.dp(activity, 14)
         val sidePad = Lcd.dp(activity, 16)
@@ -929,6 +936,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         pager = RatioPagerView(activity).apply {
             setPages(pages, start)
             onPageChanged = { page ->
+                if (page <= rootIndex) tilesView?.leaveSearch()
                 if (page == rootIndex) renderRoot()
                 else if (BuildConfig.NOTIFICATIONS && page == 0) treeView?.refresh()
             }
