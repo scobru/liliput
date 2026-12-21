@@ -25,6 +25,12 @@ Home app). Android 7.0 or newer.
 
 Both are the same app, so one installs over the other and keeps your data.
 
+**Updates in the app**: Settings, About, **Check for updates** reads the latest
+release here, downloads the APK of the edition you have (lite or full) and
+hands it to Android's installer, which asks you to confirm (the first time,
+allow Liliput to install apps). Android only accepts it over a build signed the
+same way, so it works from the release APKs, not from a debug build.
+
 ## Features
 
 - **Modern (Blloc Ratio style) everywhere**: `Inter` and `Ratio Light` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
@@ -175,7 +181,7 @@ physical activity (steps), usage access (Insights, granted in system
 settings), notification access (Notifications), contacts and phone calls
 (contact search in Tiles), notifications (Radio, Calls, Focus), microphone and
 camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
-install apps (Freenet
+install apps (in-app updates; Freenet
 Node install, allowed by you in system settings).
 
 ## Build

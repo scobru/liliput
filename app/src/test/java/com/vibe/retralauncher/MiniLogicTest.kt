@@ -561,3 +561,19 @@ class RetiredMathTest {
         )
     }
 }
+
+class UpdateMathTest {
+    @Test fun newerComparesNumbersNotText() {
+        assertTrue(UpdateMath.newer("v6.6.2", "v6.10.0"))
+        assertTrue(UpdateMath.newer("v6.6", "v6.6.1"))
+        assertEquals(false, UpdateMath.newer("v6.6.2", "v6.6.2"))
+        assertEquals(false, UpdateMath.newer("v6.7.0", "v6.6.9"))
+        assertTrue(UpdateMath.newer("dev", "v6.6.2")) // a build without a version takes any release
+        assertEquals(false, UpdateMath.newer("v6.6.2", "nightly"))
+    }
+
+    @Test fun assetOfEachEdition() {
+        assertEquals("liliput-v6.6.2.apk", UpdateMath.assetName("v6.6.2", full = false))
+        assertEquals("liliput-full-v6.6.2.apk", UpdateMath.assetName("v6.6.2", full = true))
+    }
+}

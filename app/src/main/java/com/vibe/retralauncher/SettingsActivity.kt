@@ -14,6 +14,7 @@ import android.widget.Toast
 class SettingsActivity : LcdScreen() {
     override val screenTitle = "Settings"
     private var wallpaper = 1
+    private var updateStatus: String? = null // "checking…" / "downloading…" next to Check for updates
 
     override fun build() {
         val screen = Lcd.box(this, p, t("Screen"))
@@ -176,7 +177,7 @@ class SettingsActivity : LcdScreen() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*"), REQ_IMPORT)
         })
-        backup.addView(Lcd.text(this, t("Settings, Home, mini-app data, alarms and presets in one file. " +
+        backup.addView(Lcd.text(this, t("Settings, Home, mini-app data and presets in one file. " +
             "It is not encrypted: keep it somewhere private."), 13f, p.dim))
         add(backup)
 
@@ -184,6 +185,7 @@ class SettingsActivity : LcdScreen() {
 
         val about = Lcd.box(this, p, t("About"))
         about.addView(Lcd.brandBadge(this, p, "v${BuildConfig.VERSION_NAME}"))
+        about.addView(Lcd.row(this, p, t("Check for updates"), (updateStatus ?: "") + " >") { if (updateStatus == null) checkUpdate() })
         about.addView(Lcd.row(this, p, t("Welcome guide"), ">") { startActivity(Intent(this, WelcomeActivity::class.java)) })
         listOf(t("Source code") to "https://github.com/scobru/liliput",
             t("About me") to "https://scobru.github.io/",
@@ -196,6 +198,36 @@ class SettingsActivity : LcdScreen() {
         about.addView(Lcd.text(this, t("Liliput is free and open source. Donations keep it going."), 13f, p.dim))
         add(about)
     }
+
+    /** GitHub's latest release: up to date, or download and hand it to Android's installer after a confirm. */
+    private fun checkUpdate() {
+        updateStatus = t("checking…"); render()
+        Updater.check { r ->
+            if (isDestroyed) return@check
+            updateStatus = null
+            r.onFailure { toast(t("Could not check for updates: {0}", it.message)) }.onSuccess { rel ->
+                if (rel == null) toast(t("Liliput is up to date (v{0})", BuildConfig.VERSION_NAME.removePrefix("v")))
+                else AlertDialog.Builder(this)
+                    .setMessage(t("Update to {0}? It downloads about {1} MB from GitHub.", rel.tag, maxOf(1L, rel.size / 1_048_576)))
+                    .setPositiveButton(t("Update")) { _, _ -> install(rel) }
+                    .setNegativeButton(t("Cancel"), null).show()
+            }
+            render()
+        }
+    }
+
+    private fun install(rel: Updater.Release) {
+        if (!Updater.canInstall(this)) return toast(t("Allow Liliput to install apps, then try again"))
+        updateStatus = t("downloading…"); render()
+        Updater.install(this, rel) { res ->
+            if (isDestroyed) return@install
+            updateStatus = null
+            res.onFailure { toast(t("Update failed: {0}", it.message)) }
+            render()
+        }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     @Deprecated("Activity result API needs AndroidX; the platform callback is enough here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
