@@ -63,7 +63,7 @@ phone's apps; Torch, Converter and Currency just go.
 | Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
-| Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add events to a phone calendar or to Orto; **Sync** copies the events each side lacks (repeating phone events as single dates, up to 60 days ahead) and then carries over edits and deletions, after asking |
+| Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add (also repeating), change and delete events on the phone and in Orto (one date or a whole series; events with guests open in the phone's calendar app); choose which calendars are shown; **Sync** copies the events each side lacks (repeating phone events as single dates, up to 60 days ahead) and then carries over edits and deletions, after asking |
 | Days | countdowns and anniversaries |
 | Insights | screen time, top apps, unlocks |
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
