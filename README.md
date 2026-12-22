@@ -69,7 +69,7 @@ phone's apps; Torch, Converter and Currency just go.
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
-| Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
+| Orto | the notes and calendar of your Orto account, and upload of photos and videos from the phone; read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
 | Secrets | the passwords, API keys and secure notes of your Orto account, on Freenet or on your Orto server: search, copy, add, edit, generate a password. Behind the phone's screen lock, hidden from screenshots, never saved on the phone (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
@@ -164,6 +164,15 @@ Write and edit notes, add and edit events
 when connected. The key (or the server sign-in) stays on the phone and out of every backup. Changes made in
 Orto show after **Refresh** or **Sync**.
 
+**Photos** uploads the photos and videos you pick (no permission needed: Android's
+own picker hands over only those). They are encrypted on the phone in 1 MiB
+pieces, as Orto's web app does, and appear in Orto's Photos and Media. A file
+with the same name and size as one in Orto is skipped. Keep the screen open
+while it uploads. An Orto server sets its own limits (by default 200 MB a file,
+5 GB in all); on Freenet a file can be 50 MB at most, takes a third more in
+recovery pieces, and stays only as long as the network keeps it: do not make it
+your only copy.
+
 **Secrets** is Orto's Secrets with the same account (connect it in Orto). It
 asks for the phone's screen lock each time you come back to it (if the phone
 has one), needs the Freenet node or the Orto server to be reachable, and keeps
@@ -225,7 +234,7 @@ a hidden WebView to talk to the Freenet node (Freenet's own client library;
 it). Its bundle, `app/src/main/assets/liliput-engine.js`, is committed, so
 the APK build needs no Node. `app/src/main/assets/log.wasm` is Radica's log
 contract (`ui/src/wasm/log.wasm`), next to Radica's feed contract (`feed.wasm`)
-and Orto's vault contract (`orto_vault.wasm`); the engine refuses any other build. After changing the engine:
+and Orto's vault and file contracts (`orto_vault.wasm`, `chunk.wasm`); the engine refuses any other build. After changing the engine:
 
 ```bash
 cd engine && npm install && npm test && npm run build

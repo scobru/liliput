@@ -63,8 +63,18 @@ class LiliputEngine(private val context: Context) : RpcCaller {
                     "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("log.wasm"))
                     "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("feed.wasm"))
                     "$DIR/orto_vault.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("orto_vault.wasm"))
-                    else -> null
+                    "$DIR/chunk.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("chunk.wasm"))
+                    else -> shared(request.url.path.orEmpty())
                 }
+
+            /** A file the user picked, for the engine to read piece by piece (see [shareFile]). An exception here would end the app. */
+            private fun shared(path: String): WebResourceResponse? {
+                val uri = files[path] ?: return null
+                val data = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+                    ?: return WebResourceResponse("text/plain", null, 404, "Not Found", emptyMap(), "".byteInputStream())
+                // WebView takes available() for the length, but for a pipe it is only what is in the buffer: 0 means unknown
+                return WebResourceResponse("application/octet-stream", null, object : java.io.FilterInputStream(data) { override fun available() = 0 })
+            }
 
             override fun onPageFinished(view: WebView, url: String) {
                 ready = true
@@ -126,6 +136,13 @@ class LiliputEngine(private val context: Context) : RpcCaller {
 
     companion object {
         private const val DIR = "/liliput-engine"
+        private val files = java.util.concurrent.ConcurrentHashMap<String, android.net.Uri>()
+        private var nextFile = 0
+
+        /** Lets the engine fetch [uri] at the returned path, until [unshareFile]. */
+        fun shareFile(uri: android.net.Uri): String = "$DIR/file/${++nextFile}".also { files[it] = uri }
+        fun unshareFile(path: String) { files.remove(path) }
+
         private const val IDLE_DESTROY_MS = 5 * 60_000L
         private val mainHandler = Handler(Looper.getMainLooper())
         private var shared: LiliputEngine? = null

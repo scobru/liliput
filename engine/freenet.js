@@ -1,12 +1,12 @@
 // The Freenet node's WebSocket API, from a page whose base URL is the node (same-origin).
 import {
-  ContractContainer, ContractType, DeltaUpdate, FreenetWsApi, GetRequest, PutRequest,
+  ContractContainer, ContractKey, ContractType, DeltaUpdate, FreenetWsApi, GetRequest, PutRequest,
   UpdateData, UpdateDataType, UpdateRequest, WasmContractV1,
 } from "@freenetorg/freenet-stdlib";
 import { ContractCodeT } from "@freenetorg/freenet-stdlib/common";
 import { RelatedContractsT } from "@freenetorg/freenet-stdlib/client-request";
 import { blake3 } from "@noble/hashes/blake3.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 const TIMEOUT_MS = 15000;
 const asBytes = (b) => Array.from(b);
@@ -46,10 +46,29 @@ export async function getJson(key) {
 }
 
 /** Put a new contract with `value` as its first state. */
-export async function putJson(key, code, params, value) {
+export const putJson = (key, code, params, value) => putBytes(key, code, params, enc.encode(JSON.stringify(value)), true);
+
+async function putBytes(key, code, params, bytes, subscribe) {
   const contract = new WasmContractV1(new ContractCodeT(asBytes(code), asBytes(key.codePart())), asBytes(params), key);
-  const bytes = asBytes(enc.encode(JSON.stringify(value)));
-  await withTimeout((await api()).put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), bytes, new RelatedContractsT(), true)));
+  await withTimeout((await api()).put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), asBytes(bytes), new RelatedContractsT(), subscribe)));
+}
+
+/** Stores one piece of a file under the hash of its content (freenet-blob's chunk contract, as Orto does); returns its address. */
+export async function putChunk(code, codeHashHex, content) {
+  const hash = hexToBytes(codeHashHex), params = blake3(content);
+  const key = new ContractKey(blake3(new Uint8Array([...hash, ...params])), hash);
+  for (let left = 2; ; left--) {
+    try {
+      await putBytes(key, code, params, content, false);
+      return key.encode();
+    } catch (e) {
+      if (!/timeout|closed/i.test(String(e))) throw e;
+      // the node may have it and only the answer was lost
+      const got = await withTimeout((await api()).get(new GetRequest(key, false, false))).catch(() => null);
+      if (got?.state?.length === content.length) return key.encode();
+      if (!left) throw e;
+    }
+  }
 }
 
 /** Send `value` as a delta; the contract merges it and refuses it whole if anything in it is forged. */
