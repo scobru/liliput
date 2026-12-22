@@ -415,6 +415,19 @@ object FocusMath {
     }
 }
 
+/** The Secrets mini app: Orto's password generator (same alphabet, no look-alikes) and search. */
+object SecretMath {
+    private const val CHARS = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#\$%^&*-_=+?"
+
+    fun generate(length: Int = 24): String = java.security.SecureRandom().let { r -> String(CharArray(length) { CHARS[r.nextInt(CHARS.length)] }) }
+
+    /** Every word of [query] is somewhere in [fields]; the secret value itself is never searched. */
+    fun matches(query: String, fields: List<String>): Boolean {
+        val hay = fields.joinToString(" ").lowercase()
+        return query.lowercase().split(Regex("\\s+")).all { it in hay }
+    }
+}
+
 /** Pure sync merge helpers for Checklist <-> Orto tasks, Habits <-> Orto habits, and Notes <-> Orto vault. */
 object OrtoSyncMath {
     private val DATE_RE = Regex("""\d{4}-\d{2}-\d{2}""")

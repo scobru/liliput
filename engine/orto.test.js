@@ -63,6 +63,27 @@ test("orto: tasks and habits collections use expected soul prefixes and round-tr
   assert.deepEqual(habits[0].days, ["2026-12-18"]);
 });
 
+test("orto: secrets round-trip as Orto writes them, on Freenet and on a server, and only as ciphertext", async () => {
+  const ctx = context({ secret });
+  const value = { name: "Mail", kind: "password", username: "ada", secret: "hunter2\nline", url: "", notes: "", tags: ["home"], createdAt: 1, trash: false };
+  const { delta, souls } = signedDelta(ctx, "secrets", [{ value }], 1765000000000);
+  assert.ok(souls[0].startsWith("sc-"));
+  assert.ok(!JSON.stringify(delta).includes("hunter2"));
+  assert.deepEqual(recordsOf(ctx, delta, "secrets"), [{ ...value, soul: souls[0], updatedAt: 1765000000000 }]);
+
+  const store = new Map();
+  globalThis.fetch = async (url, { method, body }) => {
+    const soul = url.match(/\/api\/c\/secrets\/?(.*)$/)[1];
+    if (method === "PUT") store.set(soul, { soul, ...JSON.parse(body), updatedAt: 5 });
+    return { ok: true, status: 200, json: async () => (method === "GET" ? [...store.values()] : {}) };
+  };
+  const id = { server: "https://orto.example", name: "me", key: "44".repeat(32), auth: "a", token: "t" };
+  const [soul] = await put(id, "secrets", [{ value }]);
+  assert.ok(!store.get(soul).data.includes("hunter2"));
+  assert.deepEqual(await list(id, "secrets"), [{ ...value, soul, updatedAt: 5 }]);
+  delete globalThis.fetch;
+});
+
 test("orto: public blog params, Base58 key parsing, and signed post round-trip", () => {
   const personaSk = "22".repeat(32);
   const id = fromPersona(personaSk);

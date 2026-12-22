@@ -17,7 +17,7 @@ export const ORTO_SCOPE = `contract/web/${ORTO_KEY}`;
 export const PUBLIC_BLOG_SALT = "6f72746f2d7075626c69632d626c6f67"; // ASCII "orto-public-blog" (16 bytes)
 // shortcut: blake3 of Orto's published web/orto_vault.wasm; if Orto ships new vault code, every vault moves: update it here
 export const VAULT_CODE_HASH = "9dc54994277db1a9add692c946bdbcb0d212e373c60b3c38b5e9a584c6a6ecee";
-const PREFIX = { vault: "vault-", calendar: "cal-", tasks: "task-", habits: "hab-", posts: "post-" };
+const PREFIX = { vault: "vault-", calendar: "cal-", tasks: "task-", habits: "hab-", secrets: "sc-", posts: "post-" };
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 export function toBase58(bytes) {
@@ -160,7 +160,7 @@ export function signedDelta(ctx, coll, items, now = Date.now()) {
   return { delta: { records, updated_at: now }, souls };
 }
 
-const COLLS = ["vault", "calendar", "tasks", "habits"];
+const COLLS = ["vault", "calendar", "tasks", "habits", "secrets"];
 const checkColl = (coll) => { if (!COLLS.includes(coll)) throw new Error(`unknown Orto collection ${coll}`); };
 
 // ---- an Orto server (server.js) instead of Freenet: the same sealed records, under /api/c/<coll> ----

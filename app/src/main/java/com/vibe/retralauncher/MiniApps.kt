@@ -30,6 +30,7 @@ object MiniApps {
         "Messages" to MessagesActivity::class.java,
         "Calls" to CallsActivity::class.java,
         "Orto" to OrtoActivity::class.java,
+        "Secrets" to SecretsActivity::class.java,
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
         "Insights" to InsightsActivity::class.java,

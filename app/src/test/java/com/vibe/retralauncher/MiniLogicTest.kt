@@ -577,3 +577,19 @@ class UpdateMathTest {
         assertEquals("liliput-full-v6.6.2.apk", UpdateMath.assetName("v6.6.2", full = true))
     }
 }
+
+class SecretMathTest {
+    @Test fun generatedPasswordsAreLongAndDiffer() {
+        val a = SecretMath.generate()
+        assertEquals(24, a.length)
+        assertTrue(a != SecretMath.generate())
+        assertTrue(a.none { it in "l01OI \\" })
+    }
+
+    @Test fun searchNeedsEveryWord() {
+        val f = listOf("GitHub", "ada@example.com", "[\"dev\"]")
+        assertTrue(SecretMath.matches("", f))
+        assertTrue(SecretMath.matches(" git ADA ", f))
+        assertEquals(false, SecretMath.matches("git bob", f))
+    }
+}

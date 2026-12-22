@@ -70,6 +70,7 @@ phone's apps; Torch, Converter and Currency just go.
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
 | Orto | the notes and calendar of your Orto account, read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
+| Secrets | the passwords, API keys and secure notes of your Orto account, on Freenet or on your Orto server: search, copy, add, edit, generate a password. Behind the phone's screen lock, hidden from screenshots, never saved on the phone (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
@@ -163,6 +164,12 @@ Write and edit notes, add and edit events
 when connected. The key (or the server sign-in) stays on the phone and out of every backup. Changes made in
 Orto show after **Refresh** or **Sync**.
 
+**Secrets** is Orto's Secrets with the same account (connect it in Orto). It
+asks for the phone's screen lock each time you come back to it (if the phone
+has one), needs the Freenet node or the Orto server to be reachable, and keeps
+nothing on the phone. Deleting moves a secret to Orto's trash; restore it from
+Orto.
+
 ### Settings
 
 - **Retro mode**: optional terminal/retro style (VT323 pixel font, 12x12 pixel glyphs, `Terminal` palette) on top of the Modern Ratio layout (`Clock style`, `Root widgets`, `3–5 Tile columns`, `Hidden apps`, `One color` or `Colored` app icons).
@@ -249,6 +256,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
 ├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
+├── Secrets.kt           Orto passwords, API keys and secure notes
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeService.kt       Liliput's own Freenet node (freenet-core run as a child process)
 ├── RtcService.kt        the call node (libp2p-rtc's rtc-node, process :rtc); engine/calls.js does the calls
