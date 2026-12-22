@@ -429,6 +429,137 @@ object CalendarSync {
     }
 }
 
+/** What the phone and Orto both keep of a contact; the phone's photo, addresses, birthday and labels stay on the phone. */
+data class ContactCard(val name: String, val phones: List<String> = emptyList(), val emails: List<String> = emptyList(),
+                       val org: String = "", val notes: String = "") {
+    val phoneKeys get() = phones.map(ContactSync::phoneKey).toSet()
+    val emailKeys get() = emails.map(ContactSync::emailKey).toSet()
+    val details get() = phoneKeys + emailKeys
+
+    /** Same content; how a number is written does not matter. */
+    fun same(o: ContactCard) = ContactSync.clean(name) == ContactSync.clean(o.name) && phoneKeys == o.phoneKeys && emailKeys == o.emailKeys &&
+        org.trim() == o.org.trim() && notes.trim() == o.notes.trim()
+}
+
+/** A contact as the phone shows it: one or more raw contacts (Google, WhatsApp...) joined. [raw] is the one to change. */
+class PhoneContact(val id: Long, val raw: Long, val raws: Set<Long>, val account: String, val card: ContactCard, val fixed: Boolean = false)
+
+class OrtoContact(val soul: String, val card: ContactCard, val trash: Boolean = false)
+
+/** A phone contact and its Orto copy, with what both sides last agreed on. */
+data class ContactLink(val raw: Long, val account: String, val soul: String, val base: ContactCard)
+
+/** Both sides become [merged]. */
+class ContactEdit(val link: ContactLink, val phone: PhoneContact, val orto: OrtoContact, val merged: ContactCard) {
+    val toPhone get() = !phone.fixed && !phone.card.same(merged)
+    val toOrto get() = orto.trash || !orto.card.same(merged)
+}
+
+class ContactPlan(val links: List<ContactLink>, val edits: List<ContactEdit>, val newInOrto: List<PhoneContact>, val newOnPhone: List<OrtoContact>,
+                  val trashOrto: List<OrtoContact>, val removePhone: List<PhoneContact>) {
+    val isEmpty get() = listOf(edits, newInOrto, newOnPhone, trashOrto, removePhone).all { it.isEmpty() }
+}
+
+object ContactSync {
+    fun clean(name: String) = name.trim().replace(Regex("\\s+"), " ")
+    fun emailKey(s: String) = s.trim().lowercase()
+
+    /** The last nine digits, so that a number matches itself with and without its country code. */
+    fun phoneKey(s: String) = s.filter { it.isDigit() }.takeLast(9).ifEmpty { s.trim().lowercase() }
+
+    /** Changes since [base] from both sides; when both changed the same text field, the phone wins. */
+    fun merge(phone: ContactCard, orto: ContactCard, base: ContactCard): ContactCard {
+        fun text(a: String, b: String, old: String) = if (a.trim() == old.trim()) b else a
+        fun list(a: List<String>, b: List<String>, old: List<String>, key: (String) -> String): List<String> {
+            val inA = a.map(key).toSet(); val inB = b.map(key).toSet(); val inOld = old.map(key).toSet()
+            return (a.filter { key(it) in inB || key(it) !in inOld } + b.filter { key(it) !in inA && key(it) !in inOld }).distinctBy(key)
+        }
+        return ContactCard(text(clean(phone.name), clean(orto.name), clean(base.name)).ifBlank { phone.name },
+            list(phone.phones, orto.phones, base.phones, ::phoneKey), list(phone.emails, orto.emails, base.emails, ::emailKey),
+            text(phone.org, orto.org, base.org), text(phone.notes, orto.notes, base.notes))
+    }
+
+    /** The new base: what both sides have now, plus the old base where one side has not followed yet. */
+    fun agreed(phone: ContactCard, orto: ContactCard, base: ContactCard): ContactCard {
+        fun text(a: String, b: String, old: String) = if (a.trim() == b.trim()) a else old
+        fun list(a: List<String>, b: List<String>, old: List<String>, key: (String) -> String): List<String> {
+            val inA = a.map(key).toSet(); val inB = b.map(key).toSet(); val inOld = old.map(key).toSet()
+            return (a + b).distinctBy(key).filter { (key(it) in inA && key(it) in inB) || key(it) in inOld }
+        }
+        return ContactCard(text(clean(phone.name), clean(orto.name), base.name), list(phone.phones, orto.phones, base.phones, ::phoneKey),
+            list(phone.emails, orto.emails, base.emails, ::emailKey), text(phone.org, orto.org, base.org), text(phone.notes, orto.notes, base.notes))
+    }
+
+    private fun nameKey(c: ContactCard) = clean(c.name).lowercase()
+
+    /** Same person, seen for the first time on both sides: same name, and a number or email in common unless one side has none. */
+    private fun match(a: ContactCard, b: ContactCard): Boolean {
+        val x = a.details; val y = b.details
+        return nameKey(a) == nameKey(b) && (x.isEmpty() || y.isEmpty() || x.any { it in y })
+    }
+
+    /** [a] adds no number or email to [b]: a duplicate that needs no copy of its own. */
+    private fun within(a: ContactCard, b: ContactCard) = nameKey(a) == nameKey(b) && b.details.containsAll(a.details)
+
+    /**
+     * Compares both sides with the [links] of earlier syncs. As in [CalendarSync], an edit beats a deletion, and a contact
+     * is deleted only on proof: in Orto's trash, or missing from the phone while [gone] says so.
+     */
+    fun plan(phone: List<PhoneContact>, orto: List<OrtoContact>, links: List<ContactLink>, keepPhone: Boolean, gone: (ContactLink) -> Boolean): ContactPlan {
+        val byRaw = phone.flatMap { c -> c.raws.map { it to c } }.toMap()
+        val inOrto = orto.associateBy { it.soul }
+        val kept = mutableListOf<ContactLink>()
+        val edits = mutableListOf<ContactEdit>()
+        val trashOrto = mutableListOf<OrtoContact>()
+        val removePhone = mutableListOf<PhoneContact>()
+
+        fun compare(link: ContactLink, a: PhoneContact, b: OrtoContact) {
+            val now = link.copy(base = agreed(a.card, b.card, link.base))
+            kept += now
+            val edit = ContactEdit(now, a, b, merge(a.card, b.card, link.base))
+            if (b.trash && (a.fixed || a.card.same(link.base))) { if (!keepPhone && !a.fixed) removePhone += a }
+            else if (edit.toPhone || edit.toOrto) edits += edit
+        }
+
+        val taken = links.mapNotNull { byRaw[it.raw]?.id }.toMutableSet()
+        val done = mutableSetOf<Long>()
+        for (old in links) {
+            // an account that was removed and added again gives its contacts new ids
+            val moved = if (old.raw in byRaw) null else phone.firstOrNull { it.id !in taken && it.card.same(old.base) }?.also { taken += it.id }
+            val link = if (moved == null) old else old.copy(raw = moved.raw, account = moved.account)
+            val a = byRaw[link.raw]
+            val b = inOrto[link.soul]
+            when {
+                b == null || (a == null && !gone(link)) || (a != null && !done.add(a.id)) -> kept += link // the last: two contacts joined on the phone
+                a != null -> compare(link, a, b)
+                b.trash || !b.card.same(link.base) -> {} // gone on both sides, or edited in Orto: a new contact for the phone
+                else -> { kept += link; trashOrto += b }
+            }
+        }
+
+        val linked = kept.map { it.soul }.toSet()
+        val live = orto.filter { !it.trash && it.card.name.isNotBlank() }
+        val freeOrto = live.filter { it.soul !in linked }.groupBy { nameKey(it.card) }.mapValues { it.value.toMutableList() }
+        val unmatched = phone.filter { it.id !in taken && it.card.name.isNotBlank() }.filter { a ->
+            val same = freeOrto[nameKey(a.card)].orEmpty()
+            // two people can share a name: the one with a number in common comes first
+            val b = same.firstOrNull { o -> o.card.details.any { it in a.card.details } } ?: same.firstOrNull { match(a.card, it.card) } ?: return@filter true
+            freeOrto[nameKey(a.card)]!!.remove(b)
+            compare(ContactLink(a.raw, a.account, b.soul, ContactCard("")), a, b)
+            false
+        }
+        val ortoNames = live.groupBy { nameKey(it.card) }
+        val phoneNames = phone.groupBy { nameKey(it.card) }
+        val newInOrto = mutableListOf<PhoneContact>()
+        for ((name, list) in unmatched.groupBy { nameKey(it.card) }) for (a in list.sortedByDescending { it.card.details.size })
+            if (ortoNames[name].orEmpty().none { within(a.card, it.card) } && newInOrto.none { within(a.card, it.card) }) newInOrto += a
+        val newOnPhone = mutableListOf<OrtoContact>()
+        for ((name, list) in freeOrto) for (b in list.sortedByDescending { it.card.details.size })
+            if (phoneNames[name].orEmpty().none { within(b.card, it.card) } && newOnPhone.none { within(b.card, it.card) }) newOnPhone += b
+        return ContactPlan(kept, edits, newInOrto, newOnPhone, trashOrto, removePhone)
+    }
+}
+
 /** One message of a chat, as a messaging app's notification shows it. [from] is "me" for my own. */
 data class ChatMsg(val t: Long, val from: String, val text: String)
 
