@@ -463,6 +463,21 @@ object ToneMath {
     }
 }
 
+/** Which code-locked app is open: its code lasts until another app comes to the front. */
+class FocusGate {
+    private var unlocked: String? = null
+    private var seen = false // the unlocked app reached the front, so the next app in front means it was left
+
+    fun unlock(pkg: String) { unlocked = pkg; seen = false }
+
+    /** [pkg] came to the front: true when it must ask for the code. */
+    fun front(pkg: String, guarded: Boolean): Boolean {
+        if (pkg == unlocked) { seen = true; return false }
+        if (seen) unlocked = null
+        return guarded
+    }
+}
+
 /** Focus streak: time since a code-locked app was last opened, in levels that take longer each time. */
 object FocusMath {
     private const val H = 3_600_000L
