@@ -304,6 +304,19 @@ class CalendarMathTest {
         assertEquals("2026-01-05", CalendarMath.dayKey(2026, 0, 5))
     }
 
+    @Test fun endTimes() {
+        val rome = java.util.TimeZone.getTimeZone("Europe/Rome")
+        fun at(d: String, h: String) = OrtoMath.start(d, h, rome)!!
+        val start = at("2026-12-22", "22:00")
+        assertEquals(at("2026-12-22", "23:30"), CalendarMath.end("2026-12-22", "23:30", start, 0, rome))
+        assertEquals(at("2026-12-23", "01:00"), CalendarMath.end("2026-12-22", "01:00", start, 0, rome))
+        assertEquals(at("2026-12-22", "23:00"), CalendarMath.end("2026-12-22", " ", start, 0, rome))
+        assertNull(CalendarMath.end("2026-12-22", "25 past", start, 0, rome))
+        // an event over the change to summer time keeps its two nights
+        assertEquals(2, CalendarMath.nights(at("2026-03-28", "20:00"), at("2026-03-30", "10:00"), rome))
+        assertEquals(at("2026-03-30", "10:00"), CalendarMath.end("2026-03-28", "10:00", at("2026-03-28", "20:00"), 2, rome))
+    }
+
     @Test fun syncKeys() {
         val utc = java.util.TimeZone.getTimeZone("UTC")
         val a = CalendarMath.sameKey("2026-12-18", false, 1797602400000L, " Dentist ", utc) // 14:00Z

@@ -327,6 +327,18 @@ object CalendarMath {
 
     fun dayKey(year: Int, month: Int, day: Int): String = "%04d-%02d-%02d".format(year, month + 1, day)
 
+    /** End of an event starting at [start] on [date]: [time] hh:mm, [nights] days later (the next day if that is before the start); one hour when blank, null when malformed. */
+    fun end(date: String, time: String, start: Long, nights: Int, tz: TimeZone = TimeZone.getDefault()): Long? {
+        if (time.isBlank()) return start + 3_600_000L
+        val c = GregorianCalendar(tz).apply { timeInMillis = OrtoMath.start(date, time, tz) ?: return null; add(Calendar.DAY_OF_MONTH, nights) }
+        if (c.timeInMillis < start) c.add(Calendar.DAY_OF_MONTH, 1)
+        return c.timeInMillis
+    }
+
+    /** How many midnights an event crosses. */
+    fun nights(start: Long, end: Long, tz: TimeZone = TimeZone.getDefault()): Int =
+        Math.round((OrtoMath.today(end, tz) - OrtoMath.today(start, tz)) / 86_400_000.0).toInt()
+
     /** What makes two events the same across the phone and Orto: day, time (none when all day), title. */
     fun sameKey(day: String, allDay: Boolean, start: Long, title: String, tz: TimeZone = TimeZone.getDefault()): String =
         day + "|" + (if (allDay) "" else OrtoMath.time(start, tz)) + "|" + title.trim().lowercase()
