@@ -13,6 +13,11 @@ object Weather {
 
     data class Day(val label: String, val text: String, val max: Int, val min: Int)
 
+    data class Place(val name: String, val country: String, val lat: Double, val lon: Double, val population: Long) {
+        /** Country included, so a wrong namesake is easy to spot. */
+        val label get() = if (country.isEmpty() || country == name) name else "$name, $country"
+    }
+
     fun city(context: Context): String? = prefs(context).getString("city", null)
     fun fahrenheit(context: Context): Boolean = prefs(context).getBoolean("fahrenheit", false)
     fun unit(context: Context) = if (fahrenheit(context)) "F" else "C"
@@ -25,16 +30,31 @@ object Weather {
     fun setCity(context: Context, name: String, done: (Result<String>) -> Unit) {
         val app = context.applicationContext
         Net.async({
-            val res = JSONObject(Net.get("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + Net.enc(name)))
-            val hit = res.optJSONArray("results")?.optJSONObject(0) ?: error("City not found")
+            // City names only match in the requested language: in English "Milano" is a village in Texas.
+            val langs = listOf(I18n.activeCode(app), Locale.getDefault().language, "en").distinct()
+            val hit = pickPlace(name, langs.flatMap { search(name, it) }) ?: error("City not found")
             prefs(app).edit()
-                .putString("city", hit.getString("name"))
-                .putString("lat", hit.getDouble("latitude").toString())
-                .putString("lon", hit.getDouble("longitude").toString())
+                .putString("city", hit.label)
+                .putString("lat", hit.lat.toString())
+                .putString("lon", hit.lon.toString())
                 .remove("data").apply()
             fetch(app)
-            hit.getString("name")
+            hit.label
         }, done)
+    }
+
+    private fun search(name: String, lang: String): List<Place> {
+        val res = JSONObject(Net.get("https://geocoding-api.open-meteo.com/v1/search?count=10&language=$lang&name=" + Net.enc(name)))
+        val hits = res.optJSONArray("results") ?: return emptyList()
+        return (0 until hits.length()).map { hits.getJSONObject(it) }.map {
+            Place(it.getString("name"), it.optString("country"), it.getDouble("latitude"), it.getDouble("longitude"), it.optLong("population"))
+        }
+    }
+
+    /** The biggest place called exactly what was typed (before any ", Country"), else the best match. */
+    fun pickPlace(query: String, places: List<Place>): Place? {
+        val name = query.substringBefore(',').trim()
+        return places.filter { it.name.equals(name, ignoreCase = true) }.maxByOrNull { it.population } ?: places.firstOrNull()
     }
 
     fun clearCity(context: Context) {
