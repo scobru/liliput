@@ -1,6 +1,7 @@
 package com.vibe.retralauncher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -237,6 +238,25 @@ class SporeFmUrlTest {
     @Test fun relativeSourcesResolveOnSporeFm() {
         assertEquals("https://sporefm.scobrudot.dev/freetunes/Abc/0.mp3", SporeFm.url("/freetunes/Abc/0.mp3"))
         assertEquals("https://example.org/a.mp3", SporeFm.url("https://example.org/a.mp3"))
+    }
+}
+
+class FocusGateTest {
+    @Test fun codeLastsUntilAnotherAppIsInFront() {
+        val gate = FocusGate()
+        assertTrue(gate.front("chat", true)) // from the recent apps, no code yet
+        gate.unlock("chat")
+        assertFalse(gate.front("home", false)) // late event of the screen that was in front
+        assertFalse(gate.front("chat", true))
+        assertFalse(gate.front("chat", true)) // another screen of the same app
+        assertFalse(gate.front("home", false))
+        assertTrue(gate.front("chat", true)) // left and reopened
+    }
+
+    @Test fun codeOpensOnlyItsApp() {
+        val gate = FocusGate()
+        gate.unlock("chat")
+        assertTrue(gate.front("video", true))
     }
 }
 

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Liliput</string>
+    <string name="focus_watch_name">Liliput Focus</string>
+    <string name="focus_watch_description">Asks for the Focus code when a locked app is opened from the recent apps, a notification or a link. It only sees which app is in front, never what is on the screen.</string>
 </resources>

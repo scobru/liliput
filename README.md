@@ -42,7 +42,7 @@ same way, so it works from the release APKs, not from a debug build.
 - **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
 - **Welcome guide** on first start (and in `Settings, About`): Liliput brand header, everyday analogies ("In plain words": Freenet as P2P internet & personal cloud, Viso as Sign in with Google, Orto as Google Workspace, Radica as Instagram/Facebook, Messages & Calls as WhatsApp), and first steps (`Home app`, `Wellbeing`, `Freenet node`, `Identity`, `Focus`).
 - **Focus & Wellbeing**:
-  - **Focus code**: chosen apps ask for a random 4-digit code before opening (only from Liliput), with a Focus streak bar from 1 hour to 1 week.
+  - **Focus code**: chosen apps ask for a random 4-digit code before opening, also from the recent apps and notifications once "Liliput Focus" is on in Android's Accessibility settings (it only sees which app is in front), with a Focus streak bar from 1 hour to 1 week.
   - **Wellbeing & Detox** (`WellbeingActivity`): daily screen-time goal with warning notification, **Pomodoro** timer (25m focus / 5m break), **Detox Mode** (temporary lockdown allowing only essential apps), **Focus Hours** schedules (require the Focus code for non-essential apps during active windows), and per-app **Daily Timers**.
 - **Native apps**: direct APK download links for the full native **Radica** and **Radica Messenger** Android apps in `Freenet`, `Settings`, `Radica`, and `Messages`.
 - **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from Brave, Chrome or Firefox show up among your apps and on Home.

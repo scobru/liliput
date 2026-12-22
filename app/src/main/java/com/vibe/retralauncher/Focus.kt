@@ -1,9 +1,14 @@
 package com.vibe.retralauncher
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.random.Random
@@ -99,6 +104,9 @@ object HomePages {
 }
 
 object Focus {
+    /** Shared by [FocusActivity], which unlocks, and [FocusWatchService], which checks. */
+    val gate = FocusGate()
+
     private fun prefs(context: Context) = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
     fun guarded(context: Context): Set<String> = prefs(context).getStringSet("apps", emptySet())!!
@@ -166,7 +174,7 @@ class FocusActivity : LcdScreen() {
                 entry.setText(entryText())
                 if (typed == code) {
                     Focus.broke(this)
-                    try { startActivity(target.launch) } catch (e: Exception) {
+                    try { startActivity(target.launch); Focus.gate.unlock(target.pkg) } catch (e: Exception) {
                         Toast.makeText(this, t("Cannot open {0}", target.label), Toast.LENGTH_SHORT).show()
                     }
                     finish()
@@ -178,12 +186,48 @@ class FocusActivity : LcdScreen() {
             })
         }
         add(Lcd.text(this, t("Streak {0}: opening resets it", FocusMath.duration(Focus.streak(this))), 13f, p.dim).apply { centered = true; layoutParams = fill() })
-        add(Lcd.row(this, p, t("NOT NOW"), "") { finish() })
+        add(Lcd.row(this, p, t("NOT NOW"), "") { leave() })
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = leave()
+
+    /** Over an app opened from outside Liliput, closing this screen would show that app again: go Home instead. */
+    private fun leave() {
+        if (intent.getBooleanExtra("watch", false)) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 
     private fun entryText() = (0 until 4).joinToString(" ") { typed.getOrNull(it)?.toString() ?: "_" }
 
     private fun fill() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+}
+
+/**
+ * Asks the Focus code for locked apps opened outside Liliput (recent apps, notifications, links).
+ * It is told only which app is in front; it cannot read the screen (res/xml/focus_watch.xml).
+ */
+class FocusWatchService : AccessibilityService() {
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (Focus.guarded(this).isEmpty() || !isApp(pkg, event.className?.toString() ?: return)) return
+        if (!Focus.gate.front(pkg, Focus.isGuarded(this, pkg))) return
+        startActivity(Intent(this, FocusActivity::class.java).putExtra("pkg", pkg).putExtra("watch", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    /** A screen of an app the user can open: not a keyboard, a dialog, the recent apps or a permission prompt. */
+    private fun isApp(pkg: String, cls: String) = runCatching {
+        packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
+        packageManager.getLaunchIntentForPackage(pkg) != null
+    }.getOrDefault(false)
+
+    override fun onInterrupt() {}
+
+    companion object {
+        fun enabled(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').any { it.startsWith(c.packageName + "/") }
+    }
 }
 
 /** Pick which apps ask for a code before opening. */
@@ -192,7 +236,24 @@ class FocusAppsActivity : LcdScreen() {
     private var apps: List<AppInfo> = emptyList()
 
     override fun build() {
-        add(Lcd.text(this, t("Marked apps ask you to type a code before they open. Only from this launcher."), 14f, p.dim))
+        add(Lcd.text(this, t("Marked apps ask you to type a code before they open."), 14f, p.dim))
+        val watching = FocusWatchService.enabled(this)
+        val watch = Lcd.box(this, p, t("Outside Liliput"))
+        watch.addView(Lcd.row(this, p, t("Recent apps, notifications"), if (watching) t("on") else t("turn on >")) {
+            Calls.open(this, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        if (!watching) {
+            watch.addView(Lcd.wrapped(this, t("Now the code is asked only when you open an app from Liliput. To ask it everywhere, turn on " +
+                "\"Liliput Focus\" in Accessibility. It only sees which app is in front, never what is on the screen."), p.dim, 13f))
+            if (Build.VERSION.SDK_INT >= 33) {
+                watch.addView(Lcd.wrapped(this, t("If Android says the setting is restricted: open App info, tap the three dots, " +
+                    "\"Allow restricted settings\", then try again."), p.dim, 13f))
+                watch.addView(Lcd.row(this, p, t("App info"), ">") {
+                    Calls.open(this, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+                })
+            }
+        }
+        add(watch)
         if (Focus.guarded(this).isNotEmpty()) {
             val ms = Focus.streak(this)
             val box = Lcd.box(this, p, t("Streak"))
