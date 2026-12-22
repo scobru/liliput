@@ -24,7 +24,7 @@ import java.util.TimeZone
 /**
  * Calendar: a month grid of the phone's calendars (Google and any account that syncs to Android) and of the Orto
  * account's calendar, read from its vault on Freenet as the Orto mini app does. New events go to a phone calendar or
- * to Orto; Sync copies what one side lacks to the other.
+ * to Orto; Sync copies what one side lacks to the other and carries over later edits and deletions.
  */
 class CalendarActivity : LcdScreen() {
     override val screenTitle = "Calendar"
@@ -104,7 +104,7 @@ class CalendarActivity : LcdScreen() {
             orto?.let { box2.addView(Lcd.row(this, p, t("{0} events in Orto", ortoEvents().size), "")) }
             box2.addView(Lcd.row(this, p, t("Sync phone and Orto"), ">") { sync(ortoId) })
             box2.addView(Lcd.row(this, p, t("Refresh from Orto"), ">") { orto = null; error = null; readOrto(ortoId) })
-            box2.addView(Lcd.text(this, t("Sync copies upcoming events each side lacks (from 30 days ago), matched by day, time and title."), 13f, p.dim))
+            box2.addView(Lcd.wrapped(this, t("Sync copies the events each side lacks (from 30 days ago; repeating ones up to 60 days ahead), then keeps edits and deletions aligned."), p.dim))
         }
         add(box2)
     }
@@ -112,7 +112,7 @@ class CalendarActivity : LcdScreen() {
     // ---- Orto ----
 
     private fun readOrto(id: JSONObject) = ask(if (OrtoKey.events(this).length() == 0) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…"),
-        "ortoList", JSONArray().put(id).put("calendar")) { orto = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) } }
+        "ortoList", JSONArray().put(id).put("calendar")) { gotOrto(it) }
 
     private fun ortoValue(title: String, start: Long, end: Long, allDay: Boolean) = JSONObject().put("value", JSONObject()
         .put("title", title).put("start", start).put("end", maxOf(start, end)).put("allDay", allDay).put("notes", "").put("trash", false))
@@ -122,37 +122,97 @@ class CalendarActivity : LcdScreen() {
             toast(done); orto = null // read again, with Orto's other changes
         }
 
-    /** Two-way copy: phone events Orto lacks go to Orto; Orto events the phone lacks go to the first writable phone calendar. */
+    private fun gotOrto(json: String) {
+        orto = JSONArray(json).also { OrtoKey.saveEvents(this, it) }
+        if (allowed(Manifest.permission.READ_CALENDAR)) syncPlan()?.let { OrtoKey.saveCalendarLinks(this, it.links) }
+    }
+
+    /** Reads Orto again, so that nothing is decided or overwritten from an old copy, then asks before changing anything. */
     private fun sync(id: JSONObject) {
-        if (orto == null) return toast(t("Wait for Orto to be read"))
-        if (!allowed(Manifest.permission.WRITE_CALENDAR)) return askPermissions()
-        val from = OrtoMath.today() - 30 * 86_400_000L
-        val phone = syncablePhoneEvents(from)
-        val mine = ortoEvents().filter { (if (it.allDay) OrtoMath.start(it.day, "") ?: it.start else it.start) >= from }
-        val toOrto = CalendarMath.missing(phone, mine) { it.key }
-        val toPhone = CalendarMath.missing(mine, phone) { it.key }
-        val cal = writableCalendars().firstOrNull()
-        if (toOrto.isEmpty() && (toPhone.isEmpty())) return toast(t("Already in sync"))
-        val msg = t("Copy {0} phone events to Orto", toOrto.size) + (if (cal != null) t(" and {0} Orto events to {1}?", toPhone.size, cal.second) else t("? (no phone calendar takes new events)"))
-        android.app.AlertDialog.Builder(this)
-            .setMessage(msg)
-            .setPositiveButton(t("Copy")) { _, _ ->
-                var copied = 0
-                if (cal != null) toPhone.forEach { e ->
-                    val start = if (e.allDay) OrtoMath.start(e.day, "", TimeZone.getTimeZone("UTC")) ?: return@forEach else e.start
-                    if (insert(cal.first, e.title, start, e.allDay, if (e.allDay) null else e.end)) copied++
-                }
-                if (toOrto.isEmpty()) { toast(t("Copied {0} to {1}", copied, cal?.second)); render(); return@setPositiveButton }
-                val items = JSONArray()
-                toOrto.forEach { e ->
-                    // Orto keeps all-day events at local midnight, the phone at UTC midnight
-                    val start = if (e.allDay) OrtoMath.start(e.day, "") ?: return@forEach else e.start
-                    items.put(ortoValue(e.title, start, if (e.allDay) start else e.end, e.allDay))
-                }
-                writeOrto(id, items, t("Synced: {0} to Orto, {1} to the phone", items.length(), copied))
+        if (busy != null) return toast(t("Wait for Orto to be read"))
+        if (!allowed(Manifest.permission.READ_CALENDAR) || !allowed(Manifest.permission.WRITE_CALENDAR)) return askPermissions()
+        ask(t("Reading Orto…"), "ortoList", JSONArray().put(id).put("calendar")) {
+            gotOrto(it)
+            val plan = syncPlan()
+            when {
+                plan == null -> toast(t("Could not read the phone's calendars"))
+                plan.isEmpty -> toast(t("Already in sync"))
+                else -> confirmSync(id, plan)
             }
+        }
+    }
+
+    private fun confirmSync(id: JSONObject, plan: CalPlan) {
+        val cal = writableCalendars().firstOrNull()
+        if (cal == null && plan.newOnPhone.isNotEmpty()) toast(t("No phone calendar takes new events"))
+        fun names(list: List<CalItem>) = list.take(8).joinToString("") { "\n- ${it.day} ${it.title.trim().take(30)}" } + if (list.size > 8) "\n- …" else ""
+        val lines = listOfNotNull(
+            plan.newInOrto.size.takeIf { it > 0 }?.let { t("New in Orto: {0}", it) },
+            plan.newOnPhone.size.takeIf { it > 0 && cal != null }?.let { t("New in {0}: {1}", cal!!.second, it) },
+            plan.editOrto.size.takeIf { it > 0 }?.let { t("Updated in Orto: {0}", it) },
+            plan.editPhone.takeIf { it.isNotEmpty() }?.let { t("Updated on the phone: {0}", it.size) + names(it.map { e -> e.first }) },
+            plan.trashOrto.takeIf { it.isNotEmpty() }?.let { t("To Orto's trash: {0}", it.size) + names(it) },
+            plan.removePhone.takeIf { it.isNotEmpty() }?.let { t("Deleted from the phone: {0}", it.size) + names(it) })
+        if (lines.isEmpty()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle(t("Sync phone and Orto"))
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(t("Sync")) { _, _ -> applySync(id, plan, cal?.first) }
             .setNegativeButton(t("Cancel"), null)
             .show()
+    }
+
+    private fun applySync(id: JSONObject, plan: CalPlan, cal: Long?) {
+        var failed = 0
+        if (cal != null) plan.newOnPhone.forEach { e ->
+            val start = if (e.allDay) OrtoMath.start(e.day, "", TimeZone.getTimeZone("UTC")) else e.start
+            if (start == null || !insert(cal, e.title, start, e.allDay, if (e.allDay) null else e.end)) failed++
+        }
+        plan.editPhone.forEach { (from, to) -> if (!editPhone(from, to)) failed++ }
+        plan.removePhone.forEach { if (!removePhone(it)) failed++ }
+        val done = if (failed == 0) t("Synced") else t("Synced, but {0} changes failed on the phone", failed)
+
+        val raw = orto.orEmpty().associateBy { it.optString("soul") }
+        val items = JSONArray()
+        plan.newInOrto.forEach { e ->
+            // Orto keeps all-day events at local midnight, the phone at UTC midnight
+            val start = if (e.allDay) OrtoMath.start(e.day, "") ?: return@forEach else e.start
+            items.put(ortoValue(e.title.trim(), start, if (e.allDay) start else e.end, e.allDay))
+        }
+        plan.editOrto.forEach { (from, to) ->
+            val start = if (from.allDay) OrtoMath.start(from.day, "") ?: return@forEach else from.start
+            val end = if (!from.allDay) from.end else if (to.allDay) start + (to.end - to.start) else start
+            val value = JSONObject(raw.getValue(to.id).toString()).put("title", from.title.trim()).put("start", start)
+                .put("end", maxOf(start, end)).put("allDay", from.allDay).put("trash", false)
+            items.put(JSONObject().put("soul", to.id).put("value", value))
+        }
+        plan.trashOrto.forEach { items.put(JSONObject().put("soul", it.id).put("value", JSONObject(raw.getValue(it.id).toString()).put("trash", true))) }
+        if (items.length() > 0) return writeOrto(id, items, done)
+        syncPlan()?.let { OrtoKey.saveCalendarLinks(this, it.links) }
+        toast(done); render()
+    }
+
+    private fun JSONArray?.orEmpty(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+
+    /** What Sync would do now, from Orto as last read; null when the phone's calendars could not be read. */
+    private fun syncPlan(): CalPlan? {
+        val from = OrtoMath.today() - 30 * DAY
+        val to = OrtoMath.today() + 61 * DAY
+        val links = OrtoKey.calendarLinks(this)
+        val (phone, readable) = runCatching { syncablePhoneEvents(from, to, links) }.getOrNull() ?: return null
+        val seen = phone.map { it.cal }.toSet()
+        val anyOccurrence = phone.any { '@' in it.id }
+        val lastDay = CalendarMath.dayKey(to - DAY, false)
+        return CalendarSync.plan(phone, ortoItems(), links, CalendarMath.dayKey(from, false), OrtoSync.keepLocal(this)) { l ->
+            // an account being removed, hidden or downloaded again shows no events: that is not a deletion
+            l.cal in readable && l.cal in seen && ('@' !in l.phone || (anyOccurrence && l.day <= lastDay))
+        }
+    }
+
+    private fun ortoItems(): List<CalItem> = orto.orEmpty().filter { it.has("start") }.map {
+        val start = it.optLong("start")
+        CalItem(it.getString("soul"), CalendarMath.dayKey(start, false), start, maxOf(start, it.optLong("end", start)), it.optBoolean("allDay"),
+            it.optString("title").ifBlank { t("(no title)") }, trash = it.optBoolean("trash"))
     }
 
     /** One engine call with a status line; [ok] gets the JSON answer. */
@@ -299,23 +359,103 @@ class CalendarActivity : LcdScreen() {
     }
 
     /**
-     * Single (not repeating) events from [from] on, in every visible calendar, for Sync.
-     * shortcut: repeating events are left out, since Orto has no repeat rule; copy them by hand if needed.
+     * The phone's events for Sync, with the ids of the calendars that can be trusted to be complete: single events from
+     * [from] on, and each date of repeating events up to [to] (Orto has no repeat rule). Throws when a read fails.
      */
-    private fun syncablePhoneEvents(from: Long): List<Ev> = runCatching {
-        contentResolver.query(CalendarContract.Events.CONTENT_URI,
-            arrayOf(CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.ALL_DAY, CalendarContract.Events.TITLE),
-            "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.RRULE} IS NULL AND ${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.VISIBLE} = 1",
-            arrayOf((from - 86_400_000L).toString()), null)?.use { c ->
-            val out = mutableListOf<Ev>()
+    private fun syncablePhoneEvents(from: Long, to: Long, links: List<CalLink>): Pair<List<CalItem>, Set<Long>> {
+        val readable = mutableSetOf<Long>()
+        val writable = mutableSetOf<Long>()
+        contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+            CalendarContract.Calendars.SYNC_EVENTS, CalendarContract.Calendars.ACCOUNT_TYPE), "${CalendarContract.Calendars.VISIBLE} = 1", null, null)!!.use { c ->
             while (c.moveToNext()) {
-                val allDay = c.getInt(2) == 1
-                val title = c.getString(3)?.takeIf { it.isNotBlank() } ?: continue
-                out += Ev(CalendarMath.dayKey(c.getLong(0), allDay), c.getLong(0), if (c.isNull(1)) c.getLong(0) else c.getLong(1), allDay, title, null, t("Phone"))
+                if (c.getInt(2) == 1 || c.getString(3) == CalendarContract.ACCOUNT_TYPE_LOCAL) readable += c.getLong(0)
+                if (c.getInt(1) >= CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) writable += c.getLong(0)
             }
-            out
         }
-    }.getOrNull().orEmpty()
+        val guests = mutableMapOf<Long, Int>()
+        contentResolver.query(CalendarContract.Attendees.CONTENT_URI, arrayOf(CalendarContract.Attendees.EVENT_ID), null, null, null)!!.use { c ->
+            while (c.moveToNext()) guests.merge(c.getLong(0), 1, Int::plus)
+        }
+        // changing an event with guests could write to them, so those only go from the phone to Orto
+        fun fixed(cal: Long, row: Long) = cal !in writable || (guests[row] ?: 0) > 1
+
+        val out = mutableListOf<CalItem>()
+        val series = mutableMapOf<Long, Long>() // repeating event to its calendar
+        // linked events are read whatever their date, so that one moved far back does not look deleted
+        val known = links.mapNotNull { it.phone.substringBefore('@').toLongOrNull() }.toSet().joinToString(",").ifEmpty { "-1" }
+        val f = CalendarContract.Events.DTSTART
+        contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID, f, CalendarContract.Events.DTEND, CalendarContract.Events.ALL_DAY,
+            CalendarContract.Events.TITLE, CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.RRULE, CalendarContract.Events.RDATE,
+            CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_INSTANCE_TIME),
+            "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.VISIBLE} = 1" +
+                " AND (${CalendarContract.Events.STATUS} IS NULL OR ${CalendarContract.Events.STATUS} != ${CalendarContract.Events.STATUS_CANCELED})" +
+                " AND ($f >= ${from - DAY} OR ${CalendarContract.Events.RRULE} IS NOT NULL OR ${CalendarContract.Events.RDATE} IS NOT NULL" +
+                " OR ${CalendarContract.Events._ID} IN ($known) OR ${CalendarContract.Events.ORIGINAL_ID} IN ($known))",
+            null, null)!!.use { c ->
+            while (c.moveToNext()) {
+                val row = c.getLong(0); val cal = c.getLong(5)
+                if (!c.getString(6).isNullOrEmpty() || !c.getString(7).isNullOrEmpty()) { series[row] = cal; continue }
+                val allDay = c.getInt(3) == 1
+                val start = c.getLong(1)
+                // one changed date of a repeating event keeps the id of the date it replaces
+                val id = if (c.isNull(8) || c.isNull(9)) "$row" else "${c.getLong(8)}@${c.getLong(9)}"
+                out += CalItem(id, CalendarMath.dayKey(start, allDay), start, if (c.isNull(2)) start else c.getLong(2), allDay,
+                    c.getString(4).orEmpty(), cal, row, fixed(cal, row))
+            }
+        }
+        val dates = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("${from - DAY}").appendPath("$to").build()
+        contentResolver.query(dates, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.TITLE), null, null, null)!!.use { c ->
+            while (c.moveToNext()) {
+                val row = c.getLong(0)
+                val cal = series[row] ?: continue
+                val allDay = c.getInt(3) == 1
+                val start = c.getLong(1)
+                out += CalItem("$row@$start", CalendarMath.dayKey(start, allDay), start, c.getLong(2), allDay, c.getString(4).orEmpty(), cal, row, fixed(cal, row))
+            }
+        }
+        return out.sortedBy { it.start } to readable
+    }
+
+    /** One date of a repeating event that has not been changed yet: changing it means adding an exception to the series. */
+    private fun exceptionOf(e: CalItem) = e.id.takeIf { it.startsWith("${e.row}@") }?.substringAfter('@')?.toLong()
+
+    private fun editPhone(from: CalItem, to: CalItem): Boolean = runCatching {
+        val start = if (from.allDay) OrtoMath.start(from.day, "", TimeZone.getTimeZone("UTC"))!! else from.start
+        // Orto shows an all-day event on one day: one that lasts longer on the phone keeps its length
+        val length = if (!from.allDay) (from.end - from.start).takeIf { it > 0 } ?: 3_600_000L else if (to.allDay) maxOf(DAY, to.end - to.start) else DAY
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.TITLE, from.title.trim())
+            put(CalendarContract.Events.DTSTART, start)
+            put(CalendarContract.Events.ALL_DAY, if (from.allDay) 1 else 0)
+            if (from.allDay != to.allDay) put(CalendarContract.Events.EVENT_TIMEZONE, if (from.allDay) "UTC" else TimeZone.getDefault().id)
+        }
+        val date = exceptionOf(to)
+        if (date == null) {
+            values.put(CalendarContract.Events.DTEND, start + length)
+            contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, to.row), values, null, null) > 0
+        } else {
+            values.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, date)
+            values.put(CalendarContract.Events.DURATION, if (from.allDay) "P${length / DAY}D" else "P${length / 1000}S")
+            addException(to.row, values)
+        }
+    }.getOrDefault(false)
+
+    private fun removePhone(e: CalItem): Boolean = runCatching {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.row)
+        val cancelled = ContentValues().apply { put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED) }
+        val date = exceptionOf(e)
+        when {
+            date != null -> addException(e.row, cancelled.apply { put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, date) })
+            '@' in e.id -> contentResolver.update(uri, cancelled, null, null) > 0 // deleting the changed date would bring the original back
+            else -> contentResolver.delete(uri, null, null) > 0
+        }
+    }.getOrDefault(false)
+
+    private fun addException(series: Long, values: ContentValues): Boolean {
+        val uri = contentResolver.insert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, series), values)
+        return uri != null && ContentUris.parseId(uri) > 0
+    }
 
     /** Calendars that take new events, primary first, as (id, name). */
     private fun writableCalendars(): List<Pair<Long, String>> = runCatching {
@@ -364,4 +504,8 @@ class CalendarActivity : LcdScreen() {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun dp(v: Int) = Lcd.dp(this, v)
+
+    private companion object {
+        const val DAY = 86_400_000L
+    }
 }

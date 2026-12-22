@@ -338,6 +338,85 @@ object CalendarMath {
     }
 }
 
+/**
+ * An event as Sync compares it. [id] is the event's id on the phone ("id@occurrence" for one date of a repeating event)
+ * or its soul in Orto. [fixed]: the phone cannot change it (read-only calendar, or an event with guests).
+ */
+data class CalItem(val id: String, val day: String, val start: Long, val end: Long, val allDay: Boolean, val title: String,
+                   val cal: Long = 0, val row: Long = 0, val fixed: Boolean = false, val trash: Boolean = false) {
+    val key get() = CalendarMath.sameKey(day, allDay, start, title)
+
+    /** Changes only when this side is edited: raw times, so a new time zone does not look like an edit. */
+    val print get() = "$start|${if (allDay) "" else end}|${title.trim()}"
+
+    /** Same event on the other side, which keeps all-day events at another midnight. */
+    fun same(o: CalItem) = allDay == o.allDay && title.trim() == o.title.trim() && if (allDay) day == o.day else start == o.start && end == o.end
+}
+
+/** A phone event and its Orto copy, with each side's [CalItem.print] when they last agreed. */
+data class CalLink(val phone: String, val soul: String, val phonePrint: String, val ortoPrint: String, val day: String, val cal: Long)
+
+/** What Sync has to do, and the links to keep. In the edit pairs the first item is the one to copy, the second the one to change. */
+class CalPlan(val links: List<CalLink>, val newInOrto: List<CalItem>, val newOnPhone: List<CalItem>,
+              val editOrto: List<Pair<CalItem, CalItem>>, val editPhone: List<Pair<CalItem, CalItem>>,
+              val trashOrto: List<CalItem>, val removePhone: List<CalItem>) {
+    val isEmpty get() = listOf(newInOrto, newOnPhone, editOrto, editPhone, trashOrto, removePhone).all { it.isEmpty() }
+}
+
+object CalendarSync {
+    /**
+     * Compares both sides with the [links] of earlier syncs. When both changed, the phone wins; an edit beats a deletion.
+     * An event is deleted only on proof: in Orto's trash, or missing from the phone while [gone] says the phone was
+     * read fully. An event merely missing from Orto's list proves nothing and is left alone.
+     * [keepPhone]: never remove anything from the phone.
+     */
+    fun plan(phone: List<CalItem>, orto: List<CalItem>, links: List<CalLink>, fromDay: String, keepPhone: Boolean, gone: (CalLink) -> Boolean): CalPlan {
+        val onPhone = phone.associateBy { it.id }
+        val inOrto = orto.associateBy { it.id }
+        val kept = mutableListOf<CalLink>()
+        val editOrto = mutableListOf<Pair<CalItem, CalItem>>()
+        val editPhone = mutableListOf<Pair<CalItem, CalItem>>()
+        val trashOrto = mutableListOf<CalItem>()
+        val removePhone = mutableListOf<CalItem>()
+
+        val linked = links.map { it.phone }.toSet()
+        val loose = phone.filter { it.id !in linked }.toMutableList()
+        for (old in links) {
+            if (old.day < fromDay) continue
+            // the phone gives an event a new id when it moves calendar or its series is split
+            val moved = if (old.phone in onPhone) null else loose.firstOrNull { it.print == old.phonePrint }
+            val link = if (moved == null) old else old.copy(phone = moved.id, cal = moved.cal).also { loose.remove(moved) }
+            val a = onPhone[link.phone]
+            val b = inOrto[link.soul]
+            if (b == null || (a == null && !gone(link))) { kept += link; continue }
+            if (a == null) {
+                if (b.trash || b.print != link.ortoPrint) continue // gone on both sides, or edited in Orto: a new event for the phone
+                trashOrto += b
+            } else if (!b.trash && a.same(b)) {
+                kept += CalLink(a.id, b.id, a.print, b.print, a.day, a.cal); continue
+            } else if (a.print != link.phonePrint) {
+                if (a.title.isNotBlank()) editOrto += a to b
+            } else if (b.trash) {
+                if (!keepPhone && !a.fixed) removePhone += a
+            } else if (b.print != link.ortoPrint && !a.fixed) editPhone += b to a
+            kept += link
+        }
+
+        val phoneDone = kept.map { it.phone }.toSet()
+        val ortoDone = kept.map { it.soul }.toSet()
+        val freePhone = phone.filter { it.id !in phoneDone && it.day >= fromDay && it.title.isNotBlank() }
+        val freeOrto = orto.filter { it.id !in ortoDone && it.day >= fromDay && !it.trash }.toMutableList()
+        val unmatched = freePhone.filter { a ->
+            val b = freeOrto.firstOrNull { it.key == a.key } ?: return@filter true
+            freeOrto.remove(b)
+            kept += CalLink(a.id, b.id, a.print, b.print, a.day, a.cal)
+            false
+        }
+        return CalPlan(kept, CalendarMath.missing(unmatched, orto.filter { !it.trash || it.id in ortoDone }) { it.key },
+            CalendarMath.missing(freeOrto, phone) { it.key }, editOrto, editPhone, trashOrto, removePhone)
+    }
+}
+
 /** One message of a chat, as a messaging app's notification shows it. [from] is "me" for my own. */
 data class ChatMsg(val t: Long, val from: String, val text: String)
 
