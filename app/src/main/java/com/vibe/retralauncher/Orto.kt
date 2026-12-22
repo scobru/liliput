@@ -40,6 +40,13 @@ object OrtoKey {
     /** Orto's events and notes as last read; kept with the key, out of backups, cleared on disconnect. */
     fun events(c: Context): JSONArray = runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrDefault(JSONArray())
     fun saveEvents(c: Context, list: JSONArray) = prefs(c).edit().putString("events", list.toString()).apply()
+    /** Which phone event is which Orto event; tied to this account, so kept (and cleared) with its key. */
+    fun calendarLinks(c: Context): List<CalLink> = runCatching {
+        val a = JSONArray(prefs(c).getString("calendar_links", "[]"))
+        (0 until a.length()).map { a.getJSONArray(it) }.map { CalLink(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getLong(5)) }
+    }.getOrDefault(emptyList())
+    fun saveCalendarLinks(c: Context, links: List<CalLink>) = prefs(c).edit().putString("calendar_links",
+        JSONArray(links.map { JSONArray(listOf(it.phone, it.soul, it.phonePrint, it.ortoPrint, it.day, it.cal)) }).toString()).apply()
     fun notes(c: Context): JSONArray? = prefs(c).getString("notes", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
     fun saveNotes(c: Context, list: JSONArray) = prefs(c).edit().putString("notes", list.toString()).apply()
     fun posts(c: Context): JSONArray? = prefs(c).getString("posts", null)?.let { runCatching { JSONArray(it) }.getOrNull() }

@@ -294,6 +294,66 @@ class CalendarMathTest {
     }
 }
 
+class CalendarSyncTest {
+    private fun ev(id: String, title: String, start: Long = 1000, cal: Long = 1, trash: Boolean = false, fixed: Boolean = false, day: String = "2026-12-22") =
+        CalItem(id, day, start, start + 10, false, title, cal, trash = trash, fixed = fixed)
+    private fun plan(phone: List<CalItem>, orto: List<CalItem>, links: List<CalLink>, keep: Boolean = false, gone: Boolean = true) =
+        CalendarSync.plan(phone, orto, links, "2026-12-01", keep) { gone }
+    private val links = plan(listOf(ev("1", "Dentist")), listOf(ev("a", "Dentist")), emptyList()).links
+
+    @Test fun copiesWhatEachSideLacksOnce() {
+        val r = plan(listOf(ev("7@1000", "Lesson"), ev("7@2000", "Lesson", 90_000_000, day = "2026-12-23"), ev("2", "Lesson"), ev("3", " ")), listOf(ev("b", "Home")), emptyList())
+        assertEquals(listOf("7@1000", "7@2000"), r.newInOrto.map { it.id })
+        assertEquals(listOf("b"), r.newOnPhone.map { it.id })
+        assertEquals(1, links.size)
+        assertTrue(plan(listOf(ev("1", "Dentist")), listOf(ev("a", "Dentist")), links).isEmpty)
+    }
+
+    @Test fun editsFollowWithoutDuplicates() {
+        val p = plan(listOf(ev("1", "Dentist", 5000)), listOf(ev("a", "Dentist")), links)
+        assertEquals(listOf("1" to "a"), p.editOrto.map { it.first.id to it.second.id })
+        assertTrue(p.newInOrto.isEmpty() && p.newOnPhone.isEmpty() && p.editPhone.isEmpty())
+        val o = plan(listOf(ev("1", "Dentist")), listOf(ev("a", "Doctor")), links)
+        assertEquals(listOf("a" to "1"), o.editPhone.map { it.first.id to it.second.id })
+        assertTrue(o.newInOrto.isEmpty() && o.newOnPhone.isEmpty() && o.editOrto.isEmpty())
+        // both sides agree again: the link takes the new content
+        val moved = plan(listOf(ev("1", "Dentist", 5000)), listOf(ev("a", "Dentist", 5000)), p.links).links
+        assertTrue(plan(listOf(ev("1", "Dentist", 5000)), listOf(ev("a", "Dentist", 5000)), moved).isEmpty)
+        assertEquals(1, plan(listOf(ev("1", "Dentist")), listOf(ev("a", "Dentist", 5000)), moved).editOrto.size)
+    }
+
+    @Test fun deletesOnlyOnProof() {
+        val phone = listOf(ev("1", "Dentist")); val orto = listOf(ev("a", "Dentist"))
+        assertEquals(listOf("a"), plan(emptyList(), orto, links).trashOrto.map { it.id })
+        assertEquals(listOf("1"), plan(phone, listOf(ev("a", "Dentist", trash = true)), links).removePhone.map { it.id })
+        assertTrue(plan(emptyList(), orto, links, gone = false).isEmpty) // calendar hidden or not read fully
+        assertTrue(plan(phone, emptyList(), links).isEmpty) // Orto's list came back short
+        assertTrue(plan(phone, listOf(ev("a", "Dentist", trash = true)), links, keep = true).isEmpty)
+        assertTrue(plan(listOf(ev("1", "Dentist", fixed = true)), listOf(ev("a", "Dentist", trash = true)), links).isEmpty)
+        assertTrue(plan(emptyList(), listOf(ev("a", "Dentist", trash = true)), links).links.isEmpty())
+    }
+
+    @Test fun anEditBeatsADeletion() {
+        assertEquals(1, plan(listOf(ev("1", "Doctor")), listOf(ev("a", "Dentist", trash = true)), links).editOrto.size)
+        val r = plan(emptyList(), listOf(ev("a", "Doctor")), links)
+        assertEquals(listOf("a"), r.newOnPhone.map { it.id })
+        assertTrue(r.trashOrto.isEmpty())
+    }
+
+    @Test fun aNewPhoneIdIsTheSameEvent() {
+        val r = plan(listOf(ev("9", "Dentist", cal = 2)), listOf(ev("a", "Dentist")), links)
+        assertTrue(r.isEmpty)
+        assertEquals("9" to 2L, r.links.single().let { it.phone to it.cal })
+    }
+
+    @Test fun travelIsNotAnEdit() {
+        val phone = CalItem("1", "2026-12-25", 100, 200, true, "Natale", 1)
+        val rome = CalItem("a", "2026-12-25", 50, 50, true, "Natale")
+        val l = plan(listOf(phone), listOf(rome), emptyList()).links
+        assertTrue(plan(listOf(phone), listOf(rome.copy(day = "2026-12-24")), l).isEmpty)
+    }
+}
+
 class PageMathTest {
     private val start = listOf(listOf("w:strip", "w:today", "a", "b"), listOf("c"))
 
