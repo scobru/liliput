@@ -71,6 +71,12 @@ export async function putChunk(code, codeHashHex, content) {
   }
 }
 
+/** One piece of a file, from the address [putChunk] returned. */
+export async function getChunk(addr) {
+  const r = await withTimeout((await api()).get(new GetRequest(ContractKey.fromInstanceId(addr), false, false)));
+  return Uint8Array.from(r.state);
+}
+
 /** Send `value` as a delta; the contract merges it and refuses it whole if anything in it is forged. */
 export async function updateJson(key, value) {
   const bytes = asBytes(enc.encode(JSON.stringify(value)));

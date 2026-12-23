@@ -7,8 +7,8 @@ import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils.js";
-import { encodeFEC } from "freenet-blob/fec";
-import { asset, getJson, putChunk, putJson, updateJson } from "./freenet.js";
+import { encodeFEC, regenerateShard } from "freenet-blob/fec";
+import { asset, getChunk, getJson, putChunk, putJson, updateJson } from "./freenet.js";
 import { HEX64, publicOf, visoAppSecret } from "./identity.js";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -194,7 +194,8 @@ export async function serverLogin(server, username, password, otp) {
 }
 
 const tokens = new Map(); // server|name -> a token newer than the one saved in the identity
-async function api(id, method, path, body, headers) {
+const api = async (id, method, path, body, headers) => (await request(id, method, path, body, headers)).json().catch(() => ({}));
+async function request(id, method, path, body, headers) {
   const memo = id.server + "|" + id.name;
   for (let retry = true; ; retry = false) {
     const r = await fetch(id.server + "/api" + path, {
@@ -207,9 +208,8 @@ async function api(id, method, path, body, headers) {
       }));
       continue;
     }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `Orto server: HTTP ${r.status}`);
-    return j;
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Orto server: HTTP ${r.status}`);
+    return r;
   }
 }
 
@@ -382,11 +382,17 @@ const CHUNK_CODE_HASH = "30fddbebd481226e049fdcad6119cd902cdc1c2c1fb9ae7db4c9b53
 // shortcut: a Freenet file is held in memory for its recovery pieces, so 50 MB at most; compute them while streaming to go higher
 const FREENET_MAX = 50 * MB;
 
+const chunkAad = (nonce, i, n) => {
+  const aad = new Uint8Array(nonce.length + 8), v = new DataView(aad.buffer);
+  aad.set(nonce); v.setUint32(nonce.length, i); v.setUint32(nonce.length + 4, n);
+  return aad;
+};
+const openChunk = (key, body, nonce, i, n) => gcm(key, body.subarray(0, 12), chunkAad(nonce, i, n)).decrypt(body.subarray(12));
+
 /** One encrypted piece: iv(12) | AES-GCM(plain) | tag(16), bound to the file (nonce), its place `i` and the count `n`. */
 export function sealChunk(key, plain, nonce, i, n) {
-  const aad = new Uint8Array(nonce.length + 8), v = new DataView(aad.buffer), iv = randomBytes(12);
-  aad.set(nonce); v.setUint32(nonce.length, i); v.setUint32(nonce.length + 4, n);
-  const ct = gcm(key, iv, aad).encrypt(plain), out = new Uint8Array(12 + ct.length);
+  const iv = randomBytes(12);
+  const ct = gcm(key, iv, chunkAad(nonce, i, n)).encrypt(plain), out = new Uint8Array(12 + ct.length);
   out.set(iv); out.set(ct, 12);
   return out;
 }
@@ -411,26 +417,34 @@ async function* pieces(url) {
   } finally { reader.cancel().catch(() => {}); }
 }
 
-/** Adds a piece to a server upload, again if the network drops: a phone changes network in the middle of a video. */
-async function append(id, tmp, body, offset) {
+/** Runs `f(attempt)` again if the network drops: a phone changes network in the middle of a video. */
+async function retrying(f) {
   for (let i = 0; ; i++) {
-    try { return await api(id, "PUT", `/files/${tmp}/append`, body, { "x-offset": String(offset) }); }
+    try { return await f(i); }
     catch (e) {
-      if (i && e.message === `Offset mismatch: ${offset + body.length}`) return; // it had arrived, only the answer was lost
       if (i >= 3 || !(e instanceof TypeError)) throw e; // fetch throws TypeError when there was no answer at all
       await new Promise((r) => setTimeout(r, 1000 << i));
     }
   }
 }
 
-let uploading = null; // the upload under way: {done: 0..1, stopped}
-export const uploadProgress = () => uploading?.done ?? 0;
-export const uploadStop = () => { if (uploading) uploading.stopped = true; };
+/** Adds a piece to a server upload. */
+const append = (id, tmp, body, offset) => retrying((i) =>
+  api(id, "PUT", `/files/${tmp}/append`, body, { "x-offset": String(offset) }).catch((e) => {
+    if (!i || e.message !== `Offset mismatch: ${offset + body.length}`) throw e; // else it had arrived, only the answer was lost
+  }));
+
+let transfer = null; // the upload or download under way: {done: 0..1, stopped}
+export const transferProgress = () => transfer?.done ?? 0;
+export const transferStop = () => { if (transfer) transfer.stopped = true; };
+const startTransfer = () => {
+  const job = (transfer = { done: 0, stopped: false });
+  return (done) => { if (job.stopped) throw new Error("Stopped"); job.done = done; };
+};
 
 /** Uploads one file ({url, name, type, size, thumb?}) as Orto's Photos and Media do; returns its index entry. */
 export async function upload(id, { url, name, type, size, thumb }) {
-  const ctx = context(id), nonce = randomBytes(16), job = (uploading = { done: 0, stopped: false });
-  const step = (done) => { if (job.stopped) throw new Error("Upload stopped"); job.done = done; };
+  const ctx = context(id), nonce = randomBytes(16), step = startTransfer();
   const changed = () => new Error("The file changed while it was being read");
   if (!(size > 0)) throw new Error("The file is empty");
   let fileId, chunked;
@@ -473,4 +487,48 @@ export async function upload(id, { url, name, type, size, thumb }) {
   const meta = { id: fileId, name, size, encrypted: true, chunked, addedAt: Date.now(), ...(type && { type }), ...(thumb && { thumb }) };
   await put(id, "files", [{ soul: fileId, value: meta }]);
   return meta;
+}
+
+/** Piece `i` of a file on Freenet; one the network lost is rebuilt from any `fec.k` others. */
+async function freenetPiece(ctx, { freenetChunks, parityChunks = [], fec, n }, nonce, i) {
+  const all = [...freenetChunks, ...parityChunks], total = fec?.enabled ? fec.total ?? all.length : n;
+  const open = async (j) => openChunk(ctx.key, await getChunk(all[j]), nonce, j, total);
+  try { return await open(i); }
+  catch (e) {
+    if (!fec?.enabled) throw e;
+    const have = [];
+    for (let j = 0; j < all.length && have.length < fec.k; j++) {
+      if (j !== i) await open(j).then((data) => have.push({ index: j, data }), () => {});
+    }
+    if (have.length < fec.k) throw new Error("Freenet no longer has all of this file");
+    return regenerateShard(have, i, fec);
+  }
+}
+
+/** Reads the file of index entry `meta`, whichever way Orto stored it, and hands its bytes in order to `write`. */
+export async function download(id, meta, write) {
+  const ctx = context(id), step = startTransfer(), path = `/files/${encodeURIComponent(meta.id)}`;
+  const get = (headers) => retrying(async () => new Uint8Array(await (await request(id, "GET", path, undefined, headers)).arrayBuffer()));
+  let left = meta.size;
+  const next = (plain) => {
+    const part = plain.subarray(0, left); // recovery pads the last piece
+    write(part);
+    left -= part.length;
+    step(1 - left / meta.size);
+  };
+  if (meta.chunked) {
+    const { size, n, nonce: nonce64, freenetChunks } = meta.chunked, nonce = unb64(nonce64), stored = size + 28;
+    if (!freenetChunks && !id.server) throw new Error("This file is not on Freenet");
+    for (let i = 0; i < n; i++) {
+      step(1 - left / meta.size);
+      next(freenetChunks ? await freenetPiece(ctx, meta.chunked, nonce, i)
+        : openChunk(ctx.key, await get({ range: `bytes=${i * stored}-${(i + 1) * stored - 1}` }), nonce, i, n));
+    }
+  } else { // Orto's older uploads, and its command line below 4 MB: one sealed base64 string, or the plain file
+    if (!id.server) throw new Error("This file is not on Freenet");
+    const body = await get();
+    const plain = meta.encrypted ? unb64(unseal(ctx.key, dec.decode(body))) : body;
+    for (let at = 0; at < plain.length; at += CHUNK) next(plain.subarray(at, at + CHUNK));
+  }
+  if (left) throw new Error("The file in Orto is incomplete");
 }
