@@ -82,6 +82,7 @@ class CalendarActivity : LcdScreen() {
         val events = phone.filter { it.cal !in hiddenIds } + (if (ORTO in hidden) emptyList() else ortoEvents().filter { it.key !in copies })
         val byDay = events.groupBy { it.day }
 
+        oldDays()
         val title = SimpleDateFormat("LLL yyyy", I18n.locale(this)).format(Calendar.getInstance().apply { set(year, month, 1) }.time)
         add(Lcd.keyRow(this, p, listOf("<", title.replaceFirstChar { it.uppercase() }, ">"), 17f) { k ->
             when (k) {
@@ -413,6 +414,47 @@ class CalendarActivity : LcdScreen() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (editing != null) edit(null) else super.onBackPressed()
+    }
+
+    // ---- dates left from the retired Days app ----
+
+    private fun oldDays() {
+        val entries = load("days")
+        if (entries.length() == 0) return
+        val box = Lcd.box(this, p, t("From Days"))
+        box.addView(Lcd.wrapped(this, t("The Days mini app is gone. Its dates can move to a calendar of this phone, yearly ones as repeating events."), p.dim))
+        for (i in 0 until entries.length()) entries.getJSONObject(i).let {
+            box.addView(Lcd.row(this, p, it.optString("name").take(30), it.optString("date") + if (it.optBoolean("yearly")) " " + t("yearly") else ""))
+        }
+        box.addView(Lcd.row(this, p, t("Move to the calendar"), ">") { chooseForOldDays() })
+        box.addView(Lcd.row(this, p, t("Delete these dates"), ">") {
+            Lcd.confirm(this, t("Delete these dates?")) { save("days", JSONArray()); render() }
+        })
+        add(box)
+    }
+
+    private fun chooseForOldDays() {
+        if (!allowed(Manifest.permission.READ_CALENDAR) || !allowed(Manifest.permission.WRITE_CALENDAR)) return askPermissions()
+        val cals = writableCalendars()
+        if (cals.isEmpty()) return toast(t("No phone calendar takes new events"))
+        android.app.AlertDialog.Builder(this).setTitle(t("Move to the calendar"))
+            .setItems(cals.map { it.second }.toTypedArray()) { _, i -> moveOldDays(cals[i].first) }
+            .setNegativeButton(t("Cancel"), null).show()
+    }
+
+    /** Dates that could not be written stay listed. */
+    private fun moveOldDays(cal: Long) {
+        val entries = load("days")
+        val left = JSONArray()
+        for (i in 0 until entries.length()) {
+            val e = entries.getJSONObject(i)
+            val day = DaysMath.day(e.optString("date"))
+            val start = day?.let { OrtoMath.start(it, "", TimeZone.getTimeZone("UTC")) }
+            if (start == null || !insert(cal, e.optString("name"), start, true, freq = if (e.optBoolean("yearly")) DaysMath.yearly(day) else "")) left.put(e)
+        }
+        save("days", left)
+        toast(if (left.length() == 0) t("Moved to the calendar") else t("{0} dates could not be moved", left.length()))
+        render()
     }
 
     // ---- which calendars are shown (Sync still covers them all) ----

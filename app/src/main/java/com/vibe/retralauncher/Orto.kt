@@ -142,7 +142,6 @@ class OrtoActivity : LcdScreen() {
     private val engine by engineLazy
     private var tab = "Notes"
     private var notes: JSONArray? = null
-    private var events: JSONArray? = null
     private var posts: JSONArray? = null
     private var media: JSONArray? = null // Orto's index of uploaded files (names, sizes), not the files
     private var mediaRefreshed = false
@@ -151,16 +150,14 @@ class OrtoActivity : LcdScreen() {
     private var saving: Saving? = null
     private var transferLine: LcdTextView? = null
     private var notesRefreshed = false
-    private var eventsRefreshed = false
     private var postsRefreshed = false
     private var blogKey: String? = null
     private var blogUrl: String? = null // an Orto server's public blog page
     private var readingBlog: JSONObject? = null
     private var readingPost: JSONObject? = null
     private var hydrated = false
-    private var editing: JSONObject? = null // the note, event or post open in the editor; no "soul" when new
+    private var editing: JSONObject? = null // the note or post open in the editor; no "soul" when new
     private val fields = HashMap<String, EditText>()
-    private var showPast = false
     private var serverForm = false // setup: the Orto server sign-in form is open
     private var busy: String? = null
     private var error: String? = null
@@ -172,7 +169,6 @@ class OrtoActivity : LcdScreen() {
         if (!hydrated) {
             hydrated = true
             notes = OrtoKey.notes(this)
-            events = OrtoKey.events(this).takeIf { it.length() > 0 }
             posts = OrtoKey.posts(this)
         }
         if (upload != null || saving != null) return transferScreen()
@@ -180,16 +176,14 @@ class OrtoActivity : LcdScreen() {
         if (open != null) {
             when (tab) {
                 "Notes" -> noteEditor(id, open)
-                "Calendar" -> eventEditor(id, open)
                 else -> postEditor(id, open)
             }
             status()
             return
         }
-        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Blog")), 14f) {
+        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Blog")), 14f) {
             when (it) {
                 t("Notes") -> { tab = "Notes"; render() }
-                t("Calendar") -> { tab = "Calendar"; render() }
                 else -> { tab = "Blog"; render() }
             }
         })
@@ -203,7 +197,6 @@ class OrtoActivity : LcdScreen() {
         status()
         when (tab) {
             "Notes" -> notesList(id)
-            "Calendar" -> calendarList(id)
             "Photos", "Files" -> mediaList(id)
             else -> {
                 val rp = readingPost
@@ -215,6 +208,7 @@ class OrtoActivity : LcdScreen() {
                 }
             }
         }
+        add(Lcd.row(this, p, t("Calendar"), ">") { startActivity(Intent(this, CalendarActivity::class.java)) })
         add(Lcd.row(this, p, t("Sync phone contacts"), ">") { startActivity(Intent(this, ContactsActivity::class.java)) })
         add(Lcd.row(this, p, t("Orto account"), ">") { accountMenu() })
     }
@@ -284,8 +278,8 @@ class OrtoActivity : LcdScreen() {
 
     private fun connect(id: JSONObject) {
         OrtoKey.save(this, id)
-        notes = null; events = null; posts = null; media = null
-        notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false; mediaRefreshed = false
+        notes = null; posts = null; media = null
+        notesRefreshed = false; postsRefreshed = false; mediaRefreshed = false
         blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
         hydrated = false; error = null
         render()
@@ -306,8 +300,8 @@ class OrtoActivity : LcdScreen() {
         items += t("Disconnect Orto on this phone") to {
             Lcd.confirm(this, t("Disconnect? Your Orto data stays in Orto; connect again to see it here.")) {
                 OrtoKey.save(this, null)
-                notes = null; events = null; posts = null; media = null
-                notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false; mediaRefreshed = false
+                notes = null; posts = null; media = null
+                notesRefreshed = false; postsRefreshed = false; mediaRefreshed = false
                 blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
                 hydrated = false; render()
             }
@@ -364,7 +358,7 @@ class OrtoActivity : LcdScreen() {
         if (!v.has("cat")) v.put("cat", "general")
         if (!v.has("pinned")) v.put("pinned", false)
         if (!v.has("projectId")) v.put("projectId", "")
-        write(id, "vault", JSONArray().put(item(n, v)), if (trash) t("Moved to trash") else t("Saved in Orto"))
+        write(id, JSONArray().put(item(n, v)), if (trash) t("Moved to trash") else t("Saved in Orto"))
     }
 
     /** Copies Liliput's Notes that Orto does not already have (matched by title and body); the Liliput copies stay. */
@@ -387,66 +381,13 @@ class OrtoActivity : LcdScreen() {
                         .put("body", body).put("cat", "general").put("pinned", false)
                         .put("trash", false).put("projectId", "").put("timestamp", now + i)))
                 }
-                write(id, "vault", items, t("Copied to Orto"))
+                write(id, items, t("Copied to Orto"))
             }
             .setNegativeButton(t("Cancel"), null)
             .show()
     }
 
     // ---- calendar ----
-
-    private fun calendarList(id: JSONObject) {
-        add(Lcd.row(this, p, t("+ New event"), "") { edit(JSONObject()) })
-        val list = events
-        if ((list == null || !eventsRefreshed) && busy == null && error == null) {
-            root.post { if (busy == null && (events == null || !eventsRefreshed)) reload(id) } // not inside this render
-        }
-        if (list != null) {
-            val from = OrtoMath.today()
-            val shown = list.objects().filter { !it.optBoolean("trash") && (showPast || it.optLong("end", it.optLong("start")) >= from) }
-                .sortedBy { it.optLong("start") }
-            val box = Lcd.box(this, p, if (showPast) t("All events") else t("From today"))
-            if (shown.isEmpty()) box.addView(Lcd.wrapped(this, t("Nothing on the calendar."), p.dim))
-            shown.forEach { e ->
-                box.addView(Lcd.text(this, OrtoMath.label(e.optLong("start"), e.optBoolean("allDay")), 13f, p.dim)
-                    .apply { setPadding(0, Lcd.dp(this@OrtoActivity, 8), 0, 0) })
-                box.addView(Lcd.row(this, p, e.optString("title").take(30), ">") { edit(e) })
-            }
-            add(box)
-            add(Lcd.row(this, p, if (showPast) t("Hide past events") else t("Show past events"), "") { showPast = !showPast; render() })
-        }
-    }
-
-    private fun eventEditor(id: JSONObject, e: JSONObject) {
-        val start = e.optLong("start", OrtoMath.today())
-        val title = field("title", t("Title"), e.optString("title"))
-        val date = field("date", t("Date: yyyy-mm-dd"), OrtoMath.date(start))
-        val time = field("time", t("Time: hh:mm (empty: all day)"), if (e.has("start") && !e.optBoolean("allDay")) OrtoMath.time(start) else "")
-        val notesField = field("notes", t("Notes"), e.optString("notes"), multiline = true)
-        listOf(title, date, time, notesField).forEach(::add)
-        add(Lcd.keyRow(this, p, if (e.has("soul")) listOf(t("Save"), t("Delete"), t("Cancel")) else listOf(t("Save"), t("Cancel")), 15f) { k ->
-            when (k) {
-                t("Cancel") -> close()
-                t("Delete") -> Lcd.confirm(this, t("Move this event to Orto's trash?")) {
-                    write(id, "calendar", JSONArray().put(item(e, JSONObject(e.toString()).put("trash", true))), t("Moved to trash"))
-                }
-                else -> {
-                    val s = OrtoMath.start(date.text.toString(), time.text.toString())
-                    when {
-                        title.text.isBlank() -> toast(t("Give the event a title"))
-                        s == null -> toast(t("Date as 2026-12-31, time as 14:30"))
-                        else -> {
-                            val allDay = time.text.isBlank()
-                            val length = if (e.has("start")) e.optLong("end", start) - start else if (allDay) 0L else 3_600_000L
-                            val v = JSONObject(e.toString()).put("title", title.text.toString().trim()).put("start", s)
-                                .put("end", s + maxOf(0L, length)).put("allDay", allDay).put("notes", notesField.text.toString()).put("trash", false)
-                            write(id, "calendar", JSONArray().put(item(e, v)), t("Saved in Orto"))
-                        }
-                    }
-                }
-            }
-        })
-    }
 
     // ---- blog ----
 
@@ -888,23 +829,22 @@ class OrtoActivity : LcdScreen() {
             }
             return
         }
-        val coll = when (tab) { "Notes" -> "vault"; "Photos", "Files" -> "files"; else -> "calendar" }
-        when (coll) { "vault" -> notesRefreshed = true; "files" -> mediaRefreshed = true; else -> eventsRefreshed = true }
-        val label = if (notes == null && events == null && media == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
+        val coll = if (tab == "Notes") "vault" else "files"
+        if (coll == "vault") notesRefreshed = true else mediaRefreshed = true
+        val label = if (notes == null && media == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
         ask(label, "ortoList", JSONArray().put(id).put(coll)) {
             when (coll) {
                 "vault" -> notes = JSONArray(it).also { n -> OrtoKey.saveNotes(this, n) }
-                "files" -> media = JSONArray(it)
-                else -> events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) }
+                else -> media = JSONArray(it)
             }
         }
     }
 
-    private fun write(id: JSONObject, coll: String, items: JSONArray, done: String) =
-        ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put(coll).put(items)) {
+    private fun write(id: JSONObject, items: JSONArray, done: String) =
+        ask(t("Saving in Orto…"), "ortoPut", JSONArray().put(id).put("vault").put(items)) {
             toast(done)
             editing = null; fields.clear()
-            if (coll == "vault") { notes = null; notesRefreshed = false } else { events = null; eventsRefreshed = false } // read again, with Orto's other changes
+            notes = null; notesRefreshed = false // read again, with Orto's other changes
         }
 
     private fun status() {

@@ -117,15 +117,15 @@ object ThemeManager {
         }
     }
 
-    /** Home pages, each an ordered list of app keys and widget ids (see [PageMath]). */
+    /** Home pages, each an ordered list of app keys (see [PageMath]). Widget ids saved by the old Home are dropped. */
     fun pages(context: Context): List<List<String>> {
         val raw = prefs(context).getString(KEY_PAGES, null)
-            // before pages: the widgets, then the pinned apps, on one page, as Home looked then
-            ?: return listOf(PageMath.WIDGETS + prefs(context).getString(KEY_PINS, "")!!.split('|').filter { it.isNotEmpty() })
+            // before pages: the pinned apps on one page
+            ?: return listOf(prefs(context).getString(KEY_PINS, "")!!.split('|').filter { it.isNotEmpty() })
         return runCatching {
             val a = JSONArray(raw)
-            PageMath.tidy((0 until a.length()).map { i -> a.getJSONArray(i).let { p -> (0 until p.length()).map { p.getString(it) } } })
-        }.getOrDefault(listOf(PageMath.WIDGETS))
+            PageMath.tidy((0 until a.length()).map { i -> a.getJSONArray(i).let { p -> (0 until p.length()).map { p.getString(it) }.filterNot(PageMath::isWidget) } })
+        }.getOrDefault(listOf(emptyList()))
     }
 
     fun savePages(context: Context, pages: List<List<String>>) =
@@ -158,7 +158,7 @@ object ThemeManager {
     /** Moves a Home item to page [to]; past the last page makes a new one. */
     fun moveToPage(context: Context, item: String, to: Int) = savePages(context, PageMath.move(pages(context), item, to))
 
-    fun clearPins(context: Context) = savePages(context, pages(context).map { p -> p.filter(PageMath::isWidget) })
+    fun clearPins(context: Context) = savePages(context, emptyList())
 
     /** Bar colors; dark status-bar icons on light backgrounds; optional hidden status bar. */
     fun applyWindow(activity: Activity, p: Palette) {

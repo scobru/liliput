@@ -14,9 +14,9 @@ Download from [Releases](https://github.com/scobru/liliput/releases), install
 it, then make Liliput the default home app (Liliput Settings, Your phone,
 Home app). Android 7.0 or newer.
 
-- `liliput-<version>.apk`: everything except the Notifications and Chats mini apps.
+- `liliput-<version>.apk`: everything except Tree (notifications) and the Chats mini app.
   Installs normally.
-- `liliput-full-<version>.apk`: adds Notifications and Chats (notification access).
+- `liliput-full-<version>.apk`: adds Tree and Chats (notification access).
   Google Play Protect blocks sideloaded apps that ask for notification
   access: install it with `adb install`, or turn off "Scan apps with Play
   Protect" in the Play Store while you install it (turn it back on after).
@@ -33,17 +33,17 @@ same way, so it works from the release APKs, not from a debug build.
 
 ## Features
 
-- **Modern (Blloc Ratio style) everywhere**: `Inter` and `Ratio Light` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
+- **Modern (Blloc Ratio style) everywhere**: `Inter` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
   - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls, `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND, `Suggested` apps, `Pomodoro`, `Pinned`), quick-action chips strip, and a floating pill dock.
   - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
-  - **Tree (full APK)**: unified Chats and live Notifications view.
+  - **Tree (full APK)**: unified Chats and live Notifications view; clear all, Do not disturb, long-press a notification to dismiss it or mute its app.
 - **Retro mode**: optional terminal/retro mode (`Settings, Screen, Retro mode`) that keeps the clean card layout while switching to the `vt323.ttf` pixel font, hand-drawn 12x12 pixel glyphs, and the `Terminal` palette.
 - **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders.
 - **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
 - **Welcome guide** on first start (and in `Settings, About`): Liliput brand header, everyday analogies ("In plain words": Freenet as P2P internet & personal cloud, Viso as Sign in with Google, Orto as Google Workspace, Radica as Instagram/Facebook, Messages & Calls as WhatsApp), and first steps (`Home app`, `Wellbeing`, `Freenet node`, `Identity`, `Focus`).
 - **Focus & Wellbeing**:
   - **Focus code**: chosen apps ask for a random 4-digit code before opening, also from the recent apps and notifications once "Liliput Focus" is on in Android's Accessibility settings (it only sees which app is in front), with a Focus streak bar from 1 hour to 1 week.
-  - **Wellbeing & Detox** (`WellbeingActivity`): daily screen-time goal with warning notification, **Pomodoro** timer (25m focus / 5m break), **Detox Mode** (temporary lockdown allowing only essential apps), **Focus Hours** schedules (require the Focus code for non-essential apps during active windows), and per-app **Daily Timers**.
+  - **Wellbeing & Detox** (`WellbeingActivity`): screen time, top apps and unlocks for today or the week, daily screen-time goal with warning notification, **Pomodoro** timer (25m focus / 5m break), **Detox Mode** (temporary lockdown allowing only essential apps), **Focus Hours** schedules (require the Focus code for non-essential apps during active windows), and per-app **Daily Timers**.
 - **Native apps**: direct APK download links for the full native **Radica** and **Radica Messenger** Android apps in `Freenet`, `Settings`, `Radica`, and `Messages`.
 - **Browser shortcuts**: links and web apps (PWAs) added "to Home screen" from Brave, Chrome or Firefox show up among your apps and on Home.
 - TalkBack accessibility reads all text.
@@ -55,21 +55,22 @@ Liliput keeps only what the phone's own apps don't do: for calls, contacts,
 alarms, timers, the calculator, photos and music it uses the phone's apps
 (the Home clock and "Next alarm" open the phone's clock). Updating from a
 version that had those mini apps swaps them on Home and in the dock for the
-phone's apps; Torch, Converter and Currency just go.
+phone's apps; Torch, Converter, Currency, Paint and Melody just go (a wallpaper
+drawn with Paint stays in Settings as "Custom"), and so does Liliput Run.
+Insights is now part of Wellbeing, Notifications of Tree, and Days of Calendar,
+which offers to move the dates saved in Days to a calendar of the phone.
 
 | App | What it does |
 | --- | --- |
 | Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
-| Notifications | inbox (tap opens the app on that notification), mute apps, Do not disturb (full APK only) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
 | Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add (also repeating), change and delete events on the phone and in Orto (one date or a whole series; events with guests open in the phone's calendar app); choose which calendars are shown; **Sync** copies the events each side lacks (repeating phone events as single dates, up to 60 days ahead) and then carries over edits and deletions, after asking |
-| Days | countdowns and anniversaries |
-| Insights | screen time, top apps, unlocks |
+| Wellbeing | screen time, top apps, unlocks, daily goal, Pomodoro, Detox, Focus hours, app timers |
 | Freenet | dApps from a Freenet node, opened inside Liliput (audio and video play, e.g. FreeTunes) |
 | Messages | encrypted messages to other Liliputs and Radica users, over Freenet, with your number from Identity (see below) |
 | Calls | peer-to-peer voice and video calls over libp2p with Radica and Liliput users, call history, contacts and background/relay settings |
-| Orto | the notes and calendar of your Orto account, and its photos, videos and files: upload from the phone, save on the phone; read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
+| Orto | the notes and blog of your Orto account (its calendar is in Calendar), and its photos, videos and files: upload from the phone, save on the phone; read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
 | Secrets | the passwords, API keys and secure notes of your Orto account, on Freenet or on your Orto server: search, copy, add, edit, generate a password. Behind the phone's screen lock, hidden from screenshots, never saved on the phone (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
 | Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
@@ -202,8 +203,8 @@ Orto.
 ## Permissions
 
 All optional, asked when you use the feature: calendar (TODAY events, Calendar),
-physical activity (steps), usage access (Insights, granted in system
-settings), notification access (Notifications), contacts and phone calls
+usage access (Wellbeing, granted in system
+settings), notification access (Tree, Chats), contacts and phone calls
 (contact search in Tiles, contacts sync with Orto), notifications (Radio, Calls, Focus), microphone and
 camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
 install apps (in-app updates; Freenet
@@ -254,7 +255,6 @@ cd engine && npm install && npm test && npm run build
 ```
 app/src/main/java/com/vibe/retralauncher/
 ├── MainActivity.kt      home screen (HOME intent), clock tick, Ratio Home
-├── LcdHome.kt           Steps sensor helper and legacy home constants
 ├── RatioHome.kt         Modern (Ratio) home: Tree/Root/Tiles pager, cards, chips, dock
 ├── RatioClock.kt        7 Ratio clock styles (Analog, Flip, Word, Binary, Bar…) & picker
 ├── RatioGraphics.kt     Canvas vector icons, weather curve, sparkline bars, switches
@@ -270,7 +270,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)
 ├── SystemApps.kt        calls, texts and the phone's own apps (clock, dialer…), Home migration
-├── RadioService.kt, Notify.kt, Chats.kt, Sounds.kt, Freenet.kt, Insights.kt, Online.kt
+├── RadioService.kt, Notify.kt, Chats.kt, Sounds.kt, Freenet.kt, Online.kt
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
 ├── Identity.kt          number, key import/export, Freenet backup
 ├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
@@ -300,4 +300,4 @@ Liliput is free. If it is useful to you, [buy me a coffee](https://buymeacoffee.
   release binary (AGPL-3.0), unmodified, fetched by `scripts/fetch-node.sh`
   (version and SHA-256 there); its source is at that release's tag.
 - `app/src/main/assets/vt323.ttf`: VT323 by Peter Hull, SIL Open Font License 1.1.
-- `app/src/main/assets/fonts/`: Inter & Ratio Light, SIL Open Font License 1.1.
+- `app/src/main/assets/fonts/`: Inter, SIL Open Font License 1.1.

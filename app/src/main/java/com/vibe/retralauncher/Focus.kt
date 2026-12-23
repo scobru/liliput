@@ -79,20 +79,8 @@ object AppMenu {
     }
 }
 
-/** Moving Home items (apps and widgets) between pages. */
+/** Moving Home apps between pages. */
 object HomePages {
-    /** Long-press menu of a Home widget. */
-    fun menu(activity: Activity, item: String, name: String, changed: () -> Unit) {
-        val items = listOf<Pair<String, () -> Unit>>(
-            activity.t("Move to page…") to { choose(activity, item, changed) },
-            activity.t("Move up") to { ThemeManager.movePin(activity, item, -1); changed() },
-            activity.t("Move down") to { ThemeManager.movePin(activity, item, 1); changed() },
-            activity.t("Remove from Home") to { ThemeManager.savePages(activity, PageMath.remove(ThemeManager.pages(activity), item)); changed() }
-        )
-        android.app.AlertDialog.Builder(activity).setTitle(name)
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
-    }
-
     /** Page picker: every page, plus a new one at the end. */
     fun choose(activity: Activity, item: String, changed: () -> Unit) {
         val pages = ThemeManager.pages(activity)
@@ -280,7 +268,7 @@ class FocusAppsActivity : LcdScreen() {
     override fun headerRight() = t("{0} on", Focus.guarded(this).size)
 }
 
-/** Home pages: reorder, move between pages or remove apps and widgets. */
+/** Home pages: reorder, move between pages or remove apps. */
 class HomeAppsActivity : LcdScreen() {
     override val screenTitle = "Home pages"
     private var apps: Map<String, AppInfo> = emptyMap()
@@ -299,16 +287,12 @@ class HomeAppsActivity : LcdScreen() {
             render()
         })
         val pages = ThemeManager.pages(this)
-        val gone = PageMath.WIDGETS.filter { PageMath.pageOf(pages, it) < 0 }
-        if (gone.isNotEmpty()) add(Lcd.row(this, p, t("+ Restore widgets"), "${gone.size} >") {
-            ThemeManager.savePages(this, listOf(gone + pages[0]) + pages.drop(1)); render()
-        })
         pages.forEachIndexed { i, page ->
             val caption = t("Page {0}", i + 1) + if (i == 0 && pins.isEmpty()) t(": no pins, shows the first {0} apps", ThemeManager.DEFAULT_HOME) else ""
             val box = Lcd.box(this, p, caption)
             if (page.isEmpty()) box.addView(Lcd.row(this, p, t("Empty"), ""))
             page.forEach { item ->
-                val label = when (item) { "w:strip" -> "[${t("Time, steps, alarm")}]"; "w:today" -> "[${t("Today")}]"; "w:weather" -> "[${t("Weather")}]"; else -> apps[item]?.label ?: item }
+                val label = apps[item]?.label ?: item
                 // tap the name to move it to another page
                 val row = Lcd.row(this, p, label.take(18), "") { HomePages.choose(this, item) { render() } }
                 listOf("^" to -1, "v" to 1, "x" to 0).forEach { (k, d) ->

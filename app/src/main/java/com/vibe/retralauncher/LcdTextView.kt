@@ -82,7 +82,6 @@ class LcdTextView @JvmOverloads constructor(
         private var cachedRegular: Typeface? = null
         private var cachedMedium: Typeface? = null
         private var cachedSemibold: Typeface? = null
-        private var cachedRatioLight: Typeface? = null
 
         private fun assetFont(context: Context, path: String): Typeface =
             runCatching { Typeface.createFromAsset(context.assets, path) }.getOrDefault(Typeface.SANS_SERIF)
@@ -102,8 +101,8 @@ class LcdTextView @JvmOverloads constructor(
         fun interSemibold(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
             else cachedSemibold ?: assetFont(context, "fonts/inter_semibold.ttf").also { cachedSemibold = it }
 
-        fun ratioLight(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)
-            else cachedRatioLight ?: assetFont(context, "fonts/ratio_light.ttf").also { cachedRatioLight = it }
+        /** Ratio's light face for big numbers and titles: it is Inter Light. */
+        fun ratioLight(context: Context): Typeface = interLight(context)
 
         /** VT323 in Retro mode, Inter Regular otherwise. */
         fun font(context: Context): Typeface = if (ThemeManager.retro(context)) vt323(context)

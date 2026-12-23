@@ -241,7 +241,6 @@ object BadgeMath {
 
     fun resolve(
         activeNotifsByPkg: Map<String, Int>,
-        totalNotifs: Int,
         unreadChatsByPkg: Map<String, Int>,
         totalUnreadChats: Int,
         unreadFreenetMessages: Int,
@@ -254,7 +253,6 @@ object BadgeMath {
             val n = maxOf(activeNotifsByPkg[pkg] ?: 0, unreadChatsByPkg[pkg] ?: 0)
             if (n > 0) out[pkg] = n
         }
-        if (totalNotifs > 0) out["liliput.notifications"] = totalNotifs
         if (totalUnreadChats > 0) out["liliput.chats"] = totalUnreadChats
         if (unreadFreenetMessages > 0) out["liliput.messages"] = unreadFreenetMessages
         if (missedFreenetCalls > 0) out["liliput.calls"] = missedFreenetCalls

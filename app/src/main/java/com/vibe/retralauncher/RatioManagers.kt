@@ -287,7 +287,6 @@ object RatioToggles {
 object BadgeCounts {
     fun snapshot(c: Context): Map<String, Int> = BadgeMath.resolve(
         activeNotifsByPkg = NotifyService.countsByPackage(c),
-        totalNotifs = if (NotifyService.connected()) NotifyService.list(c).size else 0,
         unreadChatsByPkg = ChatStore.unreadByPackage(c),
         totalUnreadChats = ChatStore.unreadCount(c),
         unreadFreenetMessages = MessagesCache.unreadCount(c),

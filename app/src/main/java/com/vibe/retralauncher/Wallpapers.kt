@@ -13,23 +13,19 @@ import kotlin.random.Random
 
 /** Pixel-art lock screen wallpapers drawn at low resolution in the theme colors, then scaled up crisp. */
 object Wallpapers {
-    val names = listOf("Plain", "Grid", "Skyline", "Moon", "Globe", "Custom")
     private const val PIXEL = 12 // screen pixels per art pixel
 
-    fun hasCustom(context: Context): Boolean =
-        !context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("paint_pixels", null).isNullOrEmpty()
+    private val names = listOf("Plain", "Grid", "Skyline", "Moon", "Globe", "Custom")
 
-    fun saveCustom(context: Context, pixels: IntArray) {
-        context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE)
-            .edit().putString("paint_pixels", PaintMath.encode(pixels)).apply()
-    }
+    /** "Custom" is a drawing made with the retired Paint mini app, listed only when there is one. */
+    fun names(context: Context): List<String> = if (custom(context) != null) names else names - "Custom"
 
-    fun loadCustom(context: Context): IntArray =
-        PaintMath.decode(context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("paint_pixels", null))
+    private fun custom(context: Context): String? =
+        context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("paint_pixels", null)?.takeIf { it.isNotEmpty() }
 
     /** Art-resolution bitmap (about screen / 12). */
     fun art(context: Context, name: String, p: ThemeManager.Palette): Bitmap {
-        if (name == "Custom" && hasCustom(context)) return customArt(context, p)
+        if (name == "Custom") custom(context)?.let { return customArt(it, p) }
         val dm = context.resources.displayMetrics
         val w = maxOf(60, minOf(dm.widthPixels, dm.heightPixels) / PIXEL)
         val h = maxOf(120, maxOf(dm.widthPixels, dm.heightPixels) / PIXEL)
@@ -47,15 +43,10 @@ object Wallpapers {
         return bmp
     }
 
-    fun customArt(context: Context, p: ThemeManager.Palette, pixels: IntArray = loadCustom(context)): Bitmap {
-        val bmp = Bitmap.createBitmap(PaintMath.W, PaintMath.H, Bitmap.Config.ARGB_8888)
+    private fun customArt(raw: String, p: ThemeManager.Palette): Bitmap {
         val colors = intArrayOf(p.bg, p.fg, p.accent, p.dim)
-        val row = IntArray(PaintMath.W)
-        for (y in 0 until PaintMath.H) {
-            for (x in 0 until PaintMath.W) row[x] = colors[PaintMath.get(pixels, x, y)]
-            bmp.setPixels(row, 0, PaintMath.W, 0, y, PaintMath.W, 1)
-        }
-        return bmp
+        val pixels = PaintMath.decode(raw).map { colors[it] }.toIntArray()
+        return Bitmap.createBitmap(pixels, PaintMath.W, PaintMath.H, Bitmap.Config.ARGB_8888)
     }
 
     /** The wallpaper last set with "Lock + home"; Liliput draws it under its own Home screen. */
