@@ -47,6 +47,18 @@ object OrtoKey {
     }.getOrDefault(emptyList())
     fun saveCalendarLinks(c: Context, links: List<CalLink>) = prefs(c).edit().putString("calendar_links",
         JSONArray(links.map { JSONArray(listOf(it.phone, it.soul, it.phonePrint, it.ortoPrint, it.day, it.cal)) }).toString()).apply()
+    /** Which phone contact is which Orto contact, kept like [calendarLinks]. */
+    fun contactLinks(c: Context): List<ContactLink> = runCatching {
+        fun strings(a: JSONArray) = (0 until a.length()).map { a.getString(it) }
+        val a = JSONArray(prefs(c).getString("contact_links", "[]"))
+        (0 until a.length()).map { a.getJSONArray(it) }.map {
+            ContactLink(it.getLong(0), it.getString(1), it.getString(2),
+                ContactCard(it.getString(3), strings(it.getJSONArray(4)), strings(it.getJSONArray(5)), it.getString(6), it.getString(7)))
+        }
+    }.getOrDefault(emptyList())
+    fun saveContactLinks(c: Context, links: List<ContactLink>) = prefs(c).edit().putString("contact_links", JSONArray(links.map {
+        JSONArray().put(it.raw).put(it.account).put(it.soul).put(it.base.name).put(JSONArray(it.base.phones)).put(JSONArray(it.base.emails)).put(it.base.org).put(it.base.notes)
+    }).toString()).apply()
     fun notes(c: Context): JSONArray? = prefs(c).getString("notes", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
     fun saveNotes(c: Context, list: JSONArray) = prefs(c).edit().putString("notes", list.toString()).apply()
     fun posts(c: Context): JSONArray? = prefs(c).getString("posts", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
@@ -185,6 +197,7 @@ class OrtoActivity : LcdScreen() {
                 }
             }
         }
+        add(Lcd.row(this, p, t("Sync phone contacts"), ">") { startActivity(Intent(this, ContactsActivity::class.java)) })
         add(Lcd.row(this, p, t("Orto account"), ">") { accountMenu() })
     }
 

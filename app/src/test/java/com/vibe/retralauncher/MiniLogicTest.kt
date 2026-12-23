@@ -327,6 +327,58 @@ class CalendarMathTest {
     }
 }
 
+class ContactSyncTest {
+    private fun card(name: String, vararg phones: String, org: String = "") = ContactCard(name, phones.toList(), org = org)
+    private fun onPhone(id: Long, c: ContactCard, fixed: Boolean = false, raws: Set<Long> = setOf(id)) = PhoneContact(id, id, raws, "g|me", c, fixed)
+    private fun plan(phone: List<PhoneContact>, orto: List<OrtoContact>, links: List<ContactLink> = emptyList(), keep: Boolean = false, gone: Boolean = true) =
+        ContactSync.plan(phone, orto, links, keep) { gone }
+    private val ada = card("Ada", "+39 333 1234567")
+    private val link = listOf(ContactLink(1, "g|me", "a", ada))
+
+    @Test fun firstSyncJoinsTheSamePersonAndCopiesTheRest() {
+        val r = plan(listOf(onPhone(1, card("Ada", "333 1234567")), onPhone(2, card("Marco", "111111111")), onPhone(3, card("Marco", "111111111"))),
+            listOf(OrtoContact("a", card("ada", "+39 333 1234567", "06 5550100", org = "Lab")), OrtoContact("b", card("Marco", "222222222")), OrtoContact("t", card("Old"), trash = true)))
+        assertEquals(card("Ada", "333 1234567", "06 5550100", org = "Lab"), r.edits.single().merged)
+        assertEquals(listOf(2L), r.newInOrto.map { it.id }) // another Marco than Orto's; the phone's duplicate gets no copy
+        assertEquals(listOf("b"), r.newOnPhone.map { it.soul })
+        assertTrue(plan(listOf(onPhone(1, card("Ada", "3331234567"))), listOf(OrtoContact("a", ada)), link).isEmpty)
+    }
+
+    @Test fun editsOnBothSidesAreMerged() {
+        val e = plan(listOf(onPhone(1, card("Ada L", "3331234567", "100000001"))), listOf(OrtoContact("a", card("Ada", "200000002", org = "Lab"))), link).edits.single()
+        assertEquals(card("Ada L", "100000001", "200000002", org = "Lab"), e.merged)
+        assertTrue(e.toPhone && e.toOrto)
+        // nothing was applied: the next sync wants the same
+        assertEquals(e.merged, plan(listOf(e.phone), listOf(e.orto), listOf(e.link)).edits.single().merged)
+        val sim = plan(listOf(onPhone(1, ada, fixed = true)), listOf(OrtoContact("a", card("Ada", "+39 333 1234567", "200000002"))), link)
+        assertTrue(sim.isEmpty)
+    }
+
+    @Test fun deletionsNeedProofAndLoseToEdits() {
+        val orto = listOf(OrtoContact("a", ada))
+        val trashed = listOf(OrtoContact("a", ada, trash = true))
+        assertEquals(listOf("a"), plan(emptyList(), orto, link).trashOrto.map { it.soul })
+        assertTrue(plan(emptyList(), orto, link, gone = false).isEmpty)
+        assertEquals(listOf("a"), plan(emptyList(), listOf(OrtoContact("a", card("Ada B"))), link).newOnPhone.map { it.soul })
+        assertEquals(listOf(1L), plan(listOf(onPhone(1, ada)), trashed, link).removePhone.map { it.id })
+        assertTrue(plan(listOf(onPhone(1, ada)), trashed, link, keep = true).isEmpty)
+        assertTrue(plan(listOf(onPhone(1, ada, fixed = true)), trashed, link).isEmpty)
+        assertTrue(plan(listOf(onPhone(1, card("Ada B"))), trashed, link).edits.single().toOrto)
+        assertTrue(plan(listOf(onPhone(1, ada)), emptyList(), link).isEmpty) // missing from Orto proves nothing
+        assertTrue(plan(emptyList(), trashed, link).links.isEmpty())
+    }
+
+    @Test fun newIdsAndJoinedContactsKeepTheirCopies() {
+        val again = plan(listOf(onPhone(9, ada)), listOf(OrtoContact("a", ada)), link)
+        assertTrue(again.isEmpty)
+        assertEquals(9L, again.links.single().raw)
+        val two = link + ContactLink(2, "g|me", "b", card("Ada Work", "100000001"))
+        val joined = plan(listOf(onPhone(1, ada, raws = setOf(1, 2))), listOf(OrtoContact("a", ada), OrtoContact("b", card("Ada Work", "100000001"))), two)
+        assertTrue(joined.isEmpty)
+        assertEquals(2, joined.links.size)
+    }
+}
+
 class CalendarSyncTest {
     private fun ev(id: String, title: String, start: Long = 1000, cal: Long = 1, trash: Boolean = false, fixed: Boolean = false, day: String = "2026-12-22") =
         CalItem(id, day, start, start + 10, false, title, cal, trash = trash, fixed = fixed)
