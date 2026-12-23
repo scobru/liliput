@@ -55,7 +55,8 @@ Liliput keeps only what the phone's own apps don't do: for calls, contacts,
 alarms, timers, the calculator, photos and music it uses the phone's apps
 (the Home clock and "Next alarm" open the phone's clock). Updating from a
 version that had those mini apps swaps them on Home and in the dock for the
-phone's apps; Torch, Converter and Currency just go.
+phone's apps; Torch, Converter, Currency, Paint and Melody just go (a wallpaper
+drawn with Paint stays in Settings as "Custom").
 
 | App | What it does |
 | --- | --- |

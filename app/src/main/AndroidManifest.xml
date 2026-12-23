@@ -244,15 +244,6 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
-        <activity
-            android:name=".PaintActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-
-        <activity
-            android:name=".MelodyActivity"
-            android:exported="false" />
-
         <!-- Liliput's call node (libp2p-rtc's rtc-node), in its own process: the library runs once per process -->
         <service
             android:name=".RtcService"

@@ -107,10 +107,12 @@ class SettingsActivity : LcdScreen() {
         add(screen)
 
         val lock = Lcd.box(this, p, t("Lock screen"))
-        lock.addView(Lcd.row(this, p, t("Wallpaper"), t(Wallpapers.names[wallpaper]) + " >") {
-            wallpaper = (wallpaper + 1) % Wallpapers.names.size; render()
+        val wallpapers = Wallpapers.names(this)
+        val wallpaperName = wallpapers[wallpaper % wallpapers.size]
+        lock.addView(Lcd.row(this, p, t("Wallpaper"), t(wallpaperName) + " >") {
+            wallpaper = (wallpaper + 1) % wallpapers.size; render()
         })
-        val art = Wallpapers.art(this, Wallpapers.names[wallpaper], p)
+        val art = Wallpapers.art(this, wallpaperName, p)
         lock.addView(ImageView(this).apply {
             setImageDrawable(BitmapDrawable(resources, art).apply { isFilterBitmap = false })
             background = Lcd.border(this@SettingsActivity, p)
@@ -120,7 +122,7 @@ class SettingsActivity : LcdScreen() {
         })
         lock.addView(Lcd.keyRow(this, p, listOf(t("Set lock screen"), t("Lock + home")), 15f) { key ->
             Toast.makeText(this, t("Setting wallpaper…"), Toast.LENGTH_SHORT).show()
-            Wallpapers.apply(this, Wallpapers.names[wallpaper], p, key == t("Lock + home")) { r ->
+            Wallpapers.apply(this, wallpaperName, p, key == t("Lock + home")) { r ->
                 Toast.makeText(this, if (r.isSuccess) t("Wallpaper set") else t("Could not set wallpaper"), Toast.LENGTH_SHORT).show()
             }
         })

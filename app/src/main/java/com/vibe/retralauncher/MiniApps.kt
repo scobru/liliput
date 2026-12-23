@@ -34,9 +34,7 @@ object MiniApps {
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
         "Insights" to InsightsActivity::class.java,
-        "Liliput Run" to LiliputRunActivity::class.java,
-        "Paint" to PaintActivity::class.java,
-        "Melody" to MelodyActivity::class.java
+        "Liliput Run" to LiliputRunActivity::class.java
     ).filter { BuildConfig.NOTIFICATIONS || (it.second != NotificationsActivity::class.java && it.second != ChatsActivity::class.java) }
 
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }

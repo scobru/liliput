@@ -225,15 +225,6 @@ class ChatMathTest {
     }
 }
 
-class ToneMathTest {
-    @Test fun squareWaveAndGap() {
-        val pcm = ToneMath.pcm(listOf(Note(1000.0, 100)))
-        assertEquals(2205, pcm.size)
-        assertTrue(pcm[0] > 0 && pcm[15] < 0) // half period is ~11 samples
-        assertEquals(0, pcm.last().toInt())
-    }
-}
-
 class SporeFmUrlTest {
     @Test fun relativeSourcesResolveOnSporeFm() {
         assertEquals("https://sporefm.scobrudot.dev/freetunes/Abc/0.mp3", SporeFm.url("/freetunes/Abc/0.mp3"))
@@ -647,51 +638,10 @@ class RunnerMathTest {
 }
 
 class PaintMathTest {
-    @Test fun encodeDecodeFloodFillAndGenerate() {
-        val grid = PaintMath.blank()
-        PaintMath.set(grid, 2, 3, 2, mirrorX = true)
-        assertEquals(2, PaintMath.get(grid, 2, 3))
-        assertEquals(2, PaintMath.get(grid, PaintMath.W - 3, 3))
-
-        val filled = PaintMath.floodFill(PaintMath.blank(), 0, 0, 1)
-        assertEquals(1, PaintMath.get(filled, PaintMath.W - 1, PaintMath.H - 1))
-
-        val raw = PaintMath.encode(grid)
-        val decoded = PaintMath.decode(raw)
-        assertEquals(2, PaintMath.get(decoded, 2, 3))
-
-        val gen = PaintMath.generate("Circuit", 123)
-        assertEquals(PaintMath.W * PaintMath.H, gen.size)
-        assertTrue(gen.any { it != 0 })
-    }
-}
-
-class MelodyMathTest {
-    @Test fun encodeDecodeGenerateAndSynth() {
-        for (style in MelodyMath.styles) {
-            val generated = MelodyMath.generate(style, 42)
-            assertEquals(MelodyMath.STEPS, generated.size)
-            assertTrue(generated.all { it in -1 until MelodyMath.ROWS })
-            assertTrue(generated.any { it in 0 until MelodyMath.ROWS })
-        }
-
-        val steps = MelodyMath.generate("Lullaby", 42)
-        val roundTrip = MelodyMath.decodeSteps(MelodyMath.encodeSteps(steps))
-        assertEquals(steps.toList(), roundTrip.toList())
-
-        for (wIdx in MelodyMath.waves.indices) {
-            val pcmEcho = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = wIdx, bpm = 110, echo = true)
-            assertTrue(pcmEcho.isNotEmpty())
-            assertTrue(pcmEcho.any { it.toInt() != 0 })
-            val pcmDry = MelodyMath.synthPcm(steps, scaleIdx = 0, waveIdx = wIdx, bpm = 110, echo = false)
-            assertEquals(pcmEcho.size, pcmDry.size)
-            assertTrue(pcmDry.any { it.toInt() != 0 })
-        }
-
-        val notePcm = MelodyMath.synthSingleNote(440.0, waveIdx = 0, echo = true)
-        assertTrue(notePcm.isNotEmpty())
-        assertTrue(notePcm.any { it.toInt() != 0 })
-        assertEquals(0, MelodyMath.synthSingleNote(0.0, waveIdx = 0).size)
+    @Test fun decodesOldDrawingsEvenWhenShortOrDamaged() {
+        val pixels = PaintMath.decode("0123x")
+        assertEquals(PaintMath.W * PaintMath.H, pixels.size)
+        assertEquals(listOf(0, 1, 2, 3, 3, 0), pixels.take(6))
     }
 }
 
@@ -699,7 +649,7 @@ class RetiredMathTest {
     private val phone = mapOf("liliput.phone" to "com.dialer", "liliput.clock" to "com.clock", "liliput.timer" to "com.clock")
 
     @Test fun swapsInPlaceDropsDuplicatesAndAppsWithoutReplacement() {
-        val pages = listOf(listOf("w:strip", "liliput.phone", "liliput.notes", "liliput.torch"), listOf("liliput.clock", "liliput.timer", "com.dialer"))
+        val pages = listOf(listOf("w:strip", "liliput.phone", "liliput.notes", "liliput.torch", "liliput.paint", "liliput.melody"), listOf("liliput.clock", "liliput.timer", "com.dialer"))
         assertEquals(
             listOf(listOf("w:strip", "liliput.notes"), listOf("com.clock", "com.dialer")),
             RetiredMath.swapPages(pages) { phone[it] },
