@@ -3,9 +3,12 @@ package com.vibe.retralauncher
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -128,7 +131,7 @@ object OrtoSync {
 
 /**
  * Orto: the notes, calendar and public blog of an Orto account, read from and written to its vaults on Freenet or
- * on an Orto server (the user picks), so they are the same here and in Orto. Text only.
+ * on an Orto server (the user picks), so they are the same here and in Orto. Photos and videos are uploaded only.
  */
 class OrtoActivity : LcdScreen() {
     override val screenTitle = "Orto"
@@ -140,6 +143,10 @@ class OrtoActivity : LcdScreen() {
     private var notes: JSONArray? = null
     private var events: JSONArray? = null
     private var posts: JSONArray? = null
+    private var media: JSONArray? = null // Orto's index of uploaded files (names, sizes), not the files
+    private var mediaRefreshed = false
+    private var upload: Upload? = null
+    private var uploadLine: LcdTextView? = null
     private var notesRefreshed = false
     private var eventsRefreshed = false
     private var postsRefreshed = false
@@ -165,6 +172,7 @@ class OrtoActivity : LcdScreen() {
             events = OrtoKey.events(this).takeIf { it.length() > 0 }
             posts = OrtoKey.posts(this)
         }
+        if (upload != null) return uploadScreen()
         val open = editing
         if (open != null) {
             when (tab) {
@@ -175,18 +183,22 @@ class OrtoActivity : LcdScreen() {
             status()
             return
         }
-        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Blog"), t("Refresh")), 14f) {
+        add(Lcd.keyRow(this, p, listOf(t("Notes"), t("Calendar"), t("Blog"), t("Photos")), 14f) {
             when (it) {
-                t("Refresh") -> if (tab == "Blog" && readingBlog != null) openBlog(readingBlog!!.optString("key")) else reload(id)
+                t("Photos") -> { tab = "Photos"; render() }
                 t("Notes") -> { tab = "Notes"; render() }
                 t("Calendar") -> { tab = "Calendar"; render() }
                 else -> { tab = "Blog"; render() }
             }
         })
+        add(Lcd.keyRow(this, p, listOf(t("Refresh")), 14f) {
+            if (tab == "Blog" && readingBlog != null) openBlog(readingBlog!!.optString("key")) else reload(id)
+        })
         status()
         when (tab) {
             "Notes" -> notesList(id)
             "Calendar" -> calendarList(id)
+            "Photos" -> mediaList(id)
             else -> {
                 val rp = readingPost
                 val rb = readingBlog
@@ -266,8 +278,8 @@ class OrtoActivity : LcdScreen() {
 
     private fun connect(id: JSONObject) {
         OrtoKey.save(this, id)
-        notes = null; events = null; posts = null
-        notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
+        notes = null; events = null; posts = null; media = null
+        notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false; mediaRefreshed = false
         blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
         hydrated = false; error = null
         render()
@@ -288,8 +300,8 @@ class OrtoActivity : LcdScreen() {
         items += t("Disconnect Orto on this phone") to {
             Lcd.confirm(this, t("Disconnect? Your Orto data stays in Orto; connect again to see it here.")) {
                 OrtoKey.save(this, null)
-                notes = null; events = null; posts = null
-                notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false
+                notes = null; events = null; posts = null; media = null
+                notesRefreshed = false; eventsRefreshed = false; postsRefreshed = false; mediaRefreshed = false
                 blogKey = null; blogUrl = null; readingBlog = null; readingPost = null
                 hydrated = false; render()
             }
@@ -597,6 +609,169 @@ class OrtoActivity : LcdScreen() {
         })
     }
 
+    // ---- photos and videos ----
+
+    /** The files picked for upload, sent one at a time. */
+    private class Upload(val id: JSONObject, val uris: List<Uri>) {
+        var at = 0
+        var sent = 0
+        var already = 0
+        var stopped = false
+        val failed = mutableListOf<String>()
+    }
+
+    private fun mediaList(id: JSONObject) {
+        add(Lcd.row(this, p, t("+ Upload photos and videos"), "") { pickMedia() })
+        add(Lcd.wrapped(this, t("Encrypted on the phone, then sent to your Orto: photos show in its Photos, videos in its Media."), p.dim, 13f))
+        val list = media
+        if ((list == null || !mediaRefreshed) && busy == null && error == null) {
+            root.post { if (busy == null && (media == null || !mediaRefreshed)) reload(id) } // not inside this render
+        }
+        if (list != null) {
+            val shown = list.objects().filter { it.optString("type").matches(Regex("(image|video)/.*")) }.sortedByDescending { it.optLong("addedAt") }
+            val box = Lcd.box(this, p, t("{0} photos and videos in Orto", shown.size))
+            shown.take(50).forEach { f ->
+                box.addView(Lcd.row(this, p, f.optString("name").take(24), android.text.format.Formatter.formatShortFileSize(this, f.optLong("size"))))
+            }
+            if (shown.size > 50) box.addView(Lcd.text(this, t("The latest 50. All of them are in Orto."), 13f, p.dim))
+            add(box)
+        }
+    }
+
+    /** Android's own picker: Liliput sees only what is picked, so it needs no permission. */
+    @Suppress("DEPRECATION")
+    private fun pickMedia() {
+        val pick = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        runCatching { startActivityForResult(pick, PICK_MEDIA) }.onFailure { toast(t("No app to pick photos with")) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_MEDIA || resultCode != RESULT_OK) return
+        val clip = data?.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
+        val id = OrtoKey.id(this) ?: return
+        if (uris.isEmpty() || upload != null) return
+        tab = "Photos"; error = null // the screen may have been recreated behind the picker
+        val u = Upload(id, uris)
+        upload = u
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        say(t("Reading Orto…"))
+        engine.call("ortoList", JSONArray().put(id).put("files")) { r -> // what is there already is not sent twice
+            if (isDestroyed) return@call
+            r.onSuccess { media = JSONArray(it); mediaRefreshed = true; nextUpload(u) }
+                .onFailure { u.failed += OrtoKey.failed(this, it.message); endUpload(u) }
+        }
+    }
+
+    private fun nextUpload(u: Upload) {
+        if (u.stopped || u.at >= u.uris.size) return endUpload(u)
+        val uri = u.uris[u.at]
+        say(t("Preparing {0} of {1}…", u.at + 1, u.uris.size))
+        Thread { // a photo kept in the cloud is downloaded here
+            val file = runCatching { describe(uri) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val f = file.getOrNull()
+                when {
+                    u.stopped -> endUpload(u)
+                    f == null -> { u.failed += t("Cannot read file {0}", u.at + 1); u.at++; nextUpload(u) }
+                    media!!.objects().any { it.optString("name") == f.getString("name") && it.optLong("size") == f.getLong("size") } -> {
+                        u.already++; u.at++; nextUpload(u)
+                    }
+                    else -> send(u, uri, f)
+                }
+            }
+        }.start()
+    }
+
+    private fun send(u: Upload, uri: Uri, f: JSONObject) {
+        val path = LiliputEngine.shareFile(uri)
+        val at = u.at
+        val name = f.getString("name")
+        fun progress(done: Double) = say(t("{0} of {1}: {2}, {3}%", at + 1, u.uris.size, name.take(24), (done * 100).toInt()))
+        progress(0.0)
+        val poll = object : Runnable {
+            override fun run() {
+                if (upload !== u || u.at != at) return
+                engine.call("ortoUploadProgress", JSONArray()) { r ->
+                    if (isDestroyed || upload !== u || u.at != at) return@call
+                    if (!u.stopped) r.onSuccess { progress(it.toDoubleOrNull() ?: 0.0) }
+                    root.postDelayed(this, 1000)
+                }
+            }
+        }
+        root.postDelayed(poll, 1000)
+        engine.call("ortoUpload", JSONArray().put(u.id).put(f.put("url", path))) { r ->
+            LiliputEngine.unshareFile(path)
+            if (isDestroyed) return@call
+            u.at++
+            r.onSuccess { media!!.put(JSONObject(it)); u.sent++; nextUpload(u) }.onFailure { e ->
+                val big = Regex("Too big: (\\d+) MB.*").matchEntire(e.message.orEmpty())
+                when {
+                    u.stopped -> endUpload(u)
+                    big != null -> { u.failed += t("{0} is too big: {1} MB at most", name, big.groupValues[1]); nextUpload(u) }
+                    // the server or the node: the other files would fail too
+                    else -> { u.failed += name + ": " + OrtoKey.failed(this, e.message); endUpload(u) }
+                }
+            }
+        }
+    }
+
+    private fun stopUpload() {
+        upload?.stopped = true
+        say(t("Stopping…"))
+        engine.call("ortoUploadStop", JSONArray()) {}
+    }
+
+    private fun endUpload(u: Upload) {
+        upload = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        busy = null
+        error = u.failed.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        toast(t("{0} of {1} uploaded", u.sent, u.uris.size) + if (u.already > 0) ", " + t("{0} already in Orto", u.already) else "")
+        render()
+    }
+
+    private fun uploadScreen() {
+        uploadLine = Lcd.text(this, busy.orEmpty(), 15f, p.dim).also(::add)
+        add(Lcd.wrapped(this, t("Keep this screen open until it is done."), p.fg))
+        add(Lcd.keyRow(this, p, listOf(t("Stop")), 15f) { stopUpload() })
+    }
+
+    /** The upload's status line, changed in place: a redraw every second would swallow taps on Stop. */
+    private fun say(s: String) {
+        val line = uploadLine
+        busy = s
+        if (line?.parent === root) line.setText(s) else render()
+    }
+
+    /** What Orto's index keeps of a file: name, type, exact size and, for a photo, Orto's 256 px thumbnail. Reads the file: not on the main thread. */
+    private fun describe(uri: Uri): JSONObject {
+        val type = contentResolver.getType(uri).orEmpty()
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            ?: (uri.lastPathSegment.orEmpty().substringAfterLast('/') + "." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"))
+        val size = contentResolver.openAssetFileDescriptor(uri, "r")!!.use { it.length }.takeIf { it >= 0 }
+            ?: contentResolver.openInputStream(uri)!!.use { s ->
+                val buf = ByteArray(1 shl 16)
+                generateSequence { s.read(buf).takeIf { it >= 0 } }.sumOf { it.toLong() }
+            }
+        // shortcut: no thumbnail before Android 10, Orto shows an icon in its place; decode it by hand if someone needs it
+        val thumb = if (type.startsWith("image/") && android.os.Build.VERSION.SDK_INT >= 29) runCatching {
+            val b = contentResolver.loadThumbnail(uri, android.util.Size(256, 256), null)
+            val k = minOf(1f, 256f / maxOf(b.width, b.height))
+            val small = android.graphics.Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true)
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+            "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        }.getOrNull() else null
+        return JSONObject().put("name", name).put("type", type).put("size", size).put("thumb", thumb)
+    }
+
     // ---- shared ----
 
     private fun field(key: String, hint: String, value: String, multiline: Boolean = false): EditText {
@@ -618,12 +793,15 @@ class OrtoActivity : LcdScreen() {
             }
             return
         }
-        val coll = if (tab == "Notes") "vault" else "calendar"
-        if (coll == "vault") notesRefreshed = true else eventsRefreshed = true
-        val label = if (notes == null && events == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
+        val coll = when (tab) { "Notes" -> "vault"; "Photos" -> "files"; else -> "calendar" }
+        when (coll) { "vault" -> notesRefreshed = true; "files" -> mediaRefreshed = true; else -> eventsRefreshed = true }
+        val label = if (notes == null && events == null && media == null) t("Opening your Orto vault… (the first time takes a few seconds)") else t("Reading Orto…")
         ask(label, "ortoList", JSONArray().put(id).put(coll)) {
-            if (coll == "vault") notes = JSONArray(it).also { n -> OrtoKey.saveNotes(this, n) }
-            else events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) }
+            when (coll) {
+                "vault" -> notes = JSONArray(it).also { n -> OrtoKey.saveNotes(this, n) }
+                "files" -> media = JSONArray(it)
+                else -> events = JSONArray(it).also { e -> OrtoKey.saveEvents(this, e) }
+            }
         }
     }
 
@@ -663,6 +841,9 @@ class OrtoActivity : LcdScreen() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            upload != null -> AlertDialog.Builder(this).setMessage(t("Stop the upload?"))
+                .setPositiveButton(t("Stop")) { _, _ -> stopUpload() }
+                .setNegativeButton(t("Cancel"), null).show()
             editing != null -> close()
             tab == "Blog" && readingPost != null -> { readingPost = null; render() }
             tab == "Blog" && readingBlog != null -> { readingBlog = null; render() }
@@ -671,11 +852,13 @@ class OrtoActivity : LcdScreen() {
     }
 
     override fun onDestroy() {
+        if (upload != null) { upload!!.stopped = true; engine.call("ortoUploadStop", JSONArray()) {} }
         if (engineLazy.isInitialized()) engine.release()
         super.onDestroy()
     }
 
     companion object {
+        private const val PICK_MEDIA = 1
         const val ORTO = "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ" // Orto's web contract on Freenet
     }
 }

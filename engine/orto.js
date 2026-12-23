@@ -7,7 +7,8 @@ import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils.js";
-import { asset, getJson, putJson, updateJson } from "./freenet.js";
+import { encodeFEC } from "freenet-blob/fec";
+import { asset, getJson, putChunk, putJson, updateJson } from "./freenet.js";
 import { HEX64, publicOf, visoAppSecret } from "./identity.js";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -160,7 +161,7 @@ export function signedDelta(ctx, coll, items, now = Date.now()) {
   return { delta: { records, updated_at: now }, souls };
 }
 
-const COLLS = ["vault", "calendar", "tasks", "habits", "secrets", "contacts"];
+const COLLS = ["vault", "calendar", "tasks", "habits", "secrets", "contacts", "files"];
 const checkColl = (coll) => { if (!COLLS.includes(coll)) throw new Error(`unknown Orto collection ${coll}`); };
 
 // ---- an Orto server (server.js) instead of Freenet: the same sealed records, under /api/c/<coll> ----
@@ -193,12 +194,12 @@ export async function serverLogin(server, username, password, otp) {
 }
 
 const tokens = new Map(); // server|name -> a token newer than the one saved in the identity
-async function api(id, method, path, body) {
+async function api(id, method, path, body, headers) {
   const memo = id.server + "|" + id.name;
   for (let retry = true; ; retry = false) {
     const r = await fetch(id.server + "/api" + path, {
-      method, headers: { authorization: "Bearer " + (tokens.get(memo) ?? id.token), ...(body && { "content-type": "application/json" }) },
-      body: body && JSON.stringify(body),
+      method, headers: { authorization: "Bearer " + (tokens.get(memo) ?? id.token), ...(body && { "content-type": body instanceof Uint8Array ? "application/octet-stream" : "application/json" }), ...headers },
+      body: body instanceof Uint8Array ? body : body && JSON.stringify(body),
     });
     if (r.status === 401 && retry) { // the session ran out: sign in again with the saved login secret
       tokens.set(memo, await login(id.server, id.name, id.auth).catch((e) => {
@@ -371,4 +372,105 @@ export async function readBlog(targetInput) {
   const visoParams = pubHex + PUBLIC_BLOG_SALT + bytesToHex(enc.encode(ORTO_PATH));
   const [vDirect, vViso] = await Promise.all([getJson(vaultKey(directParams)), getJson(vaultKey(visoParams))]);
   return { key, pubHex, found: !!(vDirect || vViso), posts: publicPostsOf([vDirect, vViso]) };
+}
+
+// ---- photos and videos: Orto's uploadFileChunked. Encrypted 1 MiB pieces, and an index entry in the `files` collection ----
+
+const CHUNK = 1 << 20;
+const MB = 1 << 20;
+const CHUNK_CODE_HASH = "30fddbebd481226e049fdcad6119cd902cdc1c2c1fb9ae7db4c9b530b36a7263"; // blake3 of Orto's web/chunk.wasm
+// shortcut: a Freenet file is held in memory for its recovery pieces, so 50 MB at most; compute them while streaming to go higher
+const FREENET_MAX = 50 * MB;
+
+/** One encrypted piece: iv(12) | AES-GCM(plain) | tag(16), bound to the file (nonce), its place `i` and the count `n`. */
+export function sealChunk(key, plain, nonce, i, n) {
+  const aad = new Uint8Array(nonce.length + 8), v = new DataView(aad.buffer), iv = randomBytes(12);
+  aad.set(nonce); v.setUint32(nonce.length, i); v.setUint32(nonce.length + 4, n);
+  const ct = gcm(key, iv, aad).encrypt(plain), out = new Uint8Array(12 + ct.length);
+  out.set(iv); out.set(ct, 12);
+  return out;
+}
+
+/** The file at `url` in CHUNK pieces, read as they are sent; a piece is only valid until the next one. */
+async function* pieces(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Cannot read the file");
+  const reader = r.body.getReader(), buf = new Uint8Array(CHUNK);
+  let at = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (let from = 0; from < value.length;) {
+        const part = value.subarray(from, from + CHUNK - at);
+        buf.set(part, at); at += part.length; from += part.length;
+        if (at === CHUNK) { yield buf; at = 0; }
+      }
+    }
+    if (at) yield buf.subarray(0, at);
+  } finally { reader.cancel().catch(() => {}); }
+}
+
+/** Adds a piece to a server upload, again if the network drops: a phone changes network in the middle of a video. */
+async function append(id, tmp, body, offset) {
+  for (let i = 0; ; i++) {
+    try { return await api(id, "PUT", `/files/${tmp}/append`, body, { "x-offset": String(offset) }); }
+    catch (e) {
+      if (i && e.message === `Offset mismatch: ${offset + body.length}`) return; // it had arrived, only the answer was lost
+      if (i >= 3 || !(e instanceof TypeError)) throw e; // fetch throws TypeError when there was no answer at all
+      await new Promise((r) => setTimeout(r, 1000 << i));
+    }
+  }
+}
+
+let uploading = null; // the upload under way: {done: 0..1, stopped}
+export const uploadProgress = () => uploading?.done ?? 0;
+export const uploadStop = () => { if (uploading) uploading.stopped = true; };
+
+/** Uploads one file ({url, name, type, size, thumb?}) as Orto's Photos and Media do; returns its index entry. */
+export async function upload(id, { url, name, type, size, thumb }) {
+  const ctx = context(id), nonce = randomBytes(16), job = (uploading = { done: 0, stopped: false });
+  const step = (done) => { if (job.stopped) throw new Error("Upload stopped"); job.done = done; };
+  const changed = () => new Error("The file changed while it was being read");
+  if (!(size > 0)) throw new Error("The file is empty");
+  let fileId, chunked;
+  if (id.server) {
+    const n = Math.ceil(size / CHUNK), { maxUpload } = await api(id, "GET", "/config");
+    if (maxUpload && size + n * 28 > maxUpload) throw new Error(`Too big: ${Math.floor(maxUpload / MB)} MB at most on this Orto server`);
+    const { id: tmp } = await api(id, "POST", "/files/begin");
+    let i = 0, read = 0, sent = 0;
+    for await (const plain of pieces(url)) {
+      read += plain.length;
+      if (read > size) throw changed();
+      const body = sealChunk(ctx.key, plain, nonce, i++, n);
+      await append(id, tmp, body, sent);
+      sent += body.length;
+      step(read / size);
+    }
+    if (read !== size) throw changed();
+    fileId = (await api(id, "POST", `/files/${tmp}/finish`)).id;
+    chunked = { size: CHUNK, n, nonce: b64(nonce) };
+  } else {
+    if (size > FREENET_MAX) throw new Error(`Too big: ${FREENET_MAX / MB} MB at most on Freenet`);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("Cannot read the file");
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length !== size) throw changed();
+    const code = await asset("chunk.wasm", CHUNK_CODE_HASH);
+    const { shards, k, m, totalShards, shardSize, originalSize } = encodeFEC(bytes, { shardSize: CHUNK });
+    const addrs = [];
+    for (const [i, s] of shards.entries()) {
+      step(i / totalShards);
+      addrs.push(await putChunk(code, CHUNK_CODE_HASH, sealChunk(ctx.key, s.data, nonce, i, totalShards)));
+    }
+    step(1);
+    fileId = `fn_${addrs[0].slice(0, 16)}_${Date.now().toString(36)}`;
+    chunked = {
+      size: shardSize, n: k, nonce: b64(nonce), freenetChunks: addrs.slice(0, k), parityChunks: addrs.slice(k),
+      fec: { enabled: true, k, m, total: totalShards, shardSize, originalSize },
+    };
+  }
+  const meta = { id: fileId, name, size, encrypted: true, chunked, addedAt: Date.now(), ...(type && { type }), ...(thumb && { thumb }) };
+  await put(id, "files", [{ soul: fileId, value: meta }]);
+  return meta;
 }

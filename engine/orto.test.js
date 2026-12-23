@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { gcm } from "@noble/ciphers/aes.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { blogContext, blogInfo, context, deriveKeys, fromPersona, list, listPosts, parseBlogKey, put, putPost, serverLogin, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, ORTO_PATH } from "./orto.js";
+import { blogContext, blogInfo, context, deriveKeys, fromPersona, list, listPosts, parseBlogKey, put, putPost, serverLogin, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, upload, ORTO_PATH } from "./orto.js";
 import { publicOf } from "./identity.js";
 
 // Checked once against Orto's own web/orto.js (deriveKeys, encrypt/decrypt, login + _vaultStart + _vaultFlush).
@@ -138,5 +139,45 @@ test("orto: an Orto server account — login sends Orto's auth secret; records a
   await putPost(id, { soul: post, deleted: true });
   assert.equal((await listPosts(id)).length, 0);
   assert.equal(blogInfo(id).url, "https://orto.example/blog/me");
+  delete globalThis.fetch;
+});
+
+test("orto: a video goes to a server in Orto's encrypted pieces, survives a lost answer, and is listed once it is whole", async () => {
+  const size = 2 * (1 << 20) + 5, file = new Uint8Array(size).map((_, i) => i * 7), ctx = context({ server: "https://orto.example", key: "44".repeat(32) });
+  const id = { server: "https://orto.example", name: "me", key: "44".repeat(32), auth: "a", token: "t" };
+  const parts = [], index = [];
+  let maxUpload = 1e9, drop = true;
+  globalThis.fetch = async (url, { method, headers, body } = {}) => {
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (url === "/file") return new Response(file);
+    if (url.endsWith("/api/config")) return ok({ maxUpload });
+    if (url.endsWith("/files/begin")) return ok({ id: "tmp" });
+    if (url.endsWith("/append")) {
+      const have = parts.reduce((n, p) => n + p.length, 0);
+      if (Number(headers["x-offset"]) !== have) return { ok: false, status: 409, json: async () => ({ error: "Offset mismatch: " + have }) };
+      parts.push(body);
+      if (drop) { drop = false; throw new TypeError("Failed to fetch"); } // stored, but the answer never came
+      return ok({});
+    }
+    if (url.endsWith("/tmp/finish")) return ok({ id: "f1" });
+    assert.equal(method, "PUT");
+    index.push([url, unseal(ctx.key, JSON.parse(body).data)]);
+    return ok({});
+  };
+  const meta = await upload(id, { url: "/file", name: "v.mp4", type: "video/mp4", size });
+  assert.deepEqual(index, [["https://orto.example/api/c/files/f1", meta]]);
+  assert.deepEqual([meta.id, meta.chunked.size, meta.chunked.n, parts.length], ["f1", 1 << 20, 3, 3]);
+  const nonce = Buffer.from(meta.chunked.nonce, "base64");
+  const plain = parts.map((p, i) => { // Orto's openChunk
+    const aad = Buffer.alloc(24); nonce.copy(aad); aad.writeUInt32BE(i, 16); aad.writeUInt32BE(3, 20);
+    return gcm(ctx.key, p.subarray(0, 12), aad).decrypt(p.subarray(12));
+  });
+  assert.ok(Buffer.concat(plain).equals(Buffer.from(file)));
+
+  parts.length = 0;
+  await assert.rejects(upload(id, { url: "/file", name: "v.mp4", type: "video/mp4", size: size + 1 }), /changed/);
+  maxUpload = 1 << 20;
+  await assert.rejects(upload(id, { url: "/file", name: "v.mp4", type: "video/mp4", size }), /^Error: Too big: 1 MB/);
+  assert.equal(index.length, 1); // nothing half sent is listed
   delete globalThis.fetch;
 });

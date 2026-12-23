@@ -183,6 +183,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".OrtoActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
