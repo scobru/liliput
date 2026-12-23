@@ -134,7 +134,7 @@ class CallService : Service() {
 
     private fun pollState() = engine?.call("callState", JSONArray()) { r ->
         val s = r.getOrNull()?.let { JSONObject(it) } ?: return@call
-        s.optJSONObject("inboxPeers")?.let { MessagesCache.onInboxPeers(this, MessagesKey.number(this), it) }
+        s.optJSONObject("inboxPeers")?.let { MessageNotice.show(this, MessagesCache.onInboxPeers(this, MessagesKey.number(this), it)) }
         val nextSt = s.optString("state")
         when (nextSt) {
             "ringing" -> {

@@ -62,6 +62,8 @@ class MainActivity : Activity() {
         ratioHome!!.render(apps)
         loadApps()
         handler.post(clockRunnable)
+        Updater.checkDaily(applicationContext) { if (!isDestroyed) ratioHome?.render() }
+        WeeklyBackup.runIfDue(this)
     }
 
     override fun onPause() {

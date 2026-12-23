@@ -49,6 +49,24 @@ class NotesActivity : LcdScreen() {
     private var busy: String? = null
     private var error: String? = null
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        editing = if (intent.action == Intent.ACTION_SEND) keepShared() else intent.getIntExtra("note", -1).takeIf { it in 0 until load("notes").length() }
+    }
+
+    /** Text or a link shared from another app becomes a note, open for editing; returns its index. */
+    private fun keepShared(): Int? {
+        val text = NoteMath.shared(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+        if (text == null) {
+            Toast.makeText(this, t("Nothing to write down: Notes takes text and links"), Toast.LENGTH_LONG).show()
+            return null
+        }
+        val notes = load("notes").put(text)
+        save("notes", notes)
+        return notes.length() - 1
+    }
+
     override fun build() {
         val notes = load("notes")
         val index = editing

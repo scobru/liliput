@@ -232,7 +232,7 @@ class CallsActivity : LcdScreen() {
         val bg = CallService.background(this)
         val relay = CallService.relay(this)
         settingsBox.addView(Lcd.wrapped(this,
-            (if (bg) t("Liliput rings for calls even with Calls closed. ") else t("Calls ring while Calls or Messages is open. ")) +
+            (if (bg) t("Liliput rings for calls and tells you about new messages even when closed. ") else t("Calls ring while Calls or Messages is open. ")) +
                 (if (relay) t("Your phone relays calls for others when reachable from the internet.") else t("Your phone does not relay for others.")),
             p.dim, 14f))
         val bgLbl = if (bg) t("Background: on") else t("Background: off")
@@ -240,7 +240,7 @@ class CallsActivity : LcdScreen() {
         settingsBox.addView(Lcd.keyRow(this, p, listOf(bgLbl, relayLbl), 15f) { k ->
             if (k == bgLbl) {
                 CallService.setBackground(this, !bg)
-                if (!bg) askBatteryExemption()
+                if (!bg) { askBatteryExemption(); MessageNotice.askToNotify(this) }
             } else {
                 CallService.setRelay(this, !relay)
                 toast(t("The relay setting applies the next time calls start"))

@@ -29,7 +29,8 @@ Both are the same app, so one installs over the other and keeps your data.
 release here, downloads the APK of the edition you have (lite or full) and
 hands it to Android's installer, which asks you to confirm (the first time,
 allow Liliput to install apps). Android only accepts it over a build signed the
-same way, so it works from the release APKs, not from a debug build.
+same way, so it works from the release APKs, not from a debug build. Liliput asks
+GitHub once a day whether there is a newer release and, if so, shows it on Home.
 
 ## Features
 
@@ -39,7 +40,10 @@ same way, so it works from the release APKs, not from a debug build.
   - **Tree (full APK)**: unified Chats and live Notifications view; clear all, Do not disturb, long-press a notification to dismiss it or mute its app.
 - **Retro mode**: optional terminal/retro mode (`Settings, Screen, Retro mode`) that keeps the clean card layout while switching to the `vt323.ttf` pixel font, hand-drawn 12x12 pixel glyphs, and the `Terminal` palette.
 - **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders.
-- **Apps**: search; long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
+- **Search** (Tiles): apps, contacts, messages, notes, checklist and calendar events (from 30 days ago to a year ahead).
+- **Share to Liliput**: in Android's Share menu, **Liliput Notes** keeps text and links as a note, **Upload to Orto** uploads photos and files after asking.
+- **Double tap to turn the screen off** (off by default; Settings, Home): on Home's empty space, Android 9 or later. It needs "Liliput Focus" on in Accessibility, the only way Android allows it; the fingerprint still unlocks.
+- **Apps**: long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
 - **Welcome guide** on first start (and in `Settings, About`): Liliput brand header, everyday analogies ("In plain words": Freenet as P2P internet & personal cloud, Viso as Sign in with Google, Orto as Google Workspace, Radica as Instagram/Facebook, Messages & Calls as WhatsApp), and first steps (`Home app`, `Wellbeing`, `Freenet node`, `Identity`, `Focus`).
 - **Focus & Wellbeing**:
   - **Focus code**: chosen apps ask for a random 4-digit code before opening, also from the recent apps and notifications once "Liliput Focus" is on in Android's Accessibility settings (it only sees which app is in front), with a Focus streak bar from 1 hour to 1 week.
@@ -124,8 +128,10 @@ Share your number from Messages or Identity; write to someone with their
 number. Messages use Radica's direct messages as they are: a Freenet log
 per conversation, each message sealed with AES-GCM under the X25519 secret of
 the two keys, so Liliput and Radica Messenger users write to each other.
-Not yet: Secret Chats, copies for your other devices, read marks, background
-notifications (new messages show when you open Messages or press Refresh).
+A notification says who wrote (never what) while Messages or Calls is open or,
+with **Background** on in Calls, always; it can take about half a minute. An open
+conversation shows new messages when you press Refresh.
+Not yet: Secret Chats, copies for your other devices, read marks.
 
 **Calls.** Open **Calls** (or tap **Call** / **Video** in a Messages conversation) to ring another person on Liliput or Radica (with calls over libp2p on). Calls are announced sealed in their inbox and audio (Opus) and video (VP8, up to 640x360) go over libp2p through
 [libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput runs on the phone ("Liliput calls on"). Calls ring from people you have written to (Radica's rule), on a call screen that shows over the lock screen; a video call can be taken as **Video** or **Voice**, and the video fills the call screen (yours in a corner). A call goes on after you leave the screen (the notification brings it back, or hangs up).
@@ -138,8 +144,9 @@ conversation or takes it off the list (it comes back with a new message).
 
 **Backup on Freenet** (Identity). **Save** puts the same data as Settings, Export data,
 encrypted with your key, in a Freenet log only your number writes to;
-**Restore** brings it back on any phone with the same number. The key itself
-is never in it.
+**Restore** brings it back on any phone with the same number. After the first
+**Save** on a phone, Liliput saves again every week, when you are on Home and the
+node answers (**Save every week** turns it off). The key itself is never in it.
 
 **Your key is your number.** Whoever has it reads your messages and writes as
 you. It is not in Liliput's backup file nor in Android's backups: Identity,

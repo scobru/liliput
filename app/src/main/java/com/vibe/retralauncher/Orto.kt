@@ -162,10 +162,37 @@ class OrtoActivity : LcdScreen() {
     private var busy: String? = null
     private var error: String? = null
 
+    private var shared: List<Uri> = emptyList() // files another app shared, until the user says yes or no
+
     override fun headerRight() = t(tab)
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        // content: only, so that no app can hand over a path to Liliput's own private files
+        @Suppress("DEPRECATION")
+        shared = runCatching {
+            if (intent.action == Intent.ACTION_SEND) listOfNotNull(intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri)
+            else intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+        }.getOrDefault(emptyList()).filter { it.scheme == "content" }
+        if (shared.isEmpty()) toast(t("Cannot read what was shared"))
+        tab = if (intent.type.orEmpty().matches(Regex("(image|video)/.*"))) "Photos" else "Files"
+    }
+
+    /** Asks before uploading: any app can start this screen. */
+    private fun confirmShared(id: JSONObject) {
+        val uris = shared
+        shared = emptyList()
+        AlertDialog.Builder(this)
+            .setMessage(if (uris.size == 1) t("Upload this file to Orto?") else t("Upload {0} files to Orto?", uris.size))
+            .setPositiveButton(t("Upload")) { _, _ -> startUpload(id, uris) }
+            .setNegativeButton(t("Cancel"), null).show()
+    }
 
     override fun build() {
         val id = OrtoKey.id(this) ?: return setup()
+        if (shared.isNotEmpty()) root.post { if (!isFinishing && shared.isNotEmpty()) confirmShared(id) } // not inside this render
         if (!hydrated) {
             hydrated = true
             notes = OrtoKey.notes(this)
@@ -216,6 +243,7 @@ class OrtoActivity : LcdScreen() {
     private fun setup() {
         if (serverForm) return serverSetup()
         val box = Lcd.box(this, p, t("Connect Orto"))
+        if (shared.isNotEmpty()) box.addView(Lcd.wrapped(this, t("Connect your Orto account to upload what you shared."), p.fg))
         box.addView(Lcd.wrapped(this, t("Your Orto notes and calendar, the same here and in Orto. Liliput opens your Orto " +
             "vault on Freenet with the same identity as Orto (your Viso persona, or Orto's own Freenet key), or signs in " +
             "to your Orto server with its username and password."), p.fg))
@@ -610,8 +638,13 @@ class OrtoActivity : LcdScreen() {
         val clip = data?.clipData
         val uris = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
         val id = OrtoKey.id(this) ?: return
+        if (tab != "Files") tab = "Photos" // the screen may have been recreated behind the picker
+        startUpload(id, uris)
+    }
+
+    private fun startUpload(id: JSONObject, uris: List<Uri>) {
         if (uris.isEmpty() || upload != null) return
-        if (tab != "Files") tab = "Photos"; error = null // the screen may have been recreated behind the picker
+        error = null
         val u = Upload(id, uris)
         upload = u
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

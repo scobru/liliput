@@ -25,6 +25,8 @@ export const SETUP_TIMEOUT_MS = 6 * 60_000;
 export const INVITE_MAX_AGE_MS = 120_000;
 export const LOST_TIMEOUT_MS = 15_000;
 const MAX_HELD_CHANNELS = 8;
+const MESSAGES_POLL_MS = 30_000;
+const MAX_WATCHED_CONVERSATIONS = 30;
 const MAX_SIGNAL_BODY_BYTES = 64 * 1024;
 const KINDS = ["invite", "accept", "decline", "hangup", "setup"];
 const REASONS = ["busy", "declined", "unsupported", "timeout", "ended", "failed"];
@@ -248,7 +250,7 @@ class Rtc {
 // ---- The call: one at a time. Kotlin polls `callState` and shows it.
 
 let cur = null; // { call, peer, role, state, media: "audio"|"video", asked, remote, node, gate, av, timer, lostTimer, since, peerSetup }
-let watching = null; // { who, url, token, timer }
+let watching = null; // { who, url, token, timer, newest: peer -> their last message, read, reading, readAt }
 let polling = false;
 let lastInboxEntries = [];
 let inboxPeers = {};
@@ -637,24 +639,63 @@ async function openOne(c, kind) {
   }
 }
 
-function updateInboxPeers(who, entries) {
-  const me = authorOf(who);
-  const removed = {};
-  const found = {};
+/** Who I have a conversation with, from my inbox: { refs: peer -> when they started it, removed: peer -> up to when I took it
+ *  off my list, answered: the peers I wrote to }. */
+export function inboxRefs(me, entries) {
+  const refs = {}, removed = {}, answered = new Set();
   for (const { e, b } of bodies(entries)) {
-    if (e.author === me && b?.type === "chat_remove" && typeof b.peer === "string" && typeof b.upto === "number") {
+    if (e.author === me && b?.type === "chat_remove" && typeof b.peer === "string" && typeof b.upto === "number")
       removed[b.peer] = Math.max(removed[b.peer] ?? 0, b.upto);
-    }
-  }
-  for (const { e, b } of bodies(entries)) {
-    if (e.author === me) continue;
     const room = b?.type === "dm_ref" ? b.room : b?.type === "chat" && b.message?.sender === e.author ? b.message.room_id : null;
     const m = /^([0-9a-f]{64}):([0-9a-f]{64})$/.exec(room ?? "");
     const peer = m && (m[1] === me ? m[2] : m[2] === me ? m[1] : null);
-    if (!peer || e.ts <= (removed[peer] ?? 0)) continue;
-    found[peer] = Math.max(found[peer] ?? 0, e.ts);
+    if (!peer) continue;
+    if (e.author === me) answered.add(peer);
+    else if (e.author === peer) refs[peer] = Math.max(refs[peer] ?? 0, e.ts);
   }
-  inboxPeers = found;
+  return { refs, removed, answered };
+}
+
+/** When `peer` last wrote in our conversation; 0 when I wrote after that (I have seen it, here or on another device). */
+export function newestFrom(me, peer, entries) {
+  const room = roomOf(me, peer);
+  let theirs = 0, mine = 0;
+  for (const { e, b } of bodies(entries)) {
+    if (b?.type !== "chat" || b.message?.sender !== e.author || b.message.room_id !== room) continue;
+    if (e.author === me) mine = Math.max(mine, e.ts);
+    else if (e.author === peer) theirs = Math.max(theirs, e.ts);
+  }
+  return theirs > mine ? theirs : 0;
+}
+
+/** The inbox only tells when a conversation starts: later messages are in each conversation's own log, read here. */
+async function readConversations(w, { refs, answered }) {
+  const me = authorOf(w.who);
+  // people I wrote to first, so that strangers cannot push them out
+  const peers = Object.keys(refs)
+    .sort((a, b) => answered.has(b) - answered.has(a) || Math.max(refs[b], w.newest[b] ?? 0) - Math.max(refs[a], w.newest[a] ?? 0))
+    .slice(0, MAX_WATCHED_CONVERSATIONS);
+  for (const peer of peers) {
+    if (watching !== w) return;
+    const ts = newestFrom(me, peer, await entriesOf(`dm/${roomOf(me, peer)}`).catch(() => []));
+    if (ts) w.newest[peer] = ts;
+  }
+  w.read = true;
+}
+
+function updateInboxPeers(w, entries) {
+  const found = inboxRefs(authorOf(w.who), entries);
+  if (!cur && !w.reading && now() - w.readAt >= MESSAGES_POLL_MS) {
+    w.reading = true;
+    void readConversations(w, found).catch(() => {}).finally(() => { w.reading = false; w.readAt = now(); });
+  }
+  if (!w.read) return; // the first answer Kotlin gets is its starting point: it has to be complete
+  const peers = {};
+  for (const [peer, ts] of Object.entries(found.refs)) {
+    const newest = Math.max(ts, w.newest[peer] ?? 0);
+    if (newest > (found.removed[peer] ?? 0)) peers[peer] = newest;
+  }
+  inboxPeers = peers;
 }
 
 async function canRingMe(who, peer, entries) {
@@ -687,7 +728,7 @@ async function poll() {
     const me = authorOf(w.who);
     const entries = await entriesOf(`inbox/${me}`);
     lastInboxEntries = entries;
-    updateInboxPeers(w.who, entries);
+    updateInboxPeers(w, entries);
     for (const { signal: s, author, ts } of signalsOf(w.who, entries)) {
       const key = `${s.call}:${s.kind}:${author}`;
       if (handled.has(key)) continue;
@@ -745,7 +786,8 @@ function onSignal(s, author, ts) {
 /** Listen for calls (CallService, while calls are on): `url` and `token` are Liliput's rtc-node. */
 export function callWatch(who, url, token) {
   if (watching) clearTimeout(watching.timer);
-  watching = { who, url, token, timer: null };
+  watching = { who, url, token, timer: null, newest: {}, read: false, reading: false, readAt: 0 };
+  inboxPeers = {}; // another number's
   void poll();
   return true;
 }

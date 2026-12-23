@@ -127,6 +127,19 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Liliput in Android's Share menu: text and links to Notes, photos and files to Orto -->
+        <activity-alias
+            android:name=".ShareToNotes"
+            android:exported="true"
+            android:label="@string/share_notes"
+            android:targetActivity=".NotesActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- "Add to Home screen" from browsers: Android sends it to the default launcher. -->
         <activity
             android:name=".PinShortcutActivity"
@@ -176,6 +189,26 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name=".ShareToOrto"
+            android:exported="true"
+            android:label="@string/share_orto"
+            android:targetActivity=".OrtoActivity">
+            <!-- no text/plain: a shared link has no file to upload -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".ContactsActivity"
             android:exported="false" />

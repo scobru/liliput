@@ -3,6 +3,7 @@ package com.vibe.retralauncher
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
@@ -57,6 +58,9 @@ class CalendarActivity : LcdScreen() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         goToday()
+        intent.getStringExtra("day")?.split('-')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 3 }?.let { (y, m, d) ->
+            year = y; month = m - 1; selected = CalendarMath.dayKey(y, m - 1, d)
+        }
     }
 
     private fun goToday() {
@@ -79,7 +83,7 @@ class CalendarActivity : LcdScreen() {
         val hiddenIds = if (canRead) calendars().filter { it.key in hidden }.map { it.id }.toSet() else emptySet()
         // an event and its copy in Orto are one event: shown once, and hidden together with its phone calendar
         val copies = phone.map { it.key }.toSet()
-        val events = phone.filter { it.cal !in hiddenIds } + (if (ORTO in hidden) emptyList() else ortoEvents().filter { it.key !in copies })
+        val events = phone.filter { it.cal !in hiddenIds } + (if (CalendarIndex.ORTO in hidden) emptyList() else ortoEvents().filter { it.key !in copies })
         val byDay = events.groupBy { it.day }
 
         oldDays()
@@ -459,26 +463,13 @@ class CalendarActivity : LcdScreen() {
 
     // ---- which calendars are shown (Sync still covers them all) ----
 
-    private class Cal(val id: Long, val name: String, account: String) {
-        val key = "$account/$name" // ids differ on another phone
-    }
-
-    private fun calendars(): List<Cal> = runCatching {
-        contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-            CalendarContract.Calendars.ACCOUNT_NAME), null, null, CalendarContract.Calendars.ACCOUNT_NAME)?.use { c ->
-            val out = mutableListOf<Cal>()
-            while (c.moveToNext()) out += Cal(c.getLong(0), c.getString(1) ?: t("Calendar"), c.getString(2).orEmpty())
-            out
-        }
-    }.getOrNull().orEmpty()
-
     private fun prefs() = getSharedPreferences("mini_apps", MODE_PRIVATE)
 
-    private fun hidden(): Set<String> = runCatching { JSONArray(prefs().getString("calendar_hidden", "[]")) }.getOrDefault(JSONArray())
-        .let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+    private fun calendars() = CalendarIndex.calendars(this)
+    private fun hidden() = CalendarIndex.hidden(this)
 
     private fun chooseCalendars() {
-        val all = calendars().map { it.key to it.name } + (if (OrtoKey.id(this) != null) listOf(ORTO to t("Orto (events only there)")) else emptyList())
+        val all = calendars().map { it.key to it.name } + (if (OrtoKey.id(this) != null) listOf(CalendarIndex.ORTO to t("Orto (events only there)")) else emptyList())
         val off = hidden().toMutableSet()
         android.app.AlertDialog.Builder(this).setTitle(t("Calendars shown"))
             .setMultiChoiceItems(all.map { it.second }.toTypedArray(), all.map { it.first !in off }.toBooleanArray()) { _, i, on ->
@@ -708,7 +699,58 @@ class CalendarActivity : LcdScreen() {
 
     private companion object {
         const val DAY = 86_400_000L
-        const val ORTO = "orto" // its key among the hidden calendars
         val REPEATS = listOf("", "DAILY", "WEEKLY", "MONTHLY", "YEARLY")
+    }
+}
+
+/** The phone's calendars, those the user hid, and every event the drawer's search looks in. */
+object CalendarIndex {
+    const val ORTO = "orto" // its key among the hidden calendars
+
+    class Cal(val id: Long, val name: String, account: String) {
+        val key = "$account/$name" // ids differ on another phone
+    }
+
+    fun calendars(c: Context): List<Cal> = runCatching {
+        c.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.ACCOUNT_NAME), null, null, CalendarContract.Calendars.ACCOUNT_NAME)?.use { q ->
+            val out = mutableListOf<Cal>()
+            while (q.moveToNext()) out += Cal(q.getLong(0), q.getString(1) ?: c.t("Calendar"), q.getString(2).orEmpty())
+            out
+        }
+    }.getOrNull().orEmpty()
+
+    fun hidden(c: Context): Set<String> =
+        runCatching { JSONArray(c.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("calendar_hidden", "[]")) }.getOrDefault(JSONArray())
+            .let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+
+    /** The shown calendars from 30 days ago to a year ahead, and Orto's calendar as last read. Not on the main thread. */
+    fun events(c: Context): List<SearchMath.Event> {
+        val hidden = hidden(c)
+        val out = mutableListOf<SearchMath.Event>()
+        if (c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) runCatching {
+            val now = System.currentTimeMillis()
+            val hiddenIds = calendars(c).filter { it.key in hidden }.map { it.id }.toSet()
+            val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("${now - 30 * UpdateMath.DAY}").appendPath("${now + 365 * UpdateMath.DAY}").build()
+            c.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.TITLE, CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_ID), null, null, null)?.use { q ->
+                while (q.moveToNext()) {
+                    val title = q.getString(1) ?: continue
+                    if (q.getLong(3) in hiddenIds) continue
+                    val allDay = q.getInt(2) == 1
+                    out += SearchMath.Event(CalendarMath.dayKey(q.getLong(0), allDay), q.getLong(0), allDay, title)
+                }
+            }
+        }
+        if (OrtoKey.id(c) != null && ORTO !in hidden) {
+            val list = OrtoKey.events(c)
+            for (i in 0 until list.length()) {
+                val e = list.optJSONObject(i) ?: continue
+                val title = e.optString("title")
+                if (e.optBoolean("trash") || !e.has("start") || title.isBlank()) continue
+                out += SearchMath.Event(CalendarMath.dayKey(e.optLong("start"), false), e.optLong("start"), e.optBoolean("allDay"), title)
+            }
+        }
+        return out
     }
 }
