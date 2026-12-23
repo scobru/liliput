@@ -212,7 +212,31 @@ class FocusWatchService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onServiceConnected() { instance = this }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     companion object {
+        private var instance: FocusWatchService? = null
+
+        /** Turns the screen off as the power key does, so the fingerprint still unlocks it. */
+        fun lockScreen(a: Activity) {
+            if (Build.VERSION.SDK_INT < 28) return
+            val on = instance ?: return askForLock(a)
+            on.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+
+        /** Android lets only an accessibility service turn the screen off: explains it and leads to the switch. */
+        fun askForLock(a: Activity) {
+            android.app.AlertDialog.Builder(a)
+                .setMessage(a.t("To turn the screen off, Liliput needs \"Liliput Focus\" turned on in Accessibility."))
+                .setPositiveButton(a.t("Open")) { _, _ -> a.startActivity(Intent(a, FocusAppsActivity::class.java)) }
+                .setNegativeButton(a.t("Cancel"), null).show()
+        }
+
         fun enabled(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             .orEmpty().split(':').any { it.startsWith(c.packageName + "/") }
     }

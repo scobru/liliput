@@ -75,6 +75,13 @@ class IdentityActivity : LcdScreen() {
             saved.addView(Lcd.wrapped(this, t("Liliput's settings and data (as in Settings, Export data), encrypted with your key " +
                 "and kept on Freenet. Restore them on any phone that has this number. The keys are never in it."), p.dim, 14f))
             saved.addView(Lcd.keyRow(this, p, listOf(t("Save"), t("Restore")), 15f) { if (it == t("Save")) saveBackup(who) else loadBackup(who) })
+            val last = WeeklyBackup.last(this)
+            if (last == 0L) saved.addView(Lcd.wrapped(this, t("After the first Save on this phone, Liliput saves again every week."), p.dim, 13f))
+            else {
+                val weekly = WeeklyBackup.on(this)
+                saved.addView(Lcd.row(this, p, t("Save every week"), if (weekly) t("ON") else t("OFF")) { WeeklyBackup.setOn(this, !weekly); render() })
+                saved.addView(Lcd.text(this, t("Last saved: {0}", RadicaMath.date(last)), 13f, p.dim))
+            }
             add(saved)
         }
 
@@ -211,10 +218,14 @@ class IdentityActivity : LcdScreen() {
     }
 
     private fun saveBackup(who: JSONObject) {
+        val number = MessagesKey.number(this)
         busy = t("Saving on Freenet…"); error = null; render()
         Net.async({ Backup.toJson(this) }) { r ->
             r.onSuccess { json ->
-                ask(t("Saving on Freenet… (encrypting, then writing)"), "saveBackup", JSONArray().put(who).put(json)) { toast(t("Backup saved on Freenet")) }
+                ask(t("Saving on Freenet… (encrypting, then writing)"), "saveBackup", JSONArray().put(who).put(json)) {
+                    WeeklyBackup.saved(this, number)
+                    toast(t("Backup saved on Freenet"))
+                }
             }.onFailure(::fail)
         }
     }

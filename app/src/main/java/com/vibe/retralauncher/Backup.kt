@@ -16,8 +16,8 @@ import java.util.Locale
  */
 object Backup {
     private const val FORMAT = 1
-    /** Keys (Messages, Orto): never in a backup, nor restored from one. */
-    private val PRIVATE = setOf(MessagesKey.PREFS, OrtoKey.PREFS, VisoVault.PREFS)
+    /** Keys (Messages, Orto) and what is true of this phone only: never in a backup, nor restored from one. */
+    private val PRIVATE = setOf(MessagesKey.PREFS, OrtoKey.PREFS, VisoVault.PREFS, WeeklyBackup.PREFS)
 
     fun fileName(): String = "liliput-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
 
@@ -103,5 +103,46 @@ object Backup {
             e.commit()
         }
         return plan.size
+    }
+}
+
+/**
+ * The backup on Freenet, made again every week while the node answers. It starts only after a Save by hand on this
+ * phone: a new phone with the same number must not replace the backup before it is restored.
+ */
+object WeeklyBackup {
+    const val PREFS = "freenet_backup"
+    private const val WEEK = 7 * UpdateMath.DAY
+    private const val RETRY = 10 * 60_000L
+    private var tried = 0L // elapsedRealtime of the last try
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** When this phone last saved the backup of its present number; 0 if it never did. */
+    fun last(c: Context): Long = prefs(c).takeIf { it.getString("number", null) == MessagesKey.number(c) }?.getLong("last", 0L) ?: 0L
+    fun saved(c: Context, number: String?) = prefs(c).edit().putString("number", number).putLong("last", System.currentTimeMillis()).apply()
+    fun on(c: Context) = prefs(c).getBoolean("on", true)
+    fun setOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("on", on).apply()
+
+    /** Called when Home shows: saves if a week has passed; silent, and tried again later if the node is off or it fails. */
+    fun runIfDue(context: Context) {
+        val c = context.applicationContext
+        val who = MessagesKey.who(c) ?: return
+        val last = last(c)
+        if (!on(c) || last == 0L || !UpdateMath.due(last + WEEK, System.currentTimeMillis(), WEEK)) return
+        val up = android.os.SystemClock.elapsedRealtime()
+        if (tried != 0L && up - tried < RETRY) return
+        tried = up
+        val number = MessagesKey.number(c)
+        FreenetNode.probe(c) { answers ->
+            if (answers) Net.async({ Backup.toJson(c) }) { r ->
+                val json = r.getOrNull() ?: return@async
+                val engine = LiliputEngine.acquire(c)
+                engine.call("saveBackup", org.json.JSONArray().put(who).put(json)) { done ->
+                    if (done.isSuccess && MessagesKey.number(c) == number) saved(c, number)
+                    engine.release()
+                }
+            }
+        }
     }
 }

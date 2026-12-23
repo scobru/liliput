@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="focus_watch_description">Chiede il codice Focus quando un\'app bloccata viene aperta dal multitasking, da una notifica o da un link. Vede solo quale app è in primo piano, mai cosa c\'è sullo schermo.</string>
+    <string name="focus_watch_description">Chiede il codice Focus quando un\'app bloccata viene aperta dal multitasking, da una notifica o da un link. Vede solo quale app è in primo piano, mai cosa c\'è sullo schermo. Se lo scegli nelle Impostazioni, un doppio tocco sulla Home spegne lo schermo.</string>
+    <string name="share_notes">Note di Liliput</string>
+    <string name="share_orto">Carica su Orto</string>
 </resources>

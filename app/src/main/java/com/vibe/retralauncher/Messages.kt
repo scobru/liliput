@@ -1,8 +1,13 @@
 package com.vibe.retralauncher
 
 import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -168,10 +173,12 @@ object MessagesCache {
         if (targetTs <= seen.optLong(peer, 0L) && cur.has("seen")) return
         seen.put(peer, targetTs)
         if (writeRaw(c, me, cur)) fireChange()
+        if (unreadCount(c) == 0) MessageNotice.cancel(c)
     }
 
-    @Synchronized fun onInboxPeers(c: Context, me: String?, peers: JSONObject) {
-        if (me == null || peers.length() == 0) return
+    /** When each peer last wrote, from the call engine's watch; returns those with a message newer than known and not seen. */
+    @Synchronized fun onInboxPeers(c: Context, me: String?, peers: JSONObject): List<String> {
+        if (me == null || peers.length() == 0) return emptyList()
         val cur = loadRaw(c, me)
         if (!cur.has("seen")) {
             val seen = JSONObject()
@@ -183,10 +190,12 @@ object MessagesCache {
             cur.put("seen", seen)
             cur.put("inboxTs", JSONObject(peers.toString()))
             if (writeRaw(c, me, cur)) fireChange()
-            return
+            return emptyList()
         }
+        val seen = cur.getJSONObject("seen")
         val inboxTs = cur.optJSONObject("inboxTs") ?: JSONObject().also { cur.put("inboxTs", it) }
         var changed = false
+        val fresh = mutableListOf<String>()
         val it = peers.keys()
         while (it.hasNext()) {
             val peer = it.next()
@@ -194,15 +203,61 @@ object MessagesCache {
             if (ts > inboxTs.optLong(peer, 0L)) {
                 inboxTs.put(peer, ts)
                 changed = true
+                if (ts > seen.optLong(peer, 0L)) fresh += peer
             }
         }
         if (changed && writeRaw(c, me, cur)) fireChange()
+        return fresh
+    }
+}
+
+/** The "new message" notification: who wrote, never what. One for all conversations, so nobody can flood the phone. */
+object MessageNotice {
+    private const val ID = 8
+
+    fun show(c: Context, fresh: List<String>) {
+        val unread = MessagesCache.unreadCount(c)
+        if (fresh.isEmpty() || unread == 0) return
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val one = fresh.singleOrNull()?.takeIf { unread == 1 }
+        val open = Intent(c, MessagesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        one?.let { open.putExtra("peer", it) }
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel("messages", c.t("Messages"), NotificationManager.IMPORTANCE_HIGH))
+            Notification.Builder(c, "messages")
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        }
+        nm.notify(ID, builder.setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(if (one != null) c.t("New message from {0}", nameOf(c, one)) else c.t("New messages in {0} conversations", unread))
+            .setContentText(c.t("Tap to read"))
+            .setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(c, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build())
+    }
+
+    /** Android 13+ shows no notification until the user says yes. */
+    fun askToNotify(a: android.app.Activity) {
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            a.requestPermissions(arrayOf(permission), 0)
+    }
+
+    fun cancel(c: Context) = c.getSystemService(NotificationManager::class.java).cancel(ID)
+
+    /** The name saved in Radica, else the one in the conversation list, else the short number. */
+    private fun nameOf(c: Context, peer: String): String {
+        CallLog.savedRadicaPeople(c).firstOrNull { it.first == peer }?.let { return it.second }
+        val convs = MessagesCache.loadRaw(c, MessagesKey.number(c)).optJSONArray("convs") ?: JSONArray()
+        return (0 until convs.length()).mapNotNull { convs.optJSONObject(it) }.firstOrNull { it.optString("peer") == peer }
+            ?.optString("name")?.takeIf { it.isNotBlank() }?.take(40) ?: RadicaMath.short(peer)
     }
 }
 
 /**
  * Messages: Radica's encrypted direct messages, with this phone's own key as its number. Liliput and Radica
- * Messenger users can write to each other, and call (CallActivity). New messages arrive when the screen opens or on Refresh.
+ * Messenger users can write to each other, and call (CallActivity). New messages show when the screen opens or on Refresh;
+ * CallService tells when there are some ([MessageNotice]).
  */
 class MessagesActivity : LcdScreen() {
     override val screenTitle = "Messages"
@@ -227,6 +282,7 @@ class MessagesActivity : LcdScreen() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         peer = intent.getStringExtra("peer")?.let { RadicaMath.ownerKey(it) }
+        if (savedInstanceState == null && CallService.possible(this)) MessageNotice.askToNotify(this)
     }
 
     override fun build() {

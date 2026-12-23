@@ -36,6 +36,25 @@ object Updater {
         }
     }, done)
 
+    private fun prefs(c: Context) = c.getSharedPreferences("update", Context.MODE_PRIVATE)
+
+    /** The newer release found by the daily check, for Home; null when up to date. */
+    fun found(c: Context): String? = prefs(c).getString("tag", null)?.takeIf { UpdateMath.parts(BuildConfig.VERSION_NAME) != null && UpdateMath.newer(BuildConfig.VERSION_NAME, it) }
+
+    /** Asks GitHub once a day (again after an hour if it fails); [changed] runs when there is a newer release. */
+    fun checkDaily(c: Context, changed: () -> Unit) {
+        if (UpdateMath.parts(BuildConfig.VERSION_NAME) == null) return // a test build: every release would look newer
+        val now = System.currentTimeMillis()
+        if (!UpdateMath.due(prefs(c).getLong("next", 0L), now, UpdateMath.DAY)) return
+        prefs(c).edit().putLong("next", now + UpdateMath.HOUR).apply()
+        check { r ->
+            r.onSuccess { rel ->
+                prefs(c).edit().putLong("next", now + UpdateMath.DAY).putString("tag", rel?.tag).apply()
+                if (rel != null) changed()
+            }
+        }
+    }
+
     /** False (and the system page to allow it opened) when Android does not let Liliput install apps yet. */
     fun canInstall(activity: Activity): Boolean {
         if (Build.VERSION.SDK_INT < 26 || activity.packageManager.canRequestPackageInstalls()) return true

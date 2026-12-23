@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { newSecret, publicOf } from "./identity.js";
-import { callSlot, createPeerGate, fitFrame, packChunk, parseChunk, parseSignal, signalsOf } from "./calls.js";
-import { seal } from "./messages.js";
+import { callSlot, createPeerGate, fitFrame, inboxRefs, newestFrom, packChunk, parseChunk, parseSignal, signalsOf } from "./calls.js";
+import { roomOf, seal } from "./messages.js";
 
 // Radica logfold.ts stateSlot, verbatim but for the types
 function stateSlot(type, subject) {
@@ -104,4 +104,29 @@ test("fitFrame preserves landscape and portrait bounds with even dimensions", ()
   assert.equal(odd.height % 2, 0);
   assert.ok(odd.width <= 640 && odd.height <= 360);
   assert.equal(fitFrame(0, 100), null);
+});
+
+test("new messages: who started a conversation, whom I answered, what I removed", () => {
+  const entry = (author, ts, body) => ({ author, ts, body: JSON.stringify(body) });
+  const room = roomOf(A, B);
+  const { refs, removed, answered } = inboxRefs(A, [
+    entry(B, 10, { type: "dm_ref", room }),
+    entry(A, 12, { type: "dm_ref", room }),
+    entry(A, 15, { type: "chat_remove", peer: B, upto: 14 }),
+    entry(B, 20, { type: "dm_ref", room: "x:y" }),
+    entry(publicOf(newSecret()), 25, { type: "dm_ref", room }), // not one of the two
+    entry(B, 30, { type: "call_signal", to: A }),
+  ]);
+  assert.deepEqual(refs, { [B]: 10 });
+  assert.deepEqual(removed, { [B]: 14 });
+  assert.deepEqual([...answered], [B]);
+});
+
+test("new messages: only theirs, and only after my last one", () => {
+  const room = roomOf(A, B), C = publicOf(newSecret());
+  const chat = (author, ts, over = {}) => ({ author, ts, body: JSON.stringify({ type: "chat", message: { sender: author, room_id: room, ...over } }) });
+  assert.equal(newestFrom(A, B, [chat(B, 10), chat(A, 20), chat(B, 30)]), 30);
+  assert.equal(newestFrom(A, B, [chat(B, 10), chat(A, 20)]), 0);
+  assert.equal(newestFrom(A, B, [chat(C, 40), chat(B, 50, { sender: C }), chat(B, 60, { room_id: "other" })]), 0); // anyone can append to a log
+  assert.equal(newestFrom(A, B, []), 0);
 });

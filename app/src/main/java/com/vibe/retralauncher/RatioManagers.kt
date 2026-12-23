@@ -55,6 +55,9 @@ object RatioPrefs {
     fun tilesColumns(c: Context): Int = prefs(c).getInt(KEY_COLUMNS, 4).coerceIn(3, 5)
     fun setTilesColumns(c: Context, cols: Int) = prefs(c).edit().putInt(KEY_COLUMNS, cols.coerceIn(3, 5)).apply()
 
+    fun doubleTapLock(c: Context): Boolean = prefs(c).getBoolean("double_tap_lock", false)
+    fun setDoubleTapLock(c: Context, on: Boolean) = prefs(c).edit().putBoolean("double_tap_lock", on).apply()
+
     fun hiddenApps(c: Context): Set<String> = prefs(c).getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()
     fun hideApp(c: Context, pkg: String) {
         val s = hiddenApps(c).toMutableSet(); s.add(pkg)

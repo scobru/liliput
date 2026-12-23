@@ -18,6 +18,7 @@ import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -191,6 +192,7 @@ class RatioTilesView(
     private var lastSignature: String = ""
     private var cachedContacts: List<ContactEntry> = emptyList()
     private var cachedChats: List<ChatEntry> = emptyList()
+    private var cachedEvents: List<SearchMath.Event> = emptyList()
     private var searchCacheAt: Long = 0L
     private var searchLoading: Boolean = false
     private val listContainer = LinearLayout(activity).apply { orientation = VERTICAL }
@@ -269,7 +271,7 @@ class RatioTilesView(
             LayoutParams(Lcd.dp(activity, 16), Lcd.dp(activity, 16)).apply { marginEnd = Lcd.dp(activity, 10) })
 
         searchInput = EditText(activity).apply {
-            hint = activity.t("Search apps, contacts, messages…")
+            hint = activity.t("Search apps, contacts, notes…")
             setSingleLine()
             background = null
             typeface = LcdTextView.interLight(activity)
@@ -327,7 +329,7 @@ class RatioTilesView(
     }
 
     private fun rebuildShellColors() {
-        searchInput.hint = activity.t("Search apps, contacts, messages…")
+        searchInput.hint = activity.t("Search apps, contacts, notes…")
         searchInput.setTextColor(p.fg)
         searchInput.setHintTextColor(p.tertiary)
         clearBtn.setTextColor(p.dim)
@@ -404,12 +406,13 @@ class RatioTilesView(
             }
             chats.sortByDescending { it.last }
 
-            contacts to chats
+            Triple(contacts, chats, CalendarIndex.events(app))
         }) { res ->
             searchLoading = false
-            res.onSuccess { (c, ch) ->
+            res.onSuccess { (c, ch, ev) ->
                 cachedContacts = c
                 cachedChats = ch
+                cachedEvents = ev
                 searchCacheAt = android.os.SystemClock.elapsedRealtime()
                 if (query.isNotBlank()) rebuildList()
             }
@@ -444,10 +447,19 @@ class RatioTilesView(
             ch to snippet
         }.take(8)
 
-        if (visibleApps.isEmpty() && contactHits.isEmpty() && messageHits.isEmpty()) {
+        val noteHits = if (q.isEmpty()) emptyList() else stored("notes").let { a ->
+            (a.length() - 1 downTo 0).mapNotNull { i -> SearchMath.line(a.optString(i), q)?.let { i to it } }
+        }.take(8)
+        val taskHits = if (q.isEmpty()) emptyList() else stored("checklist").let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("t").lowercase().contains(q) }
+        }.take(8)
+        val eventHits = if (q.isEmpty()) emptyList()
+        else SearchMath.events(cachedEvents, q, CalendarMath.dayKey(System.currentTimeMillis(), false)).take(8)
+
+        if (visibleApps.isEmpty() && contactHits.isEmpty() && messageHits.isEmpty() && noteHits.isEmpty() && taskHits.isEmpty() && eventHits.isEmpty()) {
             listContainer.addView(TextView(activity).apply {
                 text = if (apps.isEmpty() && q.isEmpty()) activity.t("Loading apps…")
-                else if (q.isNotEmpty()) activity.t("No matching apps, contacts or messages")
+                else if (q.isNotEmpty()) activity.t("Nothing found")
                 else activity.t("No matching apps")
                 setTextColor(p.dim)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -571,7 +583,35 @@ class RatioTilesView(
                 }
             }
         }
+
+        if (noteHits.isNotEmpty()) addSearchSection(activity.t("Notes"), noteHits.size) { box ->
+            noteHits.forEach { (i, line) ->
+                box.addView(Lcd.row(activity, p, line.take(32), ">") {
+                    activity.startActivity(Intent(activity, NotesActivity::class.java).putExtra("note", i))
+                })
+            }
+        }
+
+        if (taskHits.isNotEmpty()) addSearchSection(activity.t("Checklist"), taskHits.size) { box ->
+            taskHits.forEach { item ->
+                box.addView(Lcd.row(activity, p, (if (item.optBoolean("d")) "[x] " else "[ ] ") + item.optString("t").take(32), ">") {
+                    activity.startActivity(Intent(activity, ChecklistActivity::class.java))
+                })
+            }
+        }
+
+        if (eventHits.isNotEmpty()) addSearchSection(activity.t("Calendar"), eventHits.size) { box ->
+            eventHits.forEach { e ->
+                val date = SimpleDateFormat("d MMM", I18n.locale(activity)).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(e.day)!!)
+                box.addView(Lcd.row(activity, p, e.title.take(28), (if (e.allDay) date else "$date ${OrtoMath.time(e.start)}") + " >") {
+                    activity.startActivity(Intent(activity, CalendarActivity::class.java).putExtra("day", e.day))
+                })
+            }
+        }
     }
+
+    private fun stored(key: String): JSONArray =
+        runCatching { JSONArray(activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString(key, "[]")) }.getOrDefault(JSONArray())
 
     private fun addSearchSection(title: String, count: Int, fill: (LinearLayout) -> Unit) {
         val header = LinearLayout(activity).apply {
@@ -988,6 +1028,15 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
             isFillViewport = true
             addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        val doubleTap = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (RatioPrefs.doubleTapLock(activity)) FocusWatchService.lockScreen(activity)
+                return true
+            }
+        })
+        // Only touches no card, button or clock took reach the scroll view itself: Home's empty space.
+        @Suppress("ClickableViewAccessibility")
+        scroll.setOnTouchListener { _, e -> doubleTap.onTouchEvent(e); false }
         frame.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val bottomOverlay = LinearLayout(activity).apply {
@@ -1042,6 +1091,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
         content.addView(clockHero)
 
+        buildUpdateBanner(content)
         buildWellbeingBanners(content)
 
         val order = RatioPrefs.rootOrder(activity)
@@ -1069,6 +1119,19 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         content.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(activity, 128)))
         renderQuickChips()
         renderDock(badges)
+    }
+
+    private fun buildUpdateBanner(content: LinearLayout) {
+        val tag = Updater.found(activity) ?: return
+        content.addView(TextView(activity).apply {
+            text = activity.t("Liliput {0} is out: update", tag)
+            setTextColor(p.accentText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = LcdTextView.interMedium(activity)
+            background = Lcd.tileBg(activity, p, 14f)
+            setPadding(Lcd.dp(activity, 14), Lcd.dp(activity, 8), Lcd.dp(activity, 14), Lcd.dp(activity, 8))
+            setOnClickListener { activity.startActivity(Intent(activity, SettingsActivity::class.java).putExtra("update", true)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = Lcd.dp(activity, 10) })
     }
 
     private fun buildWellbeingBanners(content: LinearLayout) {

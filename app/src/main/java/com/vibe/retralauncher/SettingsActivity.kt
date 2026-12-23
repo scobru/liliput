@@ -16,6 +16,11 @@ class SettingsActivity : LcdScreen() {
     private var wallpaper = 1
     private var updateStatus: String? = null // "checking…" / "downloading…" next to Check for updates
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.getBooleanExtra("update", false)) root.post { checkUpdate() } // from Home's notice
+    }
+
     override fun build() {
         val screen = Lcd.box(this, p, t("Screen"))
         screen.addView(Lcd.row(this, p, t("Language"), I18n.currentLabel(this) + " >") { askLanguage() })
@@ -142,6 +147,13 @@ class SettingsActivity : LcdScreen() {
         home.addView(Lcd.row(this, p, t("Focus"), t("{0} with code", Focus.guarded(this).size) + " >") {
             startActivity(Intent(this, FocusAppsActivity::class.java))
         })
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val lock = RatioPrefs.doubleTapLock(this)
+            home.addView(Lcd.row(this, p, t("Double tap turns the screen off"), if (lock) t("ON") else t("OFF")) {
+                RatioPrefs.setDoubleTapLock(this, !lock); render()
+                if (!lock && !FocusWatchService.enabled(this)) FocusWatchService.askForLock(this)
+            })
+        }
         home.addView(Lcd.row(this, p, t("Weather city"), (Weather.city(this) ?: t("not set")) + " >") { askCity() })
         home.addView(Lcd.row(this, p, t("Temperature"), "°" + Weather.unit(this) + " >") {
             Weather.setFahrenheit(this, !Weather.fahrenheit(this)); render()

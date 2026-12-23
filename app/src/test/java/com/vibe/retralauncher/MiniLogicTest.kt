@@ -679,3 +679,36 @@ class SecretMathTest {
         assertEquals(false, SecretMath.matches("git bob", f))
     }
 }
+
+class DueTest {
+    @Test fun runsWhenTimeHasComeOrTheClockWentBack() {
+        assertTrue(UpdateMath.due(0, 1_000, UpdateMath.DAY)) // never done
+        assertEquals(false, UpdateMath.due(UpdateMath.DAY, 1_000, UpdateMath.DAY))
+        assertTrue(UpdateMath.due(UpdateMath.DAY, UpdateMath.DAY, UpdateMath.DAY))
+        assertTrue(UpdateMath.due(30 * UpdateMath.DAY, 1_000, UpdateMath.DAY)) // set by a clock a month ahead
+    }
+}
+
+class NoteMathTest {
+    @Test fun sharedTextKeepsItsTitleOnce() {
+        assertEquals("A page\nhttps://a.example", NoteMath.shared("A page", " https://a.example "))
+        assertEquals("A page https://a.example", NoteMath.shared("A page", "A page https://a.example"))
+        assertEquals("text", NoteMath.shared(null, "text"))
+        assertEquals(null, NoteMath.shared("only a title", " "))
+        assertEquals(null, NoteMath.shared(null, null))
+    }
+}
+
+class SearchMathTest {
+    private fun ev(day: String, title: String) = SearchMath.Event(day, OrtoMath.start(day, "09:00")!!, false, title)
+
+    @Test fun showsTheLineThatMatches() {
+        assertEquals("buy Milk", SearchMath.line("Shopping\n  buy Milk\nmilk again", "milk"))
+        assertEquals(null, SearchMath.line("Shopping", "milk"))
+    }
+
+    @Test fun repeatingEventsShowOnceWithTheirNextDate() {
+        val all = listOf(ev("2026-12-01", "Gym"), ev("2026-12-29", "gym "), ev("2026-12-24", "Gym"), ev("2026-12-10", "Gym intro"), ev("2026-12-23", "New gym"), ev("2026-12-25", "Lunch"))
+        assertEquals(listOf("2026-12-23", "2026-12-24", "2026-12-10"), SearchMath.events(all, "gym", "2026-12-23").map { it.day })
+    }
+}

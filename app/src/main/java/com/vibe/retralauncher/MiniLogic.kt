@@ -129,6 +129,12 @@ object AlarmMath {
 
 /** In-app updates: which GitHub release is newer, and its APK for this edition. */
 object UpdateMath {
+    const val HOUR = 3_600_000L
+    const val DAY = 24 * HOUR
+
+    /** Time for something planned at [next], at most [every] ahead: a later date means the clock was moved back. */
+    fun due(next: Long, now: Long, every: Long) = now >= next || next - now > every
+
     /** "v6.6.2" to [6, 6, 2]; null for builds without a version ("dev", a branch name). */
     fun parts(v: String): List<Int>? =
         Regex("""v?(\d{1,6}(?:\.\d{1,6})*)""").matchEntire(v.trim())?.groupValues?.get(1)?.split('.')?.map { it.toInt() }
@@ -146,6 +152,35 @@ object UpdateMath {
 
     /** The release asset of this edition, as CI names it: liliput-v6.6.2.apk or liliput-full-v6.6.2.apk. */
     fun assetName(tag: String, full: Boolean) = (if (full) "liliput-full-" else "liliput-") + tag + ".apk"
+}
+
+object NoteMath {
+    /** The note for something shared from another app: its text, under its title unless the text has it already; null when there is no text. */
+    fun shared(title: String?, text: String?): String? {
+        val body = text?.trim().orEmpty()
+        val head = title?.trim().orEmpty()
+        return when {
+            body.isEmpty() -> null
+            head.isEmpty() || head in body -> body
+            else -> head + "\n" + body
+        }
+    }
+}
+
+/** The drawer's search in notes, checklist and events. */
+object SearchMath {
+    data class Event(val day: String, val start: Long, val allDay: Boolean, val title: String)
+
+    /** The first line of [text] with [q] in it (lower case), or null. */
+    fun line(text: String, q: String): String? = text.lineSequence().firstOrNull { it.lowercase().contains(q) }?.trim()
+
+    /** Events with [q] in the title, one per title: its next date from [today] (yyyy-mm-dd) on, else its last one. Next ones first. */
+    fun events(all: List<Event>, q: String, today: String): List<Event> {
+        val (next, past) = all.filter { it.title.lowercase().contains(q) }.groupBy { it.title.trim().lowercase() }.values
+            .map { same -> same.filter { it.day >= today }.minByOrNull { it.start } ?: same.maxByOrNull { it.start }!! }
+            .partition { it.day >= today }
+        return next.sortedBy { it.start } + past.sortedByDescending { it.start }
+    }
 }
 
 /** Liliput's mini apps that gave way to the phone's own apps, and how Home swaps them out. */

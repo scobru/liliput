@@ -5,10 +5,12 @@
         <exclude domain="sharedpref" path="liliput_key.xml" />
         <exclude domain="sharedpref" path="orto_key.xml" />
         <exclude domain="sharedpref" path="viso_vault.xml" />
+        <exclude domain="sharedpref" path="freenet_backup.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="liliput_key.xml" />
         <exclude domain="sharedpref" path="orto_key.xml" />
         <exclude domain="sharedpref" path="viso_vault.xml" />
+        <exclude domain="sharedpref" path="freenet_backup.xml" />
     </device-transfer>
 </data-extraction-rules>
