@@ -104,4 +104,19 @@ class RatioLogicTest {
         assertFalse("liliput.phone" in resolved)
         assertFalse("liliput.ignore" in resolved)
     }
+
+    @Test fun iconFitFillsTheSquareWithTheVisiblePart() {
+        val n = IconFit.PROBE
+        fun icon(xs: IntRange, ys: IntRange, argb: Int = 0xFF000000.toInt()) =
+            IntArray(n * n) { if (it % n in xs && it / n in ys) argb else 0 }
+        // Already edge to edge: unchanged.
+        assertEquals(IconFit.Bounds(0, 0, 72), IconFit.fit(icon(0 until n, 0 until n), 72))
+        // Visible part in the middle half: drawn twice as big, still centered.
+        assertEquals(IconFit.Bounds(-36, -36, 144), IconFit.fit(icon(24 until 72, 24 until 72), 72))
+        // Tall and off center (a handset): height fills the square, width is centered.
+        assertEquals(IconFit.Bounds(0, -36, 144), IconFit.fit(icon(12 until 36, 24 until 72), 72))
+        // Tiny, empty or shadow-only icons are not blown up without limit.
+        assertEquals(288, IconFit.fit(icon(47..48, 47..48), 72).side)
+        assertEquals(IconFit.Bounds(0, 0, 72), IconFit.fit(icon(0 until n, 0 until n, 0x10000000), 72))
+    }
 }

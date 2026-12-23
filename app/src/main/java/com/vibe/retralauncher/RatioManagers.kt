@@ -309,7 +309,7 @@ object BadgeCounts {
 }
 
 object RatioAppTiles {
-    private val iconCache = android.util.LruCache<String, android.graphics.drawable.Drawable.ConstantState>(256)
+    private val iconCache = android.util.LruCache<String, android.graphics.Bitmap>(256)
 
     fun buildBadgePill(
         context: Context,
@@ -339,26 +339,37 @@ object RatioAppTiles {
         }
     }
 
+    /** Draws an icon without its transparent margin, so it is as big as the edge-to-edge [Glyphs]. */
+    private fun trimmedIcon(icon: android.graphics.drawable.Drawable, sizePx: Int): android.graphics.Bitmap {
+        fun draw(side: Int, bounds: IconFit.Bounds) =
+            android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888).also {
+                icon.setBounds(bounds.left, bounds.top, bounds.left + bounds.side, bounds.top + bounds.side)
+                icon.draw(android.graphics.Canvas(it))
+            }
+        val n = IconFit.PROBE
+        val probe = draw(n, IconFit.Bounds(0, 0, n))
+        val pixels = IntArray(n * n).also { probe.getPixels(it, 0, n, 0, 0, n, n) }
+        return draw(sizePx, IconFit.fit(pixels, sizePx))
+    }
+
     fun buildIconView(context: Context, app: AppInfo, p: ThemeManager.Palette, sizeDp: Int): View {
         val pm = context.packageManager
         val retro = ThemeManager.retro(context)
         val themed = ThemeManager.themedIcons(context)
-        val cached = if (retro) null else iconCache.get(app.pkg)?.newDrawable(context.resources)?.mutate()
-        val icon = if (retro) null else cached ?: runCatching { pm.getApplicationIcon(app.pkg) }.getOrNull()?.also { d ->
-            d.constantState?.let { iconCache.put(app.pkg, it) }
-        }
         val sizePx = Lcd.dp(context, sizeDp)
+        val key = "${app.pkg}|$themed|${p.fg}|$sizePx"
+        val icon = if (retro) null else iconCache.get(key) ?: runCatching {
+            val raw = pm.getApplicationIcon(app.pkg).mutate()
+            val mono = if (themed && Build.VERSION.SDK_INT >= 33) (raw as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome else null
+            val drawn = mono?.mutate()?.apply { setTint(p.fg) } ?: raw.apply {
+                if (themed) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            }
+            trimmedIcon(drawn, sizePx)
+        }.getOrNull()?.also { iconCache.put(key, it) }
         val view: View = if (icon != null) {
             ImageView(context).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if (themed) {
-                    val mono = if (Build.VERSION.SDK_INT >= 33) (icon as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome else null
-                    setImageDrawable(mono?.mutate()?.apply { setTint(p.fg) } ?: icon.mutate().apply {
-                        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                    })
-                } else {
-                    setImageDrawable(icon)
-                }
+                setImageBitmap(icon)
             }
         } else {
             GlyphView(context).apply {

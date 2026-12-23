@@ -226,6 +226,32 @@ object DockMath {
         if (pkg in list) remove(list, pkg) else add(list, pkg)
 }
 
+/** Where to draw an icon so that its visible part, not its transparent margin, fills a square. */
+object IconFit {
+    /** Side of the square test drawing that [fit] reads. */
+    const val PROBE = 96
+    private const val MIN_ALPHA = 32 // ignores soft shadows
+
+    data class Bounds(val left: Int, val top: Int, val side: Int)
+
+    /** [pixels] is the whole icon drawn at [PROBE] x [PROBE], as ARGB. */
+    fun fit(pixels: IntArray, sizePx: Int): Bounds {
+        val visible = pixels.indices.filter { pixels[it] ushr 24 >= MIN_ALPHA }
+        if (visible.isEmpty()) return Bounds(0, 0, sizePx)
+        val left = visible.minOf { it % PROBE }
+        val right = visible.maxOf { it % PROBE } + 1
+        val top = visible.first() / PROBE
+        val bottom = visible.last() / PROBE + 1
+        // A nearly empty icon is not blown up more than 4 times.
+        val scale = sizePx.toFloat() / maxOf(right - left, bottom - top, PROBE / 4)
+        return Bounds(
+            Math.round((sizePx - (left + right) * scale) / 2f),
+            Math.round((sizePx - (top + bottom) * scale) / 2f),
+            Math.round(PROBE * scale)
+        )
+    }
+}
+
 /** Pure badge count aggregation for launcher icons, dock, mini apps, and collapsed categories. */
 object BadgeMath {
     private val DIALER_PACKAGES = setOf(
