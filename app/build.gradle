@@ -34,7 +34,7 @@ android {
     }
 
     // lite: everything but the notification listener, which Play Protect blocks in sideloaded APKs.
-    // full: adds the Notifications mini app (src/full/AndroidManifest.xml declares the listener).
+    // full: adds Tree and Chats (src/full/AndroidManifest.xml declares the listener).
     flavorDimensions "edition"
     productFlavors {
         lite {

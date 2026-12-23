@@ -58,6 +58,10 @@ object SystemApps {
 
     /** The package of the phone's app that takes over the retired mini app [key], or null (Torch, Converter, Currency, Paint, Melody). */
     private fun replacement(c: Context, key: String): String? {
+        when (key) { // merged into another mini app
+            "liliput.insights" -> return "liliput.wellbeing"
+            "liliput.days" -> return "liliput.calendar"
+        }
         fun main(category: String) = Intent(Intent.ACTION_MAIN).addCategory(category)
         val intent = when (key) {
             "liliput.phone" -> Intent(Intent.ACTION_DIAL)
@@ -72,15 +76,15 @@ object SystemApps {
         return pkg?.takeIf { it != "android" && it != c.packageName } // "android": no default yet, only the chooser
     }
 
-    /** Once per install and per batch of retired apps (v2: Paint, Melody): Home pages and the dock lose the retired mini apps, the phone's own apps take their place. */
+    /** Once per install and per batch of retired apps (v3: Liliput Run, Insights, Notifications, Days): Home pages and the dock lose the retired mini apps, the phone's own apps take their place. */
     fun migrate(c: Context) {
         val prefs = c.getSharedPreferences("system_apps", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("retired_v2", false)) return
+        if (prefs.getBoolean("retired_v3", false)) return
         val swap = { k: String -> replacement(c, k) }
         val pages = ThemeManager.pages(c)
         if (pages.flatten().any { it in RetiredMath.KEYS }) ThemeManager.savePages(c, RetiredMath.swapPages(pages, swap))
         val dock = RatioPrefs.dockPackages(c)
         if (dock.any { it in RetiredMath.KEYS }) RatioPrefs.saveDockPackages(c, RetiredMath.swapPages(listOf(dock), swap).first())
-        prefs.edit().putBoolean("retired_v2", true).apply()
+        prefs.edit().putBoolean("retired_v3", true).apply()
     }
 }

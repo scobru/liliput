@@ -8,14 +8,13 @@ import org.junit.Test
 
 class MiniLogicTest {
     @Test fun days() {
-        val today = Triple(2026, 12, 14)
-        assertEquals(11L, DaysMath.daysFrom(today, Triple(2026, 12, 25), false))
-        assertEquals(-347L, DaysMath.daysFrom(today, Triple(2026, 1, 1), false))
-        assertEquals(81L, DaysMath.daysFrom(today, Triple(1990, 3, 5), true))
-        assertEquals(0L, DaysMath.daysFrom(today, Triple(1990, 12, 14), true))
         assertEquals(Triple(2028, 2, 29), DaysMath.parse("2028-02-29"))
         assertNull(DaysMath.parse("2028-13-01"))
         assertNull(DaysMath.parse("tomorrow"))
+        assertEquals("1990-03-05", DaysMath.day("1990-3-5"))
+        assertNull(DaysMath.day("2026-02-30"))
+        assertEquals("YEARLY", DaysMath.yearly("1990-03-05"))
+        assertEquals("YEARLY;BYMONTH=2;BYMONTHDAY=-1", DaysMath.yearly("1988-02-29"))
     }
 }
 
@@ -614,29 +613,6 @@ class RadicaCacheMathTest {
     }
 }
 
-class RunnerMathTest {
-    @Test fun jumpStepAndOverlap() {
-        val (y1, vy1, landed1) = RunnerMath.stepJump(0f, RunnerMath.JUMP_VELOCITY, 0.1f)
-        assertTrue(y1 > 0f)
-        assertTrue(vy1 < RunnerMath.JUMP_VELOCITY)
-        assertEquals(false, landed1)
-
-        val (y2, vy2, landed2) = RunnerMath.stepJump(5f, -500f, 0.1f)
-        assertEquals(0f, y2)
-        assertEquals(0f, vy2)
-        assertEquals(true, landed2)
-
-        assertTrue(RunnerMath.speedForScore(500) > RunnerMath.speedForScore(0))
-        assertEquals(RunnerMath.MAX_SPEED, RunnerMath.speedForScore(5000))
-
-        val player = RunnerMath.Box(10f, 0f, 30f, 40f)
-        val pipe = RunnerMath.Box(25f, 0f, 20f, 35f)
-        val high = RunnerMath.Box(25f, 60f, 20f, 20f)
-        assertTrue(RunnerMath.overlaps(player, pipe, inset = 4f))
-        assertEquals(false, RunnerMath.overlaps(player, high, inset = 4f))
-    }
-}
-
 class PaintMathTest {
     @Test fun decodesOldDrawingsEvenWhenShortOrDamaged() {
         val pixels = PaintMath.decode("0123x")
@@ -653,6 +629,14 @@ class RetiredMathTest {
         assertEquals(
             listOf(listOf("w:strip", "liliput.notes"), listOf("com.clock", "com.dialer")),
             RetiredMath.swapPages(pages) { phone[it] },
+        )
+    }
+
+    @Test fun mergedAppsBecomeTheOneThatTookThem() {
+        val into = mapOf("liliput.insights" to "liliput.wellbeing", "liliput.days" to "liliput.calendar")
+        assertEquals(
+            listOf(listOf("liliput.wellbeing", "liliput.calendar")),
+            RetiredMath.swapPages(listOf(listOf("liliput.insights", "liliput.days", "liliput.calendar", "liliput.liliput run", "liliput.notifications"))) { into[it] },
         )
     }
 }

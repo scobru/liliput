@@ -156,7 +156,6 @@ class SettingsActivity : LcdScreen() {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), t("Choose launcher")))
             }
         })
-        phone.addView(Lcd.row(this, p, t("Insights"), ">") { startActivity(Intent(this, InsightsActivity::class.java)) })
         phone.addView(Lcd.row(this, p, t("Wellbeing & Detox"), ">") { startActivity(Intent(this, WellbeingActivity::class.java)) })
         phone.addView(Lcd.row(this, p, t("Permissions"), ">") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))

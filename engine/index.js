@@ -7,7 +7,6 @@ import { list as ortoList, put as ortoPut, fromPersona as ortoFromPersona, serve
 import { newSecret, publicOf, fromVisoSeed, visoStart, visoFinish } from "./identity.js";
 import { conversations, messages, send, edit, remove, clear, forget } from "./messages.js";
 import { saveBackup, loadBackup } from "./backup.js";
-import { runnerLeaderboard, runnerSubmitScore } from "./runner.js";
 import { callWatch, callUnwatch, callStart, callAnswer, callHangup, callSetMuted, callSetCameraOff, callSwitchCamera, callState } from "./calls.js";
 
 /** Downloads into the file Kotlin opened as `path`; write() answers false when it can take no more. */
@@ -20,7 +19,6 @@ const ortoDownload = (id, meta, path) => ortoRead(id, meta, (bytes) => {
 const methods = {
   feed: getFeed, resolveHandle, publish, globalFeed, ortoList, ortoPut, ortoFromPersona, ortoServerLogin, ortoBlogInfo, ortoListPosts, ortoPutPost, ortoReadBlog, ortoUpload, ortoDownload, ortoTransferProgress, ortoTransferStop, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
   conversations, messages, send, edit, remove, clear, forget, saveBackup, loadBackup,
-  runnerLeaderboard, runnerSubmitScore,
   callWatch, callUnwatch, callStart, callAnswer, callHangup, callSetMuted, callSetCameraOff, callSwitchCamera, callState,
 };
 

@@ -61,7 +61,6 @@ class MainActivity : Activity() {
         RatioMedia.addListener(mediaListener)
         ratioHome!!.render(apps)
         loadApps()
-        Steps.start(this)
         handler.post(clockRunnable)
     }
 
@@ -69,13 +68,11 @@ class MainActivity : Activity() {
         super.onPause()
         BadgeCounts.removeListener(badgeListener)
         RatioMedia.removeListener(mediaListener)
-        Steps.stop(this)
         handler.removeCallbacks(clockRunnable)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == LcdHome.REQ_STEPS) Steps.start(this)
         ratioHome?.render()
     }
 

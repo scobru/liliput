@@ -26,20 +26,6 @@ object Glyphs {
             "....####....",
             "............"
         ),
-        "bell" to arrayOf(
-            ".....##.....",
-            "....####....",
-            "...######...",
-            "..########..",
-            "..########..",
-            "..########..",
-            "..########..",
-            ".##########.",
-            "############",
-            "............",
-            ".....##.....",
-            "............"
-        ),
         "phone" to arrayOf(
             "............",
             ".##########.",
@@ -334,20 +320,6 @@ object Glyphs {
             "...######...",
             "............"
         ),
-        "days" to arrayOf(
-            ".#..........",
-            ".########...",
-            ".#########..",
-            ".##########.",
-            ".#########..",
-            ".########...",
-            ".#..........",
-            ".#..........",
-            ".#..........",
-            ".#..........",
-            "###.........",
-            "............"
-        ),
         "insights" to arrayOf(
             "............",
             ".###....###.",
@@ -446,20 +418,6 @@ object Glyphs {
             "..###..###..",
             "...######..."
         ),
-        "runner" to arrayOf(
-            "....####....",
-            "....#..#....",
-            "....####....",
-            ".....##.....",
-            "..########..",
-            ".#..####..#.",
-            "....####....",
-            "....#..#....",
-            "...##..##...",
-            "..##....#...",
-            "............",
-            "############"
-        ),
         "app" to arrayOf(
             "............",
             ".####..####.",
@@ -481,10 +439,8 @@ object Glyphs {
         "calls" to listOf("liliput.calls"),
         "checklist" to listOf("liliput.checklist"),
         "habits" to listOf("liliput.habits"),
-        "days" to listOf("liliput.days"),
-        "insights" to listOf("liliput.insights"),
+        "insights" to listOf("liliput.wellbeing"),
         "freenet" to listOf("liliput.freenet"),
-        "runner" to listOf("liliput.liliput run"),
         "browser" to listOf("liliput.web"),
         "radica" to listOf("liliput.radica"),
         "orto" to listOf("liliput.orto"),
@@ -492,7 +448,6 @@ object Glyphs {
         "viso" to listOf("liliput.viso"),
         "radio" to listOf("liliput.radio"),
         "torch" to listOf("flashlight", "torch"),
-        "bell" to listOf("liliput.notifications"),
         "chats" to listOf("liliput.chats"),
         "music" to listOf("music", "spotify", "podcast", "radio", "soundcloud", "deezer"),
         "video" to listOf("youtube", "video", "netflix", "twitch", "vlc"),

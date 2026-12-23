@@ -771,7 +771,12 @@ class RatioTreeView(private val activity: Activity) : LinearLayout(activity) {
             }
         }
 
-        val notifications = NotifyService.list(activity).take(15)
+        val notifications = NotifyService.list(activity)
+        val clear = activity.t("Clear all")
+        content.addView(Lcd.keyRow(activity, p, listOf(clear, if (NotifyService.dndOn()) activity.t("Do not disturb: on") else activity.t("Do not disturb: off")), 13f) { key ->
+            if (key == clear) NotifyService.clearAll() else NotifyService.setDnd(!NotifyService.dndOn())
+            postDelayed({ refresh() }, 300)
+        })
         if (notifications.isNotEmpty()) {
             content.addView(Lcd.sectionLabel(activity, p, "Notifications").apply {
                 setPadding(0, Lcd.dp(activity, 12), 0, Lcd.dp(activity, 8))
@@ -780,9 +785,7 @@ class RatioTreeView(private val activity: Activity) : LinearLayout(activity) {
                 val extras = sbn.notification.extras
                 val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
                 val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-                val appLabel = runCatching {
-                    activity.packageManager.getApplicationLabel(activity.packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
-                }.getOrDefault(sbn.packageName)
+                val appLabel = labelOf(sbn.packageName)
 
                 val card = LinearLayout(activity).apply {
                     orientation = VERTICAL
@@ -791,10 +794,14 @@ class RatioTreeView(private val activity: Activity) : LinearLayout(activity) {
                     setOnClickListener {
                         val ok = NotifyService.launch(activity, sbn.notification.contentIntent)
                         if (!ok) activity.packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { Calls.open(activity, it) }
+                        if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) NotifyService.dismiss(sbn.key)
                     }
                     setOnLongClickListener {
-                        NotifyService.dismiss(sbn.key)
-                        postDelayed({ refresh() }, 250)
+                        AlertDialog.Builder(activity).setTitle(appLabel)
+                            .setItems(arrayOf(activity.t("Dismiss"), activity.t("Mute {0}", appLabel))) { _, i ->
+                                if (i == 0) NotifyService.dismiss(sbn.key) else NotifyService.toggleMute(activity, sbn.packageName)
+                                postDelayed({ refresh() }, 250)
+                            }.show()
                         true
                     }
                 }
@@ -839,7 +846,21 @@ class RatioTreeView(private val activity: Activity) : LinearLayout(activity) {
                 setPadding(0, Lcd.dp(activity, 24), 0, 0)
             })
         }
+
+        val muted = NotifyService.muted(activity)
+        if (muted.isNotEmpty()) {
+            val box = Lcd.box(activity, p, activity.t("Muted apps"))
+            muted.sortedBy { labelOf(it).lowercase() }.forEach { pkg ->
+                box.addView(Lcd.row(activity, p, labelOf(pkg).take(24), activity.t("unmute >")) { NotifyService.toggleMute(activity, pkg); refresh() })
+            }
+            box.addView(Lcd.text(activity, activity.t("Their notifications are removed as they arrive"), 13f, p.dim))
+            content.addView(box)
+        }
     }
+
+    private fun labelOf(pkg: String): String = runCatching {
+        activity.packageManager.getApplicationLabel(activity.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
 }
 
 /** Modern Blloc Ratio home controller: hosts Tree <-> Root <-> Tiles and the floating dock. */
@@ -1176,7 +1197,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         box.setOnClickListener {
             Sounds.key(activity)
             if (!hasPerm) UsageHelper.requestPermission(activity)
-            else activity.startActivity(Intent(activity, InsightsActivity::class.java))
+            else activity.startActivity(Intent(activity, WellbeingActivity::class.java))
         }
         box.setOnLongClickListener {
             Sounds.key(activity)
@@ -1379,7 +1400,7 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         todayEvents().forEach { (t, title) -> addRow("$t  $title", ">") { open(CalendarActivity::class.java) } }
         if (!calendarAllowed()) {
             addRow("Show calendar events", "allow >") {
-                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), LcdHome.REQ_CALENDAR)
+                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
             }
         }
         val alarm = (activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
@@ -1389,14 +1410,14 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }
         if (NotifyService.enabled(activity)) {
             val n = NotifyService.list(activity).size
-            if (n > 0) addRow(if (n == 1) "1 notification" else "$n notifications", ">") { open(NotificationsActivity::class.java) }
+            if (n > 0) addRow(if (n == 1) "1 notification" else "$n notifications", ">") { pager?.snapToPage(0, animate = true) }
         }
         if (Focus.guarded(activity).isNotEmpty()) {
             val ms = Focus.streak(activity)
             addRow("Focus Lv${FocusMath.level(ms)} · ${FocusMath.duration(ms)}", ">") { open(FocusAppsActivity::class.java) }
         }
         habitsSummary()?.let { addRow(it, ">") { open(HabitsActivity::class.java) } }
-        nextDays()?.let { addRow(it, ">") { open(DaysActivity::class.java) } }
+        oldDays()?.let { addRow(it, ">") { open(CalendarActivity::class.java) } }
         if (items == 0) {
             box.addView(TextView(activity).apply {
                 text = "Nothing planned today"
@@ -1786,24 +1807,14 @@ class RatioHome(private val activity: Activity, private val root: LinearLayout) 
         }.getOrNull()
     }
 
-    private fun nextDays(): String? {
+    /** Dates of the retired Days app that still wait to be moved to the calendar. */
+    private fun oldDays(): String? {
         val raw = activity.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getString("days", null) ?: return null
-        return runCatching {
-            val a = JSONArray(raw)
-            if (a.length() == 0) return null
-            val today = DaysMath.today()
-            val list = (0 until a.length()).mapNotNull { i ->
-                val o = a.getJSONObject(i)
-                val target = DaysMath.parse(o.getString("date")) ?: return@mapNotNull null
-                val d = DaysMath.daysFrom(today, target, o.optBoolean("yearly", false))
-                if (d >= 0) d to o.getString("name") else null
-            }.sortedBy { it.first }
-            val (d, name) = list.firstOrNull() ?: return null
-            when (d) {
-                0L -> "${name.take(18)}: today"
-                1L -> "${name.take(18)}: tomorrow"
-                else -> "${name.take(18)}: in ${d}d"
-            }
-        }.getOrNull()
+        val n = runCatching { JSONArray(raw).length() }.getOrDefault(0)
+        return if (n > 0) activity.t("Dates to move to Calendar: {0}", n) else null
+    }
+
+    private companion object {
+        const val REQ_CALENDAR = 1
     }
 }

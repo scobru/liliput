@@ -5,7 +5,7 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** Day counting for the Days app, in whole calendar days (UTC, so no DST drift). */
+/** Dates kept by the retired Days app, on their way to the calendar. */
 object DaysMath {
     /** Parses yyyy-mm-dd into (year, month, day), or null. */
     fun parse(s: String): Triple<Int, Int, Int>? {
@@ -15,25 +15,11 @@ object DaysMath {
         return Triple(y.toInt(), mo.toInt(), d.toInt())
     }
 
-    fun today(): Triple<Int, Int, Int> {
-        val c = Calendar.getInstance()
-        return Triple(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-    }
+    /** The day as yyyy-mm-dd, or null when the calendar has no such day (2026-02-30). */
+    fun day(s: String): String? = parse(s)?.let { (y, m, d) -> "%04d-%02d-%02d".format(Locale.US, y, m, d) }?.takeIf { OrtoMath.start(it, "") != null }
 
-    /** Positive: days until target. Negative: days since. Yearly targets roll to the next occurrence. */
-    fun daysFrom(today: Triple<Int, Int, Int>, target: Triple<Int, Int, Int>, yearly: Boolean): Long {
-        val t = epochDay(today)
-        if (!yearly) return epochDay(target) - t
-        val thisYear = epochDay(Triple(today.first, target.second, target.third))
-        return if (thisYear >= t) thisYear - t else epochDay(Triple(today.first + 1, target.second, target.third)) - t
-    }
-
-    private fun epochDay(d: Triple<Int, Int, Int>): Long {
-        val c = GregorianCalendar(TimeZone.getTimeZone("UTC"))
-        c.clear()
-        c.set(d.first, d.second - 1, d.third)
-        return Math.floorDiv(c.timeInMillis, 86_400_000L)
-    }
+    /** Repeat rule of a yearly date; 29 February falls on the last day of February in other years. */
+    fun yearly(day: String): String = if (day.endsWith("-02-29")) "YEARLY;BYMONTH=2;BYMONTHDAY=-1" else "YEARLY"
 }
 
 /** Screen-time tally from usage events (resume = 1, pause = 2), split into equal buckets. */
@@ -168,6 +154,7 @@ object RetiredMath {
         "liliput.phone", "liliput.contacts", "liliput.clock", "liliput.timer", "liliput.torch",
         "liliput.calculator", "liliput.converter", "liliput.currency", "liliput.music", "liliput.gallery",
         "liliput.paint", "liliput.melody",
+        "liliput.liliput run", "liliput.insights", "liliput.notifications", "liliput.days",
     )
 
     /** Each retired key becomes its [replacement] where it stood, unless that app is already on a page; else it goes. */
@@ -271,10 +258,8 @@ object OrtoMath {
         GregorianCalendar(tz).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 }
 
-/** Home pages: each page an ordered list of items, an app key or a widget id ("w:..."); every item is on one page at most. */
+/** Home pages: each page an ordered list of items, an app key (the old Home also had widget ids, "w:..."); every item is on one page at most. */
 object PageMath {
-    val WIDGETS = listOf("w:strip", "w:today", "w:weather")
-
     fun isWidget(item: String) = item.startsWith("w:")
 
     /** Apps on all pages, page by page. */
@@ -845,42 +830,6 @@ object RadicaCacheMath {
             .sortedBy { it.value }
             .take(timestampsByKey.size - maxEntries)
             .map { it.key }
-    }
-}
-
-/** Pure physics, difficulty scaling and collision helpers for the Liliput Run endless runner. */
-object RunnerMath {
-    const val GRAVITY = -1900f
-    const val JUMP_VELOCITY = 800f
-    const val DOUBLE_JUMP_VELOCITY = 720f
-    const val FAST_FALL_VELOCITY = -900f
-    const val BASE_SPEED = 225f
-    const val MAX_SPEED = 520f
-
-    enum class ObstacleKind { PIPE, SPIKES, BLOCK, FLYER }
-
-    data class Box(val x: Float, val y: Float, val w: Float, val h: Float)
-
-    fun speedForScore(score: Int): Float =
-        (BASE_SPEED + score * 0.26f).coerceAtMost(MAX_SPEED)
-
-    /** Advances vertical position/velocity; [y] is height above ground (>= 0). Returns (nextY, nextVy, landed). */
-    fun stepJump(y: Float, vy: Float, dt: Float, gravity: Float = GRAVITY): Triple<Float, Float, Boolean> {
-        val nextVy = vy + gravity * dt
-        val nextY = y + nextVy * dt
-        return if (nextY <= 0f) Triple(0f, 0f, true) else Triple(nextY, nextVy, false)
-    }
-
-    /** Mario-style variable jump: releasing touch early trims upward velocity. */
-    fun cutJump(vy: Float): Float = if (vy > 220f) vy * 0.55f else vy
-
-    fun overlaps(a: Box, b: Box, inset: Float = 0f): Boolean {
-        val al = a.x + inset
-        val ar = a.x + a.w - inset
-        val ab = a.y + inset
-        val at = a.y + a.h - inset
-        if (al >= ar || ab >= at) return false
-        return al < b.x + b.w && ar > b.x && ab < b.y + b.h && at > b.y
     }
 }
 

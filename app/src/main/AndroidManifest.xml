@@ -11,7 +11,6 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -119,18 +118,9 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".DaysActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".RadioActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".NotificationsActivity"
-            android:exported="false" />
 
         <activity
             android:name=".ChatsActivity"
@@ -206,11 +196,6 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".InsightsActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".FocusActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -238,11 +223,6 @@
         <activity
             android:name=".RootWidgetsActivity"
             android:exported="false" />
-
-        <activity
-            android:name=".LiliputRunActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
 
         <!-- Liliput's call node (libp2p-rtc's rtc-node), in its own process: the library runs once per process -->
         <service

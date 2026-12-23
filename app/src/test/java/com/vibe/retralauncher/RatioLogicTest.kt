@@ -86,7 +86,6 @@ class RatioLogicTest {
                 "com.example.mail" to 1,
                 "liliput.ignore" to 9
             ),
-            totalNotifs = 6,
             unreadChatsByPkg = mapOf(
                 "com.whatsapp" to 5, // muted app: unread chats > active notifs
                 "org.telegram.messenger" to 1
@@ -98,7 +97,6 @@ class RatioLogicTest {
         assertEquals(5, resolved["com.whatsapp"])
         assertEquals(1, resolved["org.telegram.messenger"])
         assertEquals(1, resolved["com.example.mail"])
-        assertEquals(6, resolved["liliput.notifications"])
         assertEquals(6, resolved["liliput.chats"])
         assertEquals(2, resolved["liliput.messages"])
         assertEquals(1, resolved["liliput.calls"])

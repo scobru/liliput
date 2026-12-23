@@ -3,10 +3,6 @@ package com.vibe.retralauncher
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,13 +13,11 @@ import org.json.JSONObject
 /** Built-in mini apps, listed alongside installed apps. */
 object MiniApps {
     val all: List<Pair<String, Class<out Activity>>> = listOf(
-        "Notifications" to NotificationsActivity::class.java,
         "Chats" to ChatsActivity::class.java,
         "Notes" to NotesActivity::class.java,
         "Checklist" to ChecklistActivity::class.java,
         "Habits" to HabitsActivity::class.java,
         "Calendar" to CalendarActivity::class.java,
-        "Days" to DaysActivity::class.java,
         "Radio" to RadioActivity::class.java,
         "Freenet" to FreenetActivity::class.java,
         "Radica" to RadicaActivity::class.java,
@@ -33,9 +27,8 @@ object MiniApps {
         "Secrets" to SecretsActivity::class.java,
         "Viso" to VisoActivity::class.java,
         "Web" to WebActivity::class.java,
-        "Insights" to InsightsActivity::class.java,
-        "Liliput Run" to LiliputRunActivity::class.java
-    ).filter { BuildConfig.NOTIFICATIONS || (it.second != NotificationsActivity::class.java && it.second != ChatsActivity::class.java) }
+        "Wellbeing" to WellbeingActivity::class.java,
+    ).filter { BuildConfig.NOTIFICATIONS || it.second != ChatsActivity::class.java }
 
     fun packages(): List<String> = all.map { "liliput." + it.first.lowercase() }
 
@@ -448,64 +441,5 @@ class HabitsActivity : LcdScreen() {
 
     companion object {
         private const val DELETED_KEY = "habits_deleted_souls"
-    }
-}
-
-/** Days: how many days to a date, or since one. Yearly dates roll over. */
-class DaysActivity : LcdScreen() {
-    override val screenTitle = "Days"
-
-    override fun build() {
-        val entries = load("days")
-        val today = DaysMath.today()
-        val box = Lcd.box(this, p, t("Days"))
-        entries.objects().forEachIndexed { i, e ->
-            val date = DaysMath.parse(e.getString("date")) ?: return@forEachIndexed
-            val n = DaysMath.daysFrom(today, date, e.optBoolean("yearly"))
-            val text = when {
-                n > 0 -> t("{0} days to {1}", n, e.getString("name"))
-                n < 0 -> t("{0} days since {1}", -n, e.getString("name"))
-                else -> t("Today: {0}", e.getString("name"))
-            }
-            box.addView(Lcd.row(this, p, text, if (e.optBoolean("yearly")) t("yearly") else "").apply {
-                setOnLongClickListener {
-                    Lcd.confirm(this@DaysActivity, t("Delete \"{0}\"?", e.getString("name"))) {
-                        entries.remove(i); save("days", entries); render()
-                    }
-                    true
-                }
-            })
-        }
-        add(box)
-
-        val form = Lcd.box(this, p, t("Add"))
-        val name = Lcd.input(this, p, t("Lisbon, Mom's birthday, I quit…"))
-        val date = Lcd.input(this, p, t("yyyy-mm-dd")).apply {
-            inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_DATE
-        }
-        var yearly = false
-        form.addView(name)
-        form.addView(date, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = Lcd.dp(this@DaysActivity, 6) })
-        lateinit var yearlyRow: LinearLayout
-        yearlyRow = Lcd.row(this, p, "[ ] ${t("Every year")}", "") {
-            yearly = !yearly
-            (yearlyRow.getChildAt(0) as LcdTextView).setText((if (yearly) "[x]" else "[ ]") + " " + t("Every year"))
-        }
-        form.addView(yearlyRow)
-        form.addView(Lcd.keyRow(this, p, listOf(t("Add"))) {
-            val n = name.text.toString().trim()
-            val d = date.text.toString().trim()
-            when {
-                n.isEmpty() -> Toast.makeText(this, t("Give it a name"), Toast.LENGTH_SHORT).show()
-                DaysMath.parse(d) == null -> Toast.makeText(this, t("Date as yyyy-mm-dd"), Toast.LENGTH_SHORT).show()
-                else -> {
-                    entries.put(JSONObject().put("name", n).put("date", d).put("yearly", yearly))
-                    save("days", entries); render()
-                }
-            }
-        })
-        add(form)
-        add(Lcd.text(this, t("Long-press an entry to delete it"), 13f, p.dim))
     }
 }
