@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { gcm } from "@noble/ciphers/aes.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { blogContext, blogInfo, context, deriveKeys, fromPersona, list, listPosts, parseBlogKey, put, putPost, serverLogin, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, signedBlogDelta, signedDelta, toBase58, unseal, upload, ORTO_PATH } from "./orto.js";
+import { blogContext, blogInfo, context, deriveKeys, download, fromPersona, list, listPosts, parseBlogKey, put, putPost, serverLogin, PUBLIC_BLOG_SALT, publicPostsOf, recordMsg, recordsOf, seal, sealChunk, signedBlogDelta, signedDelta, toBase58, unseal, upload, ORTO_PATH } from "./orto.js";
 import { publicOf } from "./identity.js";
 
 // Checked once against Orto's own web/orto.js (deriveKeys, encrypt/decrypt, login + _vaultStart + _vaultFlush).
@@ -179,5 +179,24 @@ test("orto: a video goes to a server in Orto's encrypted pieces, survives a lost
   maxUpload = 1 << 20;
   await assert.rejects(upload(id, { url: "/file", name: "v.mp4", type: "video/mp4", size }), /^Error: Too big: 1 MB/);
   assert.equal(index.length, 1); // nothing half sent is listed
+  delete globalThis.fetch;
+});
+
+test("orto: downloads give the file back, from Orto's pieces and from its older single blob, and refuse a tampered one", async () => {
+  const id = { server: "https://orto.example", name: "me", key: "44".repeat(32), auth: "a", token: "t" }, { key } = context(id);
+  const file = new Uint8Array((1 << 20) + 9).map((_, i) => i * 5), nonce = new Uint8Array(16).fill(3);
+  const pieces = [sealChunk(key, file.subarray(0, 1 << 20), nonce, 0, 2), sealChunk(key, file.subarray(1 << 20), nonce, 1, 2)];
+  let stored = Buffer.concat(pieces);
+  globalThis.fetch = async (_, { headers }) => {
+    const r = /^bytes=(\d+)-(\d+)$/.exec(headers.range ?? "");
+    return new Response(r ? stored.subarray(+r[1], +r[2] + 1) : stored);
+  };
+  const read = async (meta) => { const out = []; await download(id, meta, (b) => out.push(Buffer.from(b))); return Buffer.concat(out); };
+  const meta = { id: "f", size: file.length, encrypted: true, chunked: { size: 1 << 20, n: 2, nonce: Buffer.from(nonce).toString("base64") } };
+  assert.ok((await read(meta)).equals(Buffer.from(file)));
+  stored = Buffer.concat([pieces[0], pieces[0]]); // a piece in the wrong place
+  await assert.rejects(read(meta));
+  stored = Buffer.from(seal(key, Buffer.from(file).toString("base64")));
+  assert.ok((await read({ id: "f", size: file.length, encrypted: true })).equals(Buffer.from(file)));
   delete globalThis.fetch;
 });

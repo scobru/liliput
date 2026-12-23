@@ -34,6 +34,13 @@ class LiliputEngine(private val context: Context) : RpcCaller {
         fun done(id: Int, json: String, err: String) = main.post {
             pending.remove(id)?.invoke(if (err.isEmpty()) Result.success(json) else Result.failure(Exception(err)))
         }
+
+        /** The next bytes of a download, for the file open as [path] (see [openOutput]). */
+        @JavascriptInterface
+        fun write(path: String, b64: String): Boolean {
+            val out = outputs[path] ?: return false
+            return runCatching { out.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT)) }.isSuccess
+        }
     }
 
     // The only page this WebView loads is the one below: it exposes the bridge to our own script and nothing else.
@@ -142,6 +149,12 @@ class LiliputEngine(private val context: Context) : RpcCaller {
         /** Lets the engine fetch [uri] at the returned path, until [unshareFile]. */
         fun shareFile(uri: android.net.Uri): String = "$DIR/file/${++nextFile}".also { files[it] = uri }
         fun unshareFile(path: String) { files.remove(path) }
+
+        private val outputs = java.util.concurrent.ConcurrentHashMap<String, java.io.OutputStream>()
+
+        /** Lets the engine write to [out] under the returned path, until [closeOutput]. */
+        fun openOutput(out: java.io.OutputStream): String = "out/${++nextFile}".also { outputs[it] = out }
+        fun closeOutput(path: String) = runCatching { outputs.remove(path)?.close() }.isSuccess
 
         private const val IDLE_DESTROY_MS = 5 * 60_000L
         private val mainHandler = Handler(Looper.getMainLooper())
