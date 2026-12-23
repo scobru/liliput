@@ -31,11 +31,11 @@ class PhoneBook(private val resolver: ContentResolver) {
     /** Every contact, or only [only]. Throws when a read fails, so that a failed read never looks like deleted contacts. */
     fun read(only: Long? = null): List<PhoneContact> {
         val raws = mutableMapOf<Long, Raw>()
-        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.CONTACT_ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME,
-            RawContacts.RAW_CONTACT_IS_READ_ONLY), "${RawContacts.DELETED} = 0" + where(only, RawContacts.CONTACT_ID), null, null)!!.use { c ->
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.CONTACT_ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME),
+            "${RawContacts.DELETED} = 0" + where(only, RawContacts.CONTACT_ID), null, null)!!.use { c ->
             while (c.moveToNext()) {
                 val type = c.getString(2).orEmpty()
-                raws[c.getLong(0)] = Raw(c.getLong(1), type + "|" + c.getString(3).orEmpty(), c.getInt(4) == 1 || NOT_OURS.containsMatchIn(type))
+                raws[c.getLong(0)] = Raw(c.getLong(1), type + "|" + c.getString(3).orEmpty(), NOT_OURS.containsMatchIn(type))
             }
         }
         if (only == null) accounts = raws.mapValues { it.value.account }
@@ -238,7 +238,7 @@ class ContactsActivity : LcdScreen() {
         Net.async(work) { r ->
             if (isDestroyed) return@async
             busy = null
-            r.onSuccess(ok).onFailure { error = t("Could not read the phone's contacts") }
+            r.onSuccess(ok).onFailure { error = t("Could not read the phone's contacts") + ": " + it.message }
             render()
         }
     }
