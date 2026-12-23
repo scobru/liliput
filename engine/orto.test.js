@@ -85,6 +85,14 @@ test("orto: secrets round-trip as Orto writes them, on Freenet and on a server, 
   delete globalThis.fetch;
 });
 
+test("orto: contacts are written under Orto's soul prefix and read back", () => {
+  const ctx = context({ secret });
+  const value = { name: "Ada", phones: ["+39 333 1234567"], emails: [], org: "", notes: "", tags: ["work"], pub: "", addedAt: 1, trash: false };
+  const { delta, souls } = signedDelta(ctx, "contacts", [{ value }], 1765000000000);
+  assert.ok(souls[0].startsWith("ct-"));
+  assert.deepEqual(recordsOf(ctx, delta, "contacts"), [{ ...value, soul: souls[0], updatedAt: 1765000000000 }]);
+});
+
 test("orto: public blog params, Base58 key parsing, and signed post round-trip", () => {
   const personaSk = "22".repeat(32);
   const id = fromPersona(personaSk);

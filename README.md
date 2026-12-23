@@ -173,6 +173,14 @@ while it uploads. An Orto server sets its own limits (by default 200 MB a file,
 recovery pieces, and stays only as long as the network keeps it: do not make it
 your only copy.
 
+**Sync phone contacts** (in Orto) does the same for the phone's address book and
+Orto's Contacts: name, numbers, emails, organisation and notes. The first time it
+joins contacts with the same name and a number or email in common, and copies the
+rest; afterwards edits and deletions follow on both sides. It lists what will
+change and asks before it does. New contacts go to the account that holds most of
+the phone's contacts. SIM contacts and those only in a messaging app are copied
+to Orto but never changed.
+
 **Secrets** is Orto's Secrets with the same account (connect it in Orto). It
 asks for the phone's screen lock each time you come back to it (if the phone
 has one), needs the Freenet node or the Orto server to be reachable, and keeps
@@ -195,7 +203,7 @@ Orto.
 All optional, asked when you use the feature: calendar (TODAY events, Calendar),
 physical activity (steps), usage access (Insights, granted in system
 settings), notification access (Notifications), contacts and phone calls
-(contact search in Tiles), notifications (Radio, Calls, Focus), microphone and
+(contact search in Tiles, contacts sync with Orto), notifications (Radio, Calls, Focus), microphone and
 camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
 install apps (in-app updates; Freenet
 Node install, allowed by you in system settings).
