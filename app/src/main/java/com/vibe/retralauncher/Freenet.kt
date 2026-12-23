@@ -74,40 +74,6 @@ class FreenetActivity : LcdScreen() {
         override fun run() { probe(); tick.postDelayed(this, 3000) }
     }
 
-    companion object {
-        /** Starter list: Radica, plus well-known Freenet dApps. */
-        val defaults = listOf(
-            "Radica" to "Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw",
-            "River Chat" to "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv",
-            "Freenet Mail" to "122f6AR7PyF8d8mhczuNQM4xrLtBf5t8g2iB7PEVT7KC",
-            "Fora" to "BvbQPohf6micoP1CBneuhNoZUBMToy6UqW4AzodyaLMW",
-            "FreePinion" to "9ji1n5Pnuhje4k4GtsyW33tMp4CGGkhLAM6KCPCAQVrY",
-            "Delta" to "EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr",
-            "Atlas" to "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9",
-            "Ghostkey Vault" to "DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N",
-            "Contracts Radar" to "5cdjJ85tJ7VGrLbHEvofxtyrAowsTyXuj4UZ7ZjQ2QnL",
-            // scobru dApps and the Radica ecosystem (radica/ui/src/ecosystem.ts, scobru.github.io/links)
-            "Orto" to "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ",
-            "Viso" to "GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac",
-            "FreeTunes" to "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev",
-            "FreePolls" to "9x8dZTsykTPC8n8LxDgwdvAocnqGaw8VVWutdjFggE2a",
-            "FreeNames" to "CDC7PTxNxfaNnJ3RJs8UrNHTScpT2NTujhvUiwirVejE",
-            "FreeHole" to "6d7GS576m4QBnsHh6fjdYYJfBZbCkR1W7Cu2xaqa78sp",
-            "Freetree" to "4SC5QCzLzKWH9BSFFybivTynfBRkPw3PtXwegjXbPm8x",
-            "Fisherman's Horizon" to "GyMDcXWozt4JNAz7mwPSpt9hjNyvijQRe4JhXzPAXPWm",
-            "Folio" to "pzYToSx8kK9xZmc1a5A4nvwy1npgcMMedA4xj7cLaqK",
-            "Aula" to "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes",
-            "FreeSwap" to "DmkoT2bcfsB5PoftnQzdCK2kehThmMVxcMfJGYLRmWye",
-            "Mecenate" to "Y5omXUzKFd3crTrq29XvRZpiQyo4faR7mNpYwzkQaJQ",
-            "Distant Worlds" to "HT5bH4jbGcJQ67zjmKFcRXiMF366FEVtvosn2498Q4BQ",
-            "Asocial Games" to "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9",
-            "Hive" to "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A",
-            "Clover Search" to "933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN",
-            "Clover Reader" to "74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us",
-            "Fedlink Portal" to "5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM"
-        )
-    }
-
     private fun node() = prefs.getString("node", FreenetMath.DEFAULT_NODE)!!
 
     override fun headerRight() = when (statusState) {
@@ -212,7 +178,16 @@ class FreenetActivity : LcdScreen() {
     }
 
     private fun sites(): JSONArray = prefs.getString("sites", null)?.let { runCatching { JSONArray(it) }.getOrNull() }
-        ?: JSONArray().apply { defaults.forEach { (n, k) -> put(JSONObject().put("name", n).put("key", k)) } }
+        ?: defaults()
+
+    /** Starter list: the apps of assets/apps.json with a Freenet site. Copied from scobru/radica-apps by sync-apps.yml: change it there. */
+    private fun defaults() = JSONArray().apply {
+        val apps = JSONObject(assets.open("apps.json").bufferedReader().use { it.readText() }).getJSONArray("apps")
+        for (i in 0 until apps.length()) {
+            val a = apps.getJSONObject(i)
+            if (a.has("key")) put(JSONObject().put("name", a.getString("name")).put("key", a.getString("key")))
+        }
+    }
 
     private fun saveSites(a: JSONArray) = prefs.edit().putString("sites", a.toString()).apply()
 }

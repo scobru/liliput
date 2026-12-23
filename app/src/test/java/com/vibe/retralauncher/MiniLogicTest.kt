@@ -103,6 +103,13 @@ class FreenetMathTest {
     @Test fun siteUrl() {
         assertEquals("http://127.0.0.1:7509/v1/contract/web/$k/", FreenetMath.siteUrl(k, FreenetMath.DEFAULT_NODE))
     }
+
+    @Test fun bundledApps() {
+        val json = java.io.File("src/main/assets/apps.json").readText()
+        val keys = Regex(""""key":\s*"([^"]*)"""").findAll(json).map { it.groupValues[1] }.toList()
+        assertTrue(k in keys)
+        keys.forEach { assertEquals(it, FreenetMath.storedKey(it)) }
+    }
 }
 
 

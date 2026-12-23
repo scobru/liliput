@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "id": "radica",
+      "name": "Radica",
+      "what": "decentralized social network on Freenet",
+      "group": "communication",
+      "key": "Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw",
+      "repo": "https://github.com/scobru/radica",
+      "author": "by @scobru"
+    },
+    {
+      "id": "river",
+      "name": "River",
+      "what": "standalone Freenet group chat app",
+      "group": "communication",
+      "key": "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv",
+      "repo": "https://github.com/freenet/river",
+      "author": "Freenet core"
+    },
+    {
+      "id": "freenet-mail",
+      "name": "Freenet Mail",
+      "label": "Mail",
+      "what": "decentralized post-quantum encrypted email",
+      "group": "communication",
+      "key": "122f6AR7PyF8d8mhczuNQM4xrLtBf5t8g2iB7PEVT7KC",
+      "repo": "https://github.com/freenet/mail",
+      "author": "Freenet core"
+    },
+    {
+      "id": "viso",
+      "name": "Viso",
+      "label": "Identity",
+      "what": "identity and sign-in",
+      "group": "identity",
+      "key": "GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac",
+      "repo": "https://github.com/scobru/viso",
+      "author": "by @scobru"
+    },
+    {
+      "id": "freetunes",
+      "name": "FreeTunes",
+      "label": "Music",
+      "what": "music releases, played inside posts",
+      "group": "media",
+      "key": "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev",
+      "repo": "https://github.com/scobru/freetunes",
+      "author": "by @scobru"
+    },
+    {
+      "id": "spore",
+      "name": "Spore",
+      "label": "Radio",
+      "what": "desktop app for live peer-to-peer radio; stations linked in Radica show on-air status",
+      "group": "media",
+      "repo": "https://github.com/scobru/spore/releases",
+      "author": "by @scobru"
+    },
+    {
+      "id": "freepolls",
+      "name": "FreePolls",
+      "label": "Polls",
+      "what": "anonymous polls in posts and chat",
+      "group": "tools",
+      "key": "9x8dZTsykTPC8n8LxDgwdvAocnqGaw8VVWutdjFggE2a",
+      "repo": "https://github.com/scobru/freepolls",
+      "author": "by @scobru"
+    },
+    {
+      "id": "freenames",
+      "name": "FreeNames",
+      "label": "Names",
+      "what": "short names, profile sites and resolved links in posts",
+      "group": "identity",
+      "key": "CDC7PTxNxfaNnJ3RJs8UrNHTScpT2NTujhvUiwirVejE",
+      "repo": "https://github.com/scobru/freenames",
+      "author": "by @scobru"
+    },
+    {
+      "id": "delta",
+      "name": "Delta",
+      "label": "Blog",
+      "what": "blogs linked from profiles",
+      "group": "media",
+      "key": "EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr",
+      "repo": "https://github.com/freenet/delta",
+      "author": "Freenet core"
+    },
+    {
+      "id": "orto",
+      "name": "Orto",
+      "label": "Organizer",
+      "what": "encrypted organizer; reads your Radica feed in its Feeds tab",
+      "group": "tools",
+      "key": "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ",
+      "repo": "https://github.com/scobru/orto",
+      "author": "by @scobru"
+    },
+    {
+      "id": "asocial",
+      "name": "Asocial",
+      "label": "Games",
+      "what": "browser & HTML5 games, played inside posts",
+      "group": "media",
+      "key": "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9",
+      "repo": "https://gitlab.com/porky11/asocial",
+      "author": "by porky11"
+    },
+    {
+      "id": "fishermans-horizon",
+      "name": "Fisherman's Horizon",
+      "label": "Bookmarks",
+      "what": "curate & pin Freenet sites; shared bookmark lists",
+      "group": "tools",
+      "key": "GyMDcXWozt4JNAz7mwPSpt9hjNyvijQRe4JhXzPAXPWm",
+      "repo": "https://github.com/scobru/FH",
+      "author": "by @scobru"
+    },
+    {
+      "id": "freehole",
+      "name": "FreeHole",
+      "label": "File Transfer",
+      "what": "sovereign P2P & Freenet file transfer; send & receive files via mnemonic codes",
+      "group": "tools",
+      "key": "6d7GS576m4QBnsHh6fjdYYJfBZbCkR1W7Cu2xaqa78sp",
+      "repo": "https://github.com/scobru/freehole",
+      "author": "by @scobru"
+    },
+    {
+      "id": "freetree",
+      "name": "Freetree",
+      "label": "Linktree",
+      "what": "decentralized linktree; transforms Delta link pages into profile hubs",
+      "group": "identity",
+      "key": "4SC5QCzLzKWH9BSFFybivTynfBRkPw3PtXwegjXbPm8x",
+      "repo": "https://github.com/scobru/freetree",
+      "author": "by @scobru"
+    },
+    {
+      "id": "aula",
+      "name": "Aula",
+      "label": "Classroom",
+      "what": "decentralized classroom & coursework on Freenet (classes, assignments, grades)",
+      "group": "tools",
+      "key": "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes",
+      "repo": "https://github.com/scobru/aula",
+      "author": "by @scobru"
+    },
+    {
+      "id": "hive",
+      "name": "Hive",
+      "label": "Git",
+      "what": "decentralized Git & code collaboration on Freenet",
+      "group": "tools",
+      "key": "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A",
+      "author": "by @holdmylatte"
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas",
+      "label": "Web App",
+      "what": "companion Freenet web app launched directly on your local node",
+      "group": "tools",
+      "key": "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9"
+    },
+    {
+      "id": "folio",
+      "name": "Folio",
+      "label": "Write Article",
+      "what": "account-free Markdown writer: get a radica-article: token to paste into any post",
+      "group": "media",
+      "key": "pzYToSx8kK9xZmc1a5A4nvwy1npgcMMedA4xj7cLaqK",
+      "repo": "https://github.com/scobru/folio",
+      "author": "by @scobru"
+    },
+    {
+      "id": "clover-search",
+      "name": "Clover Search",
+      "label": "Search",
+      "what": "search engine for Freenet sites",
+      "group": "tools",
+      "key": "933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN",
+      "repo": "https://github.com/free-network/clover-search",
+      "author": "by clover"
+    },
+    {
+      "id": "clover-reader",
+      "name": "Clover Reader",
+      "label": "Feed Reader",
+      "what": "feed reader for Freenet sites and feeds, Radica included",
+      "group": "tools",
+      "key": "74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us",
+      "repo": "https://github.com/free-network/clover-reader",
+      "author": "by clover"
+    },
+    {
+      "id": "fedlink-portal",
+      "name": "Fedlink Portal",
+      "label": "Fediverse Identity",
+      "what": "claim an ActivityPub (Mastodon-compatible) identity for your Freenet presence, outside Radica",
+      "group": "identity",
+      "key": "5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM",
+      "repo": "https://github.com/free-network/fedlink",
+      "author": "by clover"
+    },
+    {
+      "id": "fedlink",
+      "name": "Fedlink",
+      "label": "Fediverse Bridge",
+      "what": "bridge between Radica and ActivityPub (Mastodon & the Fediverse); a website outside Freenet",
+      "group": "communication",
+      "web": "https://radica.freenet-fedlink.com",
+      "repo": "https://github.com/free-network/fedlink",
+      "author": "by clover"
+    },
+    {
+      "id": "maplesyrup",
+      "name": "maplesyrup",
+      "label": "Matrix Bridge",
+      "what": "third-party bridge between Matrix and River/Radica; a website outside Freenet that reads bridged messages in clear",
+      "group": "communication",
+      "web": "https://maplesyrup.space/",
+      "repo": "https://github.com/free-network/maplesyrup"
+    },
+    {
+      "id": "ghostkey-vault",
+      "name": "Ghostkey Vault",
+      "what": "keeps your ghost keys, anonymous Sybil-resistant identity certificates",
+      "group": "identity",
+      "key": "DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N",
+      "repo": "https://github.com/freenet/ghostkeys",
+      "author": "Freenet core"
+    },
+    {
+      "id": "fora",
+      "name": "Fora",
+      "group": "communication",
+      "key": "BvbQPohf6micoP1CBneuhNoZUBMToy6UqW4AzodyaLMW"
+    },
+    {
+      "id": "freepinion",
+      "name": "FreePinion",
+      "group": "tools",
+      "key": "9ji1n5Pnuhje4k4GtsyW33tMp4CGGkhLAM6KCPCAQVrY"
+    },
+    {
+      "id": "contracts-radar",
+      "name": "Contracts Radar",
+      "group": "tools",
+      "key": "5cdjJ85tJ7VGrLbHEvofxtyrAowsTyXuj4UZ7ZjQ2QnL"
+    },
+    {
+      "id": "freeswap",
+      "name": "FreeSwap",
+      "group": "tools",
+      "key": "DmkoT2bcfsB5PoftnQzdCK2kehThmMVxcMfJGYLRmWye",
+      "author": "by @scobru"
+    },
+    {
+      "id": "mecenate",
+      "name": "Mecenate",
+      "group": "tools",
+      "key": "Y5omXUzKFd3crTrq29XvRZpiQyo4faR7mNpYwzkQaJQ",
+      "author": "by @scobru"
+    },
+    {
+      "id": "distant-worlds",
+      "name": "Distant Worlds",
+      "group": "media",
+      "key": "HT5bH4jbGcJQ67zjmKFcRXiMF366FEVtvosn2498Q4BQ",
+      "author": "by @scobru"
+    },
+    {
+      "id": "liliput",
+      "name": "Liliput",
+      "label": "Android Launcher",
+      "what": "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android",
+      "group": "tools",
+      "repo": "https://github.com/scobru/liliput",
+      "author": "by @scobru"
+    }
+  ]
+}

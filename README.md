@@ -84,6 +84,9 @@ running Freenet node: while it does not answer they show **Freenet node** with
 FreeHole, Freetree, Fisherman's Horizon, Folio, Aula, FreeSwap, Mecenate,
 Distant Worlds, River, Freenet Mail, Delta and more; you can add your own.
 If you saved a list before, press "Restore list" to get the new defaults.
+The list is `app/src/main/assets/apps.json`, a copy of
+[radica-apps](https://github.com/scobru/radica-apps), shared with Radica: add or
+change an app there and `sync-apps.yml` opens a pull request here.
 
 **Your own node.** The node runs inside Liliput: Freenet, Node, **Start**
 runs the official [freenet-core](https://github.com/freenet/freenet-core)
