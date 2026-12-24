@@ -35,11 +35,11 @@ GitHub once a day whether there is a newer release and, if so, shows it on Home.
 ## Features
 
 - **Modern (Blloc Ratio style) everywhere**: `Inter` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
-  - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls, `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND, `Suggested` apps, `Pomodoro`, `Pinned`), quick-action chips strip, and a floating pill dock.
+  - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls (in the lite APK only for Liliput's Radio), `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND (Android only lets Wi-Fi and Bluetooth open their system panel; so does DND in the lite APK), `Suggested` apps, `Pomodoro` (off by default), `Pinned`), quick-action chips strip, and a floating pill dock.
   - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
   - **Tree (full APK)**: unified Chats and live Notifications view; clear all, Do not disturb, long-press a notification to dismiss it or mute its app.
 - **Retro mode**: optional terminal/retro mode (`Settings, Screen, Retro mode`) that keeps the clean card layout while switching to the `vt323.ttf` pixel font, hand-drawn 12x12 pixel glyphs, and the `Terminal` palette.
-- **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders.
+- **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders. Some texts of Home, Tree and Wellbeing are not translatable yet and stay in English.
 - **Search** (Tiles): apps, contacts, messages, notes, checklist and calendar events (from 30 days ago to a year ahead).
 - **Share to Liliput**: in Android's Share menu, **Liliput Notes** keeps text and links as a note, **Upload to Orto** uploads photos and files after asking.
 - **Double tap to turn the screen off** (off by default; Settings, Home): on Home's empty space, Android 9 or later. It needs "Liliput Focus" on in Accessibility, the only way Android allows it; the fingerprint still unlocks.
@@ -66,7 +66,7 @@ which offers to move the dates saved in Days to a calendar of the phone.
 
 | App | What it does |
 | --- | --- |
-| Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off |
+| Radio | radio-browser.info stations, [SporeFM](https://sporefm.scobrudot.dev) channels (FreeTunes included), 6 presets, sleep timer, plays with the screen off; an Android widget shows what is playing, with **Stop**, for launchers that take widgets (Liliput's Home does not) |
 | Chats | messages from your chat apps (WhatsApp, Telegram, Signal, SMS…) gathered from their notifications, by conversation, with reply where the app allows it (full APK only, see below) |
 | Notes, Checklist, Habits | simple lists kept on the phone, with optional sync to your Orto vault on Freenet |
 | Calendar | month grid of the phone's calendars (Google and any account that syncs) and your Orto calendar, read from Freenet like the Orto app; add (also repeating), change and delete events on the phone and in Orto (one date or a whole series; events with guests open in the phone's calendar app); choose which calendars are shown; **Sync** copies the events each side lacks (repeating phone events as single dates, up to 60 days ahead) and then carries over edits and deletions, after asking |
@@ -134,9 +134,9 @@ conversation shows new messages when you press Refresh.
 Not yet: Secret Chats, copies for your other devices, read marks.
 
 **Calls.** Open **Calls** (or tap **Call** / **Video** in a Messages conversation) to ring another person on Liliput or Radica (with calls over libp2p on). Calls are announced sealed in their inbox and audio (Opus) and video (VP8, up to 640x360) go over libp2p through
-[libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput runs on the phone ("Liliput calls on"). Calls ring from people you have written to (Radica's rule), on a call screen that shows over the lock screen; a video call can be taken as **Video** or **Voice**, and the video fills the call screen (yours in a corner). A call goes on after you leave the screen (the notification brings it back, or hangs up).
+[libp2p-rtc](https://github.com/free-network/libp2p-rtc)'s node, which Liliput runs on the phone ("Liliput calls on"). Calls ring from people you have written to (Radica's rule), on a call screen that shows over the lock screen; a video call can be taken as **Video** or **Voice**, and the video fills the call screen (yours in a corner). During a call: **Mute**, **Speaker** / **Earpiece** and, on video, **Camera off** and **Flip camera**. A call goes on after you leave the screen (the notification brings it back, or hangs up).
 In **Calls**: **Background** on keeps calls on with Calls and Messages closed (and Liliput's own Freenet node with them, since the calls are announced on Freenet; Liliput asks to be left out of battery optimization), off rings only while Calls or Messages is open. **Relay** on (the default) lets the call node relay for other peers once it is reachable from the internet, as any libp2p-rtc node does: usually on Wi-Fi with UPnP or a public IPv6, rarely on mobile data (carrier NAT).
-Not yet: switching camera, the earpiece (audio plays on the speaker), relaying on Wi-Fi only.
+Not yet: relaying on Wi-Fi only.
 
 **Edit and delete.** Tap the line above a message: your own can be edited or
 deleted for both, the other person's deleted for you. **More** clears a
@@ -201,11 +201,12 @@ Orto.
 
 ### Settings
 
-- **Retro mode**: optional terminal/retro style (VT323 pixel font, 12x12 pixel glyphs, `Terminal` palette) on top of the Modern Ratio layout (`Clock style`, `Root widgets`, `3–5 Tile columns`, `Hidden apps`, `One color` or `Colored` app icons).
+- **Language**: system, English or Italian.
+- **Retro mode**: optional terminal/retro style (VT323 pixel font, 12x12 pixel glyphs, `Terminal` palette) on top of the Modern Ratio layout. With it off you can also set `Clock style`, `Root widgets`, `Tile columns` (3–5), `Hidden apps` and `App icons` (`One color` or `Colored`).
 - 15 palettes (`Light`..`Pocket` plus `Ratio Dark`, `Ratio Focus`, `Ratio Light`, `Ratio Sun`); colors Normal / Inverted / Follow sun; contrast.
-- Hide the notification bar; key sounds (a short square-wave click, silent in vibrate mode); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) on Home and lock screen.
+- Hide the notification bar; key sounds (soft taps and toggles, three levels, silent when the phone is on vibrate or silent); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) for the lock screen, or lock screen and Home.
 - **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
-- Weather city and unit.
+- **Home**: pinned apps, Focus code, double tap to turn the screen off, weather city and unit.
 - **Backup**: export everything Liliput keeps (settings, Home, mini-app data, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
 - **Identity**: your Freenet number, its key, the Freenet backup, Orto.
 - **About**: Liliput logo & version, Welcome guide, source code, about me, donation link.
@@ -216,9 +217,11 @@ All optional, asked when you use the feature: calendar (TODAY events, Calendar),
 usage access (Wellbeing, granted in system
 settings), notification access (Tree, Chats), contacts and phone calls
 (contact search in Tiles, contacts sync with Orto), notifications (Radio, Calls, Focus), microphone and
-camera (Calls), internet (weather, radio, Freenet, Radica, Messages, Orto),
-install apps (in-app updates; Freenet
-Node install, allowed by you in system settings).
+camera (Calls), running without battery limits (Calls in the background),
+internet (weather, radio, Freenet, Radica, Messages, Orto), install apps
+(in-app updates, allowed by you in system settings). Focus outside Liliput and
+double tap to turn the screen off need the "Liliput Focus" accessibility
+service, which you turn on in Android's settings.
 
 ## Build
 
@@ -279,20 +282,27 @@ app/src/main/java/com/vibe/retralauncher/
 ├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)
-├── SystemApps.kt        calls, texts and the phone's own apps (clock, dialer…), Home migration
-├── RadioService.kt, Notify.kt, Chats.kt, Sounds.kt, Freenet.kt, Online.kt
+├── SystemApps.kt        phone calls, texts and the phone's own apps (clock, dialer…), Home migration
+├── Online.kt, RadioService.kt, RadioWidget.kt   Radio, its player and its Android widget
+├── Notify.kt, Chats.kt  notification listener (full APK) and the chats read from it
+├── Calendar.kt          phone and Orto calendars, their sync, dates moved from Days
+├── Contacts.kt          phone contacts sync with Orto
+├── Freenet.kt, WebApps.kt   dApps list and viewer, sites saved as apps, Radica APK links
 ├── Radica.kt, Messages.kt   Radica reader, messages (+ the key's storage)
 ├── Identity.kt          number, key import/export, Freenet backup
-├── Orto.kt, Viso.kt     Orto notes and calendar; Sign in with Viso
+├── Orto.kt, Viso.kt     Orto account, notes, blog, photos and files; Viso seed, personas and sign-in
 ├── Secrets.kt           Orto passwords, API keys and secure notes
 ├── Engine.kt            hidden WebView that runs engine/ against the node
 ├── NodeService.kt       Liliput's own Freenet node (freenet-core run as a child process)
 ├── RtcService.kt        the call node (libp2p-rtc's rtc-node, process :rtc); engine/calls.js does the calls
+├── Calls.kt             Calls mini app and call history
 ├── CallService.kt       calls while they are on: the engine holding the call, ringing; CallActivity is the call screen
 ├── Shortcuts.kt         pinned browser shortcuts and PWAs
 ├── Backup.kt            JSON export / import of all data
 ├── I18n.kt              JSON dictionary localization (assets/lang/)
-├── Wallpapers.kt, Weather.kt, Net.kt
+├── Updater.kt           in-app updates from GitHub releases
+├── Welcome.kt           first-run guide
+├── Wallpapers.kt, Weather.kt, Sounds.kt, Net.kt
 └── SettingsActivity.kt  palette, Ratio & Root widget settings, wallpapers, Identity, backup, about
 ```
 
