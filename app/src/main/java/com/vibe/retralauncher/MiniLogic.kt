@@ -268,6 +268,28 @@ object RadicaMath {
     /** Radica timestamps are milliseconds. */
     fun date(ms: Long, zone: TimeZone = TimeZone.getDefault()): String =
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = zone }.format(java.util.Date(ms))
+
+    /** How long ago, short: [now], "5m", "3h", "2" + [day]; the date after a week. */
+    fun ago(ms: Long, at: Long, now: String, day: String, zone: TimeZone = TimeZone.getDefault()): String {
+        val min = (at - ms) / 60_000
+        return when {
+            min < 1 -> now
+            min < 60 -> "${min}m"
+            min < 24 * 60 -> "${min / 60}h"
+            min < 7 * 24 * 60 -> "${min / (24 * 60)}$day"
+            else -> date(ms, zone).take(10)
+        }
+    }
+
+    /** A picture's name as a file name: a post's id is whatever its author chose. */
+    fun fileName(ref: String): String = ref.replace(Regex("[^A-Za-z0-9_-]"), "_").take(240)
+
+    /** How much to shrink a [w] x [h] picture while decoding: about [maxW] wide, and never more than 4 million pixels. */
+    fun sample(w: Int, h: Int, maxW: Int): Int {
+        var s = 1
+        while (w / (s * 2) >= maxW || w.toLong() * h / (s.toLong() * s) > 4_000_000) s *= 2
+        return s
+    }
 }
 
 /** Orto calendar dates: what the event editor types (yyyy-mm-dd, hh:mm) to and from Orto's milliseconds. */

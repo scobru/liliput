@@ -1,8 +1,8 @@
 // Liliput's engine: what the native mini apps ask the Freenet node for, run in a hidden WebView whose base URL is the
 // node. Kotlin calls LiliputEngine.call(id, method, argsJson); the answer comes back through LiliputBridge.done.
-import { getFeed } from "./radica.js";
 import { resolveHandle } from "./handles.js";
-import { publish, globalFeed } from "./posts.js";
+import { publishCard as publish, globalFeed } from "./posts.js";
+import { persona, post, media, like, comment } from "./cards.js";
 import { list as ortoList, put as ortoPut, fromPersona as ortoFromPersona, serverLogin as ortoServerLogin, blogInfo as ortoBlogInfo, listPosts as ortoListPosts, putPost as ortoPutPost, readBlog as ortoReadBlog, upload as ortoUpload, download as ortoRead, transferProgress as ortoTransferProgress, transferStop as ortoTransferStop } from "./orto.js";
 import { newSecret, publicOf, fromVisoSeed, visoStart, visoFinish } from "./identity.js";
 import { conversations, messages, send, edit, remove, clear, forget } from "./messages.js";
@@ -17,7 +17,7 @@ const ortoDownload = (id, meta, path) => ortoRead(id, meta, (bytes) => {
 });
 
 const methods = {
-  feed: getFeed, resolveHandle, publish, globalFeed, ortoList, ortoPut, ortoFromPersona, ortoServerLogin, ortoBlogInfo, ortoListPosts, ortoPutPost, ortoReadBlog, ortoUpload, ortoDownload, ortoTransferProgress, ortoTransferStop, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
+  persona, post, media, like, comment, resolveHandle, publish, globalFeed, ortoList, ortoPut, ortoFromPersona, ortoServerLogin, ortoBlogInfo, ortoListPosts, ortoPutPost, ortoReadBlog, ortoUpload, ortoDownload, ortoTransferProgress, ortoTransferStop, newSecret, publicOf, fromVisoSeed, visoStart, visoFinish,
   conversations, messages, send, edit, remove, clear, forget, saveBackup, loadBackup,
   callWatch, callUnwatch, callStart, callAnswer, callHangup, callSetMuted, callSetCameraOff, callSwitchCamera, callState,
 };

@@ -77,7 +77,7 @@ which offers to move the dates saved in Days to a calendar of the phone.
 | Orto | the notes and blog of your Orto account (its calendar is in Calendar), and its photos, videos and files: upload from the phone, save on the phone; read from and written to its encrypted vault on Freenet or on your Orto server (see below) |
 | Secrets | the passwords, API keys and secure notes of your Orto account, on Freenet or on your Orto server: search, copy, add, edit, generate a password. Behind the phone's screen lock, hidden from screenshots, never saved on the phone (see below) |
 | Viso | Viso on the phone: make a seed or import the one of your Viso account, keep named personas, choose the one Liliput uses (Messages, Radica, Orto); the seed is encrypted with the Android Keystore and never in a backup |
-| Radica | the global feed (newest posts of people seen on Radica), profiles, posts and who they follow, as plain text; open someone by @handle or key; save people; post thoughts with your Freenet number (Identity) |
+| Radica | the global feed (newest posts of people seen on Radica), profiles, posts with their pictures and short links, comments; like, comment and post thoughts with your Freenet number (Identity); open someone by @handle or key; save people. Videos and long articles open in Radica on your node; posts marked sensitive show on a tap, and those Radica's moderation holds are left out |
 | Web | save any site as an app (name + address): it shows up in Apps and on Home and opens inside Liliput |
 
 **Node first.** Radica, Messages and Orto on Freenet (and the dApps in Freenet) need a

@@ -24,6 +24,13 @@ export function invalidateFeedCache(ownerHex) {
   memCache.delete(ownerHex);
 }
 
+/** The feed contract `ownerHex`'s feed was last found under, for a like or comment on it. The two newest take v3 signatures. */
+export function feedCodeOf(ownerHex) {
+  const i = genHint.get(ownerHex) ?? 0;
+  if (i > 1) throw new Error("this feed is from an old Radica and takes no likes or comments from here");
+  return FEED_CODE_HASHES[i];
+}
+
 /** Contract key of a persona's feed, as Radica derives it: BLAKE3(code hash || owner key || app path). */
 export function feedKey(ownerHex, codeHashHex) {
   const hash = hexBytes(codeHashHex), owner = hexBytes(ownerHex), app = new TextEncoder().encode(RADICA_PATH);

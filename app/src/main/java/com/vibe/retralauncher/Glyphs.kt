@@ -12,6 +12,34 @@ object Glyphs {
     const val SIZE = 12
 
     private val art: Map<String, Array<String>> = mapOf(
+        "heart" to arrayOf(
+            "............",
+            "..##....##..",
+            ".#..#..#..#.",
+            "#....##....#",
+            "#..........#",
+            "#..........#",
+            ".#........#.",
+            "..#......#..",
+            "...#....#...",
+            "....#..#....",
+            ".....##.....",
+            "............"
+        ),
+        "heart_on" to arrayOf(
+            "............",
+            "..##....##..",
+            ".####..####.",
+            "############",
+            "############",
+            "############",
+            ".##########.",
+            "..########..",
+            "...######...",
+            "....####....",
+            ".....##.....",
+            "............"
+        ),
         "torch" to arrayOf(
             "...######...",
             "..########..",
@@ -474,6 +502,8 @@ object Glyphs {
             require(rows.size == SIZE && rows.all { it.length == SIZE }) { "glyph $name is not ${SIZE}x$SIZE" }
         }
     }
+
+    fun of(name: String): Array<String> = art.getValue(name)
 
     fun forApp(label: String, pkg: String): Array<String> {
         val hay = "$pkg ${label.lowercase()}"

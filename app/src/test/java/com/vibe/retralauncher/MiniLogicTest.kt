@@ -143,6 +143,19 @@ class RadicaMathTest {
         assertEquals("2026-12-16 14:30", RadicaMath.date(1797431400000, java.util.TimeZone.getTimeZone("UTC")))
         assertEquals("ab12ab12…", RadicaMath.short(key))
     }
+
+    @Test fun radicaAgoIsShort() {
+        val now = 1797431400000
+        fun ago(min: Long) = RadicaMath.ago(now - min * 60_000, now, "now", "d", java.util.TimeZone.getTimeZone("UTC"))
+        assertEquals(listOf("now", "now", "59m", "1h", "23h", "1d", "6d", "2026-12-09"), listOf(-5L, 0L, 59L, 60L, 1439L, 1440L, 10079L, 10080L).map(::ago))
+    }
+
+    @Test fun radicaPictures() {
+        assertEquals("feed_ab________x_0", RadicaMath.fileName("feed:ab:../../:x:0"))
+        assertEquals(1, RadicaMath.sample(1000, 800, 1080))
+        assertEquals(2, RadicaMath.sample(2200, 1000, 1080))
+        assertEquals(8, RadicaMath.sample(100, 2_000_000, 1080)) // tall and thin: the pixels count too
+    }
 }
 
 class GatewaysTest {
