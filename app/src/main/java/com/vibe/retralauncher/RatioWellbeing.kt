@@ -154,7 +154,7 @@ object UsageGoals {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (prefs(c).getString(KEY_WARNED, "") == today) return
         prefs(c).edit().putString(KEY_WARNED, today).apply()
-        notify(c, "Screen time goal", "$remaining minutes remaining of your daily goal", 3101)
+        notify(c, c.t("Screen time goal"), c.t("{0} minutes remaining of your daily goal", remaining), 3101)
     }
 
     internal fun notify(
@@ -170,7 +170,7 @@ object UsageGoals {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val sound = Sounds.uri(c, soundRes)
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            nm.createNotificationChannel(NotificationChannel(channelId, c.t(channelName), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(sound, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
             })
         }
@@ -388,8 +388,8 @@ object Pomodoro {
                 .apply()
             UsageGoals.notify(
                 c,
-                if (wasWork) "Focus session complete" else "Break over",
-                if (wasWork) "Take a 5 minute break" else "Ready for the next 25m focus session",
+                if (wasWork) c.t("Focus session complete") else c.t("Break over"),
+                if (wasWork) c.t("Take a 5 minute break") else c.t("Ready for the next 25m focus session"),
                 3102,
                 channelId = "pomodoro_calm",
                 channelName = "Pomodoro",
@@ -416,18 +416,18 @@ class WellbeingActivity : LcdScreen() {
     }
 
     override fun build() {
-        val goalBox = Lcd.box(this, p, "Daily screen time goal")
+        val goalBox = Lcd.box(this, p, t("Daily screen time goal"))
         val hasStats = UsageHelper.hasPermission(this)
         val used = if (hasStats) UsageHelper.todayMinutes(this) else -1L
         val goal = UsageGoals.dailyGoalMinutes(this)
         if (!hasStats) {
-            goalBox.addView(Lcd.row(this, p, "Usage access", "allow >") { UsageHelper.requestPermission(this) })
+            goalBox.addView(Lcd.row(this, p, t("Usage access"), t("allow >")) { UsageHelper.requestPermission(this) })
         } else {
-            goalBox.addView(Lcd.row(this, p, "Today", UsageMath.format(used * 60_000L)))
+            goalBox.addView(Lcd.row(this, p, t("Today"), UsageMath.format(used * 60_000L)))
         }
-        goalBox.addView(Lcd.row(this, p, "Daily limit", if (goal == 0) "Off >" else UsageMath.format(goal * 60_000L) + " >") {
-            val opts = listOf("Off" to 0, "1h" to 60, "2h" to 120, "3h" to 180, "4h" to 240, "5h" to 300, "6h" to 360)
-            AlertDialog.Builder(this).setTitle("Daily goal")
+        goalBox.addView(Lcd.row(this, p, t("Daily limit"), if (goal == 0) t("Off") + " >" else UsageMath.format(goal * 60_000L) + " >") {
+            val opts = listOf(t("Off") to 0, "1h" to 60, "2h" to 120, "3h" to 180, "4h" to 240, "5h" to 300, "6h" to 360)
+            AlertDialog.Builder(this).setTitle(t("Daily goal"))
                 .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
                     UsageGoals.setDailyGoalMinutes(this, opts[i].second); render()
                 }.show()
@@ -436,21 +436,21 @@ class WellbeingActivity : LcdScreen() {
         if (hasStats) usage()
 
         val pomBox = Lcd.box(this, p, "Pomodoro")
-        pomBox.addView(Lcd.row(this, p, Pomodoro.phaseLabel(this), PomodoroMath.formatRemaining(Pomodoro.remainingMs(this))))
-        pomBox.addView(Lcd.keyRow(this, p, listOf(if (Pomodoro.isRunning(this)) "Pause" else "Start", "Reset"), 15f) { k ->
-            if (k == "Reset") Pomodoro.reset(this) else Pomodoro.toggle(this)
+        pomBox.addView(Lcd.row(this, p, t(Pomodoro.phaseLabel(this)), PomodoroMath.formatRemaining(Pomodoro.remainingMs(this))))
+        pomBox.addView(Lcd.keyRow(this, p, listOf(if (Pomodoro.isRunning(this)) t("Pause") else t("Start"), t("Reset")), 15f) { k ->
+            if (k == t("Reset")) Pomodoro.reset(this) else Pomodoro.toggle(this)
             render()
         })
         add(pomBox)
 
-        val detoxBox = Lcd.box(this, p, "Detox mode")
+        val detoxBox = Lcd.box(this, p, t("Detox mode"))
         val detoxOn = DetoxMode.isActive(this)
         if (detoxOn) {
             val rem = DetoxMode.remainingMinutes(this)
-            detoxBox.addView(Lcd.row(this, p, "Active", if (rem < 0) "Until turned off" else "${rem}m left"))
-            detoxBox.addView(Lcd.keyRow(this, p, listOf("End Detox"), 15f) { DetoxMode.deactivate(this); render() })
+            detoxBox.addView(Lcd.row(this, p, t("Active"), if (rem < 0) t("Until turned off") else t("{0}m left", rem)))
+            detoxBox.addView(Lcd.keyRow(this, p, listOf(t("End Detox")), 15f) { DetoxMode.deactivate(this); render() })
         } else {
-            detoxBox.addView(Lcd.text(this, "Blocks distracting apps temporarily, keeping essentials open.", 13f, p.dim))
+            detoxBox.addView(Lcd.wrapped(this, t("Blocks distracting apps temporarily, keeping essentials open."), p.dim, 13f))
             detoxBox.addView(Lcd.keyRow(this, p, listOf("15m", "30m", "1h", "2h"), 14f) { k ->
                 val min = when (k) { "15m" -> 15; "30m" -> 30; "1h" -> 60; else -> 120 }
                 DetoxMode.activate(this, min); render()
@@ -458,48 +458,48 @@ class WellbeingActivity : LcdScreen() {
         }
         add(detoxBox)
 
-        val focusBox = Lcd.box(this, p, "Focus hours")
+        val focusBox = Lcd.box(this, p, t("Focus hours"))
         val activeNow = FocusHours.isActiveNow(this)
-        focusBox.addView(Lcd.row(this, p, "Status", if (activeNow) "ACTIVE" else "Inactive"))
-        focusBox.addView(Lcd.row(this, p, "Code-locked apps", "${Focus.guarded(this).size} >") {
+        focusBox.addView(Lcd.row(this, p, t("Status"), if (activeNow) t("Active") else t("Inactive")))
+        focusBox.addView(Lcd.row(this, p, t("Code-locked apps"), "${Focus.guarded(this).size} >") {
             startActivity(Intent(this, FocusAppsActivity::class.java))
         })
         FocusHours.getWindows(this).forEach { w ->
             focusBox.addView(Lcd.row(
                 this, p,
-                "${FocusScheduleMath.formatWindow(w)} (${AlarmMath.label(w.daysMask)})",
-                if (w.enabled) "ON" else "OFF"
+                "${FocusScheduleMath.formatWindow(w)} (${AlarmMath.label(w.daysMask) { t(it) }})",
+                if (w.enabled) t("ON") else t("OFF")
             ) {
                 FocusHours.toggleWindow(this, w.id); render()
             }.apply {
                 setOnLongClickListener {
-                    Lcd.confirm(this@WellbeingActivity, "Remove this focus schedule?") {
+                    Lcd.confirm(this@WellbeingActivity, t("Remove this focus schedule?")) {
                         FocusHours.removeWindow(this@WellbeingActivity, w.id); render()
                     }
                     true
                 }
             })
         }
-        focusBox.addView(Lcd.row(this, p, "+ Add focus schedule", ">") { addFocusSchedule() })
+        focusBox.addView(Lcd.row(this, p, t("+ Add focus schedule"), ">") { addFocusSchedule() })
         add(focusBox)
 
-        val timerBox = Lcd.box(this, p, "App timers")
+        val timerBox = Lcd.box(this, p, t("App timers"))
         val timers = AppTimers.getTimers(this)
         val byPkg = apps.associateBy { it.pkg }
         if (timers.isEmpty()) {
-            timerBox.addView(Lcd.text(this, "No app timers set. Long-press any app or add one below.", 13f, p.dim))
+            timerBox.addView(Lcd.wrapped(this, t("No app timers set. Long-press any app or add one below."), p.dim, 13f))
         } else {
             timers.entries.sortedBy { byPkg[it.key]?.label ?: it.key }.forEach { (pkg, min) ->
                 val name = byPkg[pkg]?.label ?: pkg
-                timerBox.addView(Lcd.row(this, p, name.take(20), "${min}m / day") {
+                timerBox.addView(Lcd.row(this, p, name.take(20), t("{0}m / day", min)) {
                     AppTimers.removeLimit(this, pkg)
-                    Toast.makeText(this, "Removed timer for $name", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("Removed timer for {0}", name), Toast.LENGTH_SHORT).show()
                     render()
                 })
             }
         }
         if (apps.isNotEmpty()) {
-            timerBox.addView(Lcd.row(this, p, "+ Set app timer", ">") { pickAppForTimer() })
+            timerBox.addView(Lcd.row(this, p, t("+ Set app timer"), ">") { pickAppForTimer() })
         }
         add(timerBox)
     }
@@ -520,7 +520,7 @@ class WellbeingActivity : LcdScreen() {
         val tally = UsageMath.tally(events, start, end, bucket, count)
         time.addView(Lcd.text(this, UsageMath.format(tally.total), 34f, p.fg))
         time.addView(BarsView(this, tally.buckets, p.fg), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Lcd.dp(this, 56)))
-        time.addView(Lcd.row(this, p, if (week) t("7 days ago") else "12a   6a   12p   6p", if (week) t("today") else "12a"))
+        time.addView(Lcd.row(this, p, if (week) t("7 days ago") else t("12a   6a   12p   6p"), if (week) t("today") else t("12a")))
         if (Build.VERSION.SDK_INT >= 28) time.addView(Lcd.row(this, p, t("Unlocks"), unlocks.toString()))
         add(time)
 
@@ -560,26 +560,26 @@ class WellbeingActivity : LcdScreen() {
     private fun addFocusSchedule() {
         TimePickerDialog(this, { _, sh, sm ->
             TimePickerDialog(this, { _, eh, em ->
-                val presets = listOf("Every day" to 0x7f, "Weekdays" to 0x1f, "Weekends" to 0x60)
-                AlertDialog.Builder(this).setTitle("Repeat")
-                    .setItems(presets.map { it.first }.toTypedArray()) { _, i ->
+                val presets = listOf(0x7f, 0x1f, 0x60)
+                AlertDialog.Builder(this).setTitle(t("Repeat"))
+                    .setItems(presets.map { days -> AlarmMath.label(days) { t(it) } }.toTypedArray()) { _, i ->
                         FocusHours.addWindow(
                             this,
-                            FocusScheduleMath.FocusWindow(System.currentTimeMillis(), sh, sm, eh, em, presets[i].second)
+                            FocusScheduleMath.FocusWindow(System.currentTimeMillis(), sh, sm, eh, em, presets[i])
                         )
                         render()
                     }.show()
-            }, 17, 0, true).apply { setTitle("End time") }.show()
-        }, 9, 0, true).apply { setTitle("Start time") }.show()
+            }, 17, 0, true).apply { setTitle(t("End time")) }.show()
+        }, 9, 0, true).apply { setTitle(t("Start time")) }.show()
     }
 
     private fun pickAppForTimer() {
         val names = apps.map { it.label }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Choose app")
+        AlertDialog.Builder(this).setTitle(t("Choose app"))
             .setItems(names) { _, idx ->
                 val app = apps[idx]
-                val opts = listOf("15 min" to 15, "30 min" to 30, "1 hour" to 60, "2 hours" to 120)
-                AlertDialog.Builder(this).setTitle("Daily limit: ${app.label}")
+                val opts = listOf("15 min" to 15, "30 min" to 30, t("1 hour") to 60, t("2 hours") to 120)
+                AlertDialog.Builder(this).setTitle(t("Daily limit: {0}", app.label))
                     .setItems(opts.map { it.first }.toTypedArray()) { _, j ->
                         AppTimers.setLimit(this, app.pkg, opts[j].second)
                         render()

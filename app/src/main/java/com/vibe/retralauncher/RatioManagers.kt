@@ -390,8 +390,35 @@ object RatioAppTiles {
         p: ThemeManager.Palette,
         allCategories: List<String>,
         badgeCount: Int = 0,
+        onOpen: () -> Unit = {},
         onChanged: () -> Unit
-    ): View {
+    ): View = tile(activity, app.label, buildIconView(activity, app, p, 24), p, badgeCount).apply {
+        setOnClickListener {
+            Sounds.key(activity)
+            Launch.open(activity, app)
+            onOpen()
+        }
+        setOnLongClickListener {
+            showMenu(activity, app, allCategories, onChanged)
+            true
+        }
+    }
+
+    /** A Home folder: its first four icons in the place of one. */
+    fun buildFolderTile(activity: Activity, name: String, apps: List<AppInfo>, p: ThemeManager.Palette, badgeCount: Int): View {
+        val icons = GridLayout(activity).apply { columnCount = 2 }
+        apps.take(4).forEach { app ->
+            icons.addView(buildIconView(activity, app, p, 11), GridLayout.LayoutParams().apply {
+                width = Lcd.dp(activity, 11); height = width
+                rightMargin = Lcd.dp(activity, 1); bottomMargin = rightMargin
+            })
+        }
+        return tile(activity, name, icons, p, badgeCount).apply {
+            contentDescription = activity.t("Folder {0}", contentDescription)
+        }
+    }
+
+    private fun tile(activity: Activity, label: String, icon: View, p: ThemeManager.Palette, badgeCount: Int): LinearLayout {
         val outer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -399,13 +426,12 @@ object RatioAppTiles {
             setPadding(Lcd.dp(activity, 4), Lcd.dp(activity, 9), Lcd.dp(activity, 4), Lcd.dp(activity, 11))
             clipChildren = false
             clipToPadding = false
-            contentDescription = if (badgeCount > 0) "${app.label} ($badgeCount)" else app.label
+            contentDescription = if (badgeCount > 0) "$label ($badgeCount)" else label
         }
         val iconWrap = android.widget.FrameLayout(activity).apply {
             clipChildren = false
             clipToPadding = false
         }
-        val icon = buildIconView(activity, app, p, 24)
         iconWrap.addView(icon, android.widget.FrameLayout.LayoutParams(
             Lcd.dp(activity, 24), Lcd.dp(activity, 24), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         ))
@@ -421,7 +447,7 @@ object RatioAppTiles {
         }
         outer.addView(iconWrap, LinearLayout.LayoutParams(Lcd.dp(activity, 40), Lcd.dp(activity, 28)))
         outer.addView(TextView(activity).apply {
-            text = app.label
+            text = label
             setTextColor(p.fg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = LcdTextView.interLight(activity)
@@ -431,14 +457,6 @@ object RatioAppTiles {
             setPadding(0, Lcd.dp(activity, 6), 0, 0)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        outer.setOnClickListener {
-            Sounds.key(activity)
-            Launch.open(activity, app)
-        }
-        outer.setOnLongClickListener {
-            showMenu(activity, app, allCategories, onChanged)
-            true
-        }
         return outer
     }
 
@@ -452,43 +470,47 @@ object RatioAppTiles {
         val pinned = app.pkg in ThemeManager.pins(activity)
 
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items += (if (inDock) "Remove from dock" else "Add to dock") to {
+        items += (if (inDock) activity.t("Remove from dock") else activity.t("Add to dock")) to {
             val next = if (inDock) DockMath.remove(dock, app.pkg) else DockMath.add(dock, app.pkg)
             if (!inDock && next.size == dock.size) {
-                Toast.makeText(activity, "Dock is full (${DockMath.MAX_DOCK})", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, activity.t("Dock is full ({0})", DockMath.MAX_DOCK), Toast.LENGTH_SHORT).show()
             } else {
                 RatioPrefs.saveDockPackages(activity, next)
             }
             onChanged()
         }
-        items += "Move to category…" to { pickCategory(activity, app, allCategories, onChanged) }
+        items += activity.t("Move to category…") to { pickCategory(activity, app, allCategories, onChanged) }
         if (!builtIn) {
             val limit = AppTimers.getLimit(activity, app.pkg)
-            items += (if (limit != null) "App timer (${limit}m)" else "Set app timer") to {
+            items += (if (limit != null) activity.t("App timer ({0}m)", limit) else activity.t("Set app timer")) to {
                 pickTimer(activity, app, onChanged)
             }
-            items += (if (Focus.isGuarded(activity, app.pkg)) "Focus: no code" else "Focus: ask a code") to {
+            items += (if (Focus.isGuarded(activity, app.pkg)) activity.t("Focus: no code") else activity.t("Focus: ask a code")) to {
                 Focus.toggle(activity, app.pkg); onChanged()
             }
         }
-        items += (if (pinned) "Remove from Home pins" else "Pin to Home") to {
-            ThemeManager.togglePin(activity, app.pkg); onChanged()
+        items += (if (pinned) activity.t("Remove from Home") else activity.t("Add to Home")) to {
+            if (!ThemeManager.togglePin(activity, app.pkg) && !pinned) {
+                Toast.makeText(activity, activity.t("Home is full ({0})", ThemeManager.MAX_PINS), Toast.LENGTH_SHORT).show()
+            }
+            onChanged()
         }
+        if (pinned) items += activity.t("Move to folder…") to { HomeFolders.move(activity, app, onChanged) }
         if (app.pkg.startsWith(WebApps.PREFIX)) {
-            items += "Remove web app" to { WebApps.remove(activity, app.pkg); onChanged() }
+            items += activity.t("Remove web app") to { WebApps.remove(activity, app.pkg); onChanged() }
         } else if (app.pkg.startsWith(Shortcuts.PREFIX)) {
-            items += "Remove shortcut" to { Shortcuts.remove(activity, app.pkg); onChanged() }
+            items += activity.t("Remove shortcut") to { Shortcuts.remove(activity, app.pkg); onChanged() }
         } else if (!builtIn) {
-            items += "Hide app" to {
+            items += activity.t("Hide app") to {
                 RatioPrefs.hideApp(activity, app.pkg)
-                Toast.makeText(activity, "${app.label} hidden", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, activity.t("{0} hidden", app.label), Toast.LENGTH_SHORT).show()
                 onChanged()
             }
-            items += "App info" to {
+            items += activity.t("App info") to {
                 activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
             }
             if (!system) {
-                items += "Uninstall" to {
+                items += activity.t("Uninstall") to {
                     activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
                 }
             }
@@ -501,27 +523,26 @@ object RatioAppTiles {
     }
 
     private fun pickCategory(activity: Activity, app: AppInfo, categories: List<String>, onChanged: () -> Unit) {
-        val list = (categories + AppCategorizer.DEFAULT_ORDER).distinct().toMutableList()
-        list.add("+ New category")
-        list.add("Reset to auto")
+        val list = (categories + AppCategorizer.DEFAULT_ORDER).distinct()
+        val names = list.map { activity.t(it) } + activity.t("+ New category") + activity.t("Reset to auto")
         AlertDialog.Builder(activity)
-            .setTitle("Move ${app.label} to")
-            .setItems(list.toTypedArray()) { _, which ->
+            .setTitle(activity.t("Move {0} to", app.label))
+            .setItems(names.toTypedArray()) { _, which ->
                 when (which) {
-                    list.lastIndex -> { RatioPrefs.setAppCategory(activity, app.pkg, null); onChanged() }
-                    list.lastIndex - 1 -> {
-                        val field = EditText(activity).apply { hint = "Category name" }
+                    list.size + 1 -> { RatioPrefs.setAppCategory(activity, app.pkg, null); onChanged() }
+                    list.size -> {
+                        val field = EditText(activity).apply { hint = activity.t("Category name") }
                         AlertDialog.Builder(activity)
-                            .setTitle("New category")
+                            .setTitle(activity.t("New category"))
                             .setView(field)
-                            .setPositiveButton("Save") { _, _ ->
+                            .setPositiveButton(activity.t("Save")) { _, _ ->
                                 val name = field.text.toString().trim()
                                 if (name.isNotEmpty()) {
                                     RatioPrefs.setAppCategory(activity, app.pkg, name)
                                     onChanged()
                                 }
                             }
-                            .setNegativeButton("Cancel", null)
+                            .setNegativeButton(activity.t("Cancel"), null)
                             .show()
                     }
                     else -> {
@@ -534,9 +555,9 @@ object RatioAppTiles {
     }
 
     private fun pickTimer(activity: Activity, app: AppInfo, onChanged: () -> Unit) {
-        val opts = listOf("15 min" to 15, "30 min" to 30, "1 hour" to 60, "2 hours" to 120, "Remove limit" to 0)
+        val opts = listOf("15 min" to 15, "30 min" to 30, activity.t("1 hour") to 60, activity.t("2 hours") to 120, activity.t("Remove limit") to 0)
         AlertDialog.Builder(activity)
-            .setTitle("Daily timer: ${app.label}")
+            .setTitle(activity.t("Daily limit: {0}", app.label))
             .setItems(opts.map { it.first }.toTypedArray()) { _, i ->
                 val min = opts[i].second
                 if (min == 0) AppTimers.removeLimit(activity, app.pkg)

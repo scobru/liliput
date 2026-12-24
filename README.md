@@ -35,14 +35,15 @@ GitHub once a day whether there is a newer release and, if so, shows it on Home.
 ## Features
 
 - **Modern (Blloc Ratio style) everywhere**: `Inter` typography, `#FFFC33` accent, rounded cards, geometric Canvas icons, and horizontal swipe navigation (**Tree** ↔ **Root** ↔ **Tiles**; **Root** ↔ **Tiles** in the lite APK):
-  - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls (in the lite APK only for Liliput's Radio), `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND (Android only lets Wi-Fi and Bluetooth open their system panel; so does DND in the lite APK), `Suggested` apps, `Pomodoro` (off by default), `Pinned`), quick-action chips strip, and a floating pill dock.
+  - **Root (Home)**: 7 clock styles (`Minimal`, `Bold`, `Flip Clock`, `Word Clock`, `Binary`, `Day Progress`, `Analog`, 12h/24h, optional seconds — long-press clock to pick), reorderable/toggleable cards (`Screen Time` with 24h sparkline & daily goal bar, `Now Playing` media controls (in the lite APK only for Liliput's Radio), `Weather` with 24h temperature curve, humidity, wind, rain chance & 4-day toggle, `Today`, inline quick `Notes`, `Quick Toggles` Wi-Fi/BT/Flash/DND (Android only lets Wi-Fi and Bluetooth open their system panel; so does DND in the lite APK), `Suggested` apps, `Pomodoro` (off by default), `Pinned apps` with folders), quick-action chips strip, and a floating pill dock.
   - **Tiles (App drawer)**: 3–5 column grid (default 4) with search bar, auto-categorized and custom collapsible categories, hidden apps, and long-press actions (dock, app timer, category, Focus code, pin, hide, uninstall).
   - **Tree (full APK)**: unified Chats and live Notifications view; clear all, Do not disturb, long-press a notification to dismiss it or mute its app.
 - **Retro mode**: optional terminal/retro mode (`Settings, Screen, Retro mode`) that keeps the clean card layout while switching to the `vt323.ttf` pixel font, hand-drawn 12x12 pixel glyphs, and the `Terminal` palette.
-- **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders. Some texts of Home, Tree and Wellbeing are not translatable yet and stay in English.
+- **Languages**: English and Italian built in (auto-follows system language or switch in `Settings, Screen, Language`). Adding a language only requires a JSON dictionary in `app/src/main/assets/lang/<code>.json`; run `node scripts/check-i18n.mjs` to check coverage and placeholders. Only the words of the `Word Clock` stay in English.
 - **Search** (Tiles): apps, contacts, messages, notes, checklist and calendar events (from 30 days ago to a year ahead).
 - **Share to Liliput**: in Android's Share menu, **Liliput Notes** keeps text and links as a note, **Upload to Orto** uploads photos and files after asking.
 - **Double tap to turn the screen off** (off by default; Settings, Home): on Home's empty space, Android 9 or later. It needs "Liliput Focus" on in Accessibility, the only way Android allows it; the fingerprint still unlocks.
+- **Folders on Home**: long-press a pinned app, "Move to folder…"; tap a folder to open it, long-press it to choose its apps, rename it or undo it. Order and folders are also in `Settings, Home, Pinned apps and folders`.
 - **Apps**: long-press an app for Home, Dock, Category, Daily Timer, Focus code, Hide, App info, and Uninstall; reorder or remove Root widgets in Settings.
 - **Welcome guide** on first start (and in `Settings, About`): Liliput brand header, everyday analogies ("In plain words": Freenet as P2P internet & personal cloud, Viso as Sign in with Google, Orto as Google Workspace, Radica as Instagram/Facebook, Messages & Calls as WhatsApp), and first steps (`Home app`, `Wellbeing`, `Freenet node`, `Identity`, `Focus`).
 - **Focus & Wellbeing**:
@@ -206,7 +207,7 @@ Orto.
 - 15 palettes (`Light`..`Pocket` plus `Ratio Dark`, `Ratio Focus`, `Ratio Light`, `Ratio Sun`); colors Normal / Inverted / Follow sun; contrast.
 - Hide the notification bar; key sounds (soft taps and toggles, three levels, silent when the phone is on vibrate or silent); pixel wallpapers (Plain, Grid, Skyline, Moon, Globe) for the lock screen, or lock screen and Home.
 - **Wellbeing & Detox**: daily screen time goal, Pomodoro, Detox Mode, Focus Hours, and per-app daily timers.
-- **Home**: pinned apps, Focus code, double tap to turn the screen off, weather city and unit.
+- **Home**: pinned apps and folders, Focus code, double tap to turn the screen off, weather city and unit.
 - **Backup**: export everything Liliput keeps (settings, Home, mini-app data, presets) to one JSON file, and import it back. The file is not encrypted. Identity can also keep an encrypted copy on Freenet.
 - **Identity**: your Freenet number, its key, the Freenet backup, Orto.
 - **About**: Liliput logo & version, Welcome guide, source code, about me, donation link.
@@ -278,7 +279,7 @@ app/src/main/java/com/vibe/retralauncher/
 ├── ThemeManager.kt      15 palettes (LCD + Ratio), styles, pins, SharedPreferences
 ├── AppLoader.kt         system apps + mini apps + browser shortcuts
 ├── AppListActivity.kt   app list / Ratio Tiles drawer and search
-├── Focus.kt             launch guards (Detox, timers, Focus Hours, 4-digit code), Home pages
+├── Focus.kt             launch guards (Detox, timers, Focus Hours, 4-digit code), Home folders
 ├── LcdScreen.kt         base screen for mini apps (+ JSON storage)
 ├── MiniApps.kt          mini app registry and the small ones
 ├── MiniLogic.kt         pure logic, unit-tested (MiniLogicTest.kt)

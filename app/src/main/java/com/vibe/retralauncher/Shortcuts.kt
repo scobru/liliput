@@ -64,7 +64,7 @@ class PinShortcutActivity : Activity() {
                 Shortcuts.add(this, info.`package`, info.id, label)
                 val key = Shortcuts.key(info.`package`, info.id)
                 val pinned = key in ThemeManager.pins(this) || ThemeManager.togglePin(this, key)
-                Toast.makeText(this, if (pinned) "$label added to Home" else "$label added to Apps (Home is full)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (pinned) t("{0} added to Home", label) else t("{0} added to Apps (Home is full)", label), Toast.LENGTH_SHORT).show()
             }
         }
         finish()
@@ -80,7 +80,7 @@ class ShortcutLaunchActivity : Activity() {
         val ok = pkg != null && id != null && Build.VERSION.SDK_INT >= 25 && runCatching {
             (getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps).startShortcut(pkg, id, null, null, Process.myUserHandle())
         }.isSuccess
-        if (!ok) Toast.makeText(this, "This shortcut is gone, or Liliput is not the default home app", Toast.LENGTH_LONG).show()
+        if (!ok) Toast.makeText(this, t("This shortcut is gone, or Liliput is not the default home app"), Toast.LENGTH_LONG).show()
         finish()
     }
 }

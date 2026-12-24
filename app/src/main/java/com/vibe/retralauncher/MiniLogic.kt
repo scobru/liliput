@@ -118,12 +118,12 @@ object SporeFm {
 object AlarmMath {
     private val names = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
-    fun label(days: Int): String = when (days and 0x7f) {
-        0 -> "Once"
-        0x7f -> "Every day"
-        0x1f -> "Weekdays"
-        0x60 -> "Weekends"
-        else -> names.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(" ")
+    fun label(days: Int, tr: (String) -> String = { it }): String = when (days and 0x7f) {
+        0 -> tr("Once")
+        0x7f -> tr("Every day")
+        0x1f -> tr("Weekdays")
+        0x60 -> tr("Weekends")
+        else -> names.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(" ") { tr(it) }
     }
 }
 
@@ -192,11 +192,11 @@ object RetiredMath {
         "liliput.liliput run", "liliput.insights", "liliput.notifications", "liliput.days",
     )
 
-    /** Each retired key becomes its [replacement] where it stood, unless that app is already on a page; else it goes. */
-    fun swapPages(pages: List<List<String>>, replacement: (String) -> String?): List<List<String>> {
-        val seen = pages.flatten().filterNot { it in KEYS }.toMutableSet()
-        return pages.map { page ->
-            page.mapNotNull { k -> if (k !in KEYS) k else replacement(k)?.takeIf { seen.add(it) } }
+    /** Each retired key becomes its [replacement] where it stood, unless that app is already in one of the [lists]; else it goes. */
+    fun swap(lists: List<List<String>>, replacement: (String) -> String?): List<List<String>> {
+        val seen = lists.flatten().filterNot { it in KEYS }.toMutableSet()
+        return lists.map { list ->
+            list.mapNotNull { k -> if (k !in KEYS) k else replacement(k)?.takeIf { seen.add(it) } }
         }
     }
 }
@@ -315,34 +315,54 @@ object OrtoMath {
         GregorianCalendar(tz).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 }
 
-/** Home pages: each page an ordered list of items, an app key (the old Home also had widget ids, "w:..."); every item is on one page at most. */
-object PageMath {
-    fun isWidget(item: String) = item.startsWith("w:")
+/** One entry of Home: a folder when it has a name, else a single app. */
+data class HomeItem(val apps: List<String>, val folder: String? = null)
 
-    /** Apps on all pages, page by page. */
-    fun apps(pages: List<List<String>>): List<String> = pages.flatten().filterNot(::isWidget)
+/** Home: an ordered list of apps and folders; every app is there once at most, folder names are unique. */
+object HomeMath {
+    fun apps(items: List<HomeItem>): List<String> = items.flatMap { it.apps }
 
-    fun pageOf(pages: List<List<String>>, item: String): Int = pages.indexOfFirst { item in it }
+    fun folderOf(items: List<HomeItem>, app: String): String? = items.firstOrNull { app in it.apps }?.folder
 
-    /** Takes [item] off its page and puts it at the end of page [to]; [to] past the last page makes a new page. */
-    fun move(pages: List<List<String>>, item: String, to: Int): List<List<String>> {
-        val out = pages.map { it - item }.toMutableList()
-        val t = to.coerceIn(0, out.size)
-        if (t == out.size) out += listOf(listOf(item)) else out[t] = out[t] + item
-        return tidy(out)
+    fun add(items: List<HomeItem>, app: String) = if (app in apps(items)) items else items + HomeItem(listOf(app))
+
+    fun remove(items: List<HomeItem>, app: String) = tidy(items.map { it.copy(apps = it.apps - app) })
+
+    /**
+     * Makes [apps] the whole content of folder [name], taking them from wherever they are. A new folder stands where the
+     * first of them stood, else at the end. Apps left out of an existing folder go back on Home, right after it.
+     */
+    fun setFolder(items: List<HomeItem>, name: String, apps: List<String>): List<HomeItem> {
+        val folder = HomeItem(apps.distinct(), name)
+        val old = items.indexOfFirst { it.folder == name }
+        val at = if (old >= 0) old else items.indexOfFirst { it.apps.any(apps::contains) }
+        val out = items.flatMapIndexed { i, item ->
+            val rest = item.apps - apps.toSet()
+            when (i) {
+                old -> listOf(folder) + rest.map { HomeItem(listOf(it)) }
+                at -> listOf(folder, item.copy(apps = rest))
+                else -> listOf(item.copy(apps = rest))
+            }
+        }
+        return tidy(if (at < 0) out + folder else out)
     }
 
-    fun remove(pages: List<List<String>>, item: String) = tidy(pages.map { it - item })
+    /** Renames a folder; a name already taken changes nothing. */
+    fun rename(items: List<HomeItem>, from: String, to: String): List<HomeItem> =
+        if (items.any { it.folder == to }) items else items.map { if (it.folder == from) it.copy(folder = to) else it }
 
-    /** Swaps [item] with its neighbour on the same page (-1 up, +1 down). */
-    fun shift(pages: List<List<String>>, item: String, delta: Int): List<List<String>> = pages.map { page ->
-        val i = page.indexOf(item); val j = i + delta
-        if (i < 0 || j !in page.indices) page else page.toMutableList().also { it[i] = it[j]; it[j] = item }
+    /** Swaps [app] with its neighbour (-1 up, +1 down) in its folder. */
+    fun shiftInFolder(items: List<HomeItem>, app: String, delta: Int) =
+        items.map { if (app in it.apps) it.copy(apps = shift(it.apps, app, delta)) else it }
+
+    /** Swaps [x] with its neighbour (-1 up, +1 down); at either end it stays. */
+    fun <T> shift(list: List<T>, x: T, delta: Int): List<T> {
+        val i = list.indexOf(x); val j = i + delta
+        return if (i < 0 || j !in list.indices) list else list.toMutableList().also { it[i] = it[j]; it[j] = x }
     }
 
-    /** Empty pages go, except the first. */
-    fun tidy(pages: List<List<String>>): List<List<String>> =
-        pages.filterIndexed { i, p -> i == 0 || p.isNotEmpty() }.ifEmpty { listOf(emptyList()) }
+    /** Empty folders go. */
+    fun tidy(items: List<HomeItem>) = items.filter { it.apps.isNotEmpty() }
 }
 
 /** Viso on this phone: seeds and persona numbers. */

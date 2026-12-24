@@ -449,24 +449,39 @@ class CalendarSyncTest {
     }
 }
 
-class PageMathTest {
-    private val start = listOf(listOf("w:strip", "w:today", "a", "b"), listOf("c"))
+class HomeMathTest {
+    private fun app(k: String) = HomeItem(listOf(k))
+    private fun folder(name: String, vararg k: String) = HomeItem(k.toList(), name)
+    private val start = listOf(app("a"), folder("F", "b", "c"), app("d"))
 
-    @Test fun moveBetweenPages() {
-        assertEquals(listOf(listOf("w:strip", "a", "b"), listOf("c", "w:today")), PageMath.move(start, "w:today", 1))
-        // past the last page: a new page
-        assertEquals(listOf(listOf("w:strip", "w:today", "b"), listOf("c"), listOf("a")), PageMath.move(start, "a", 5))
-        // the page it leaves empty goes
-        assertEquals(listOf(listOf("w:strip", "w:today", "a", "b", "c")), PageMath.move(start, "c", 0))
-        assertEquals(listOf(listOf("w:strip", "w:today", "a", "b")), PageMath.remove(start, "c"))
+    @Test fun newFolderStandsWhereItsFirstAppStood() {
+        assertEquals(listOf(folder("G", "a", "d"), folder("F", "b", "c")), HomeMath.setFolder(start, "G", listOf("a", "d")))
+        // taken from another folder: right before it, and the rest of that folder stays
+        assertEquals(listOf(app("a"), folder("G", "c"), folder("F", "b"), app("d")), HomeMath.setFolder(start, "G", listOf("c")))
+        // apps not on Home yet
+        assertEquals(start + folder("G", "z"), HomeMath.setFolder(start, "G", listOf("z")))
     }
 
-    @Test fun shiftAndApps() {
-        assertEquals(listOf(listOf("w:strip", "a", "w:today", "b"), listOf("c")), PageMath.shift(start, "a", -1))
-        assertEquals(start, PageMath.shift(start, "b", 1)) // last on its page: stays
-        assertEquals(listOf("a", "b", "c"), PageMath.apps(start))
-        assertEquals(1, PageMath.pageOf(start, "c"))
-        assertEquals(listOf(emptyList<String>()), PageMath.tidy(emptyList()))
+    @Test fun appsGoInAndOutOfAFolder() {
+        assertEquals(listOf(app("a"), folder("F", "b", "c", "d")), HomeMath.setFolder(start, "F", listOf("b", "c", "d")))
+        assertEquals(listOf(app("a"), folder("F", "c"), app("b"), app("d")), HomeMath.setFolder(start, "F", listOf("c")))
+        // undone: its apps stay on Home
+        assertEquals(listOf("a", "b", "c", "d").map(::app), HomeMath.setFolder(start, "F", emptyList()))
+        // the last app of a folder takes the folder with it
+        assertEquals(listOf(app("a"), app("d")), HomeMath.remove(HomeMath.remove(start, "b"), "c"))
+    }
+
+    @Test fun orderNamesAndLookups() {
+        assertEquals(listOf(start[1], start[0], start[2]), HomeMath.shift(start, start[1], -1))
+        assertEquals(start, HomeMath.shift(start, start[2], 1)) // last: stays
+        assertEquals(folder("F", "c", "b"), HomeMath.shiftInFolder(start, "c", -1)[1])
+        assertEquals(folder("G", "b", "c"), HomeMath.rename(start, "F", "G")[1])
+        val two = start + folder("G", "e")
+        assertEquals(two, HomeMath.rename(two, "F", "G")) // taken
+        assertEquals(listOf("a", "b", "c", "d"), HomeMath.apps(start))
+        assertEquals("F", HomeMath.folderOf(start, "c"))
+        assertEquals(null, HomeMath.folderOf(start, "a"))
+        assertEquals(start, HomeMath.add(start, "b")) // there already
     }
 }
 
@@ -648,7 +663,7 @@ class RetiredMathTest {
         val pages = listOf(listOf("w:strip", "liliput.phone", "liliput.notes", "liliput.torch", "liliput.paint", "liliput.melody"), listOf("liliput.clock", "liliput.timer", "com.dialer"))
         assertEquals(
             listOf(listOf("w:strip", "liliput.notes"), listOf("com.clock", "com.dialer")),
-            RetiredMath.swapPages(pages) { phone[it] },
+            RetiredMath.swap(pages) { phone[it] },
         )
     }
 
@@ -656,7 +671,7 @@ class RetiredMathTest {
         val into = mapOf("liliput.insights" to "liliput.wellbeing", "liliput.days" to "liliput.calendar")
         assertEquals(
             listOf(listOf("liliput.wellbeing", "liliput.calendar")),
-            RetiredMath.swapPages(listOf(listOf("liliput.insights", "liliput.days", "liliput.calendar", "liliput.liliput run", "liliput.notifications"))) { into[it] },
+            RetiredMath.swap(listOf(listOf("liliput.insights", "liliput.days", "liliput.calendar", "liliput.liliput run", "liliput.notifications"))) { into[it] },
         )
     }
 }
