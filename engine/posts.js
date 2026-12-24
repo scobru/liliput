@@ -1,6 +1,7 @@
 // Radica posts: write a thought to my own feed, and read the global feed (everyone who said hello on Radica).
 import { sha256 } from "@noble/hashes/sha2.js";
 import { asset, getJson, putJson, updateJson, withTimeout } from "./freenet.js";
+import { card, heldSoon, learnName, livePosts } from "./cards.js";
 import { authorOf, signWith } from "./identity.js";
 import { entriesOf, lp } from "./log.js";
 import { FEED_CODE_HASHES, RADICA_PATH, feedKey, getFeed, invalidateFeedCache } from "./radica.js";
@@ -20,9 +21,9 @@ function zeroBits(b) {
   return n;
 }
 
-/** Radica's anti-bot proof for a post: a nonce whose SHA-256 over the challenge starts with `bits` zero bits. */
-export function grindPost(author, ts, bits = POST_POW_BITS) {
-  const pre = `radica:pow:v1:post:${author}:${ts}:`;
+/** Radica's anti-bot proof for a post or a comment: a nonce whose SHA-256 over the challenge starts with `bits` zero bits. */
+export function grind(kind, author, ts, bits) {
+  const pre = `radica:pow:v1:${kind}:${author}:${ts}:`;
   for (let nonce = 0; ; nonce++) if (zeroBits(sha256(enc.encode(pre + nonce))) >= bits) return nonce;
 }
 
@@ -33,12 +34,15 @@ export function makePost(who, caption, now = Date.now(), bits = POST_POW_BITS) {
   if (enc.encode(text).length > MAX_CAPTION) throw new Error("Too long for one post (4000 bytes)");
   const author = authorOf(who);
   const post = {
-    id: `post_${now}_p${grindPost(author, now, bits)}`, author, category: "thought", caption: text,
+    id: `post_${now}_p${grind("post", author, now, bits)}`, author, category: "thought", caption: text,
     is_nsfw: false, timestamp: now, sig: "", likes: {}, comments: {}, v: 3, ...(who.cert ? { cert: who.cert } : {}),
   };
   post.sig = signWith(who, postMsg3(post));
   return post;
 }
+
+/** Publishes a thought and answers it ready to show. */
+export const publishCard = async (who, caption) => card(await publish(who, caption), authorOf(who));
 
 /** Publishes a thought on `who`'s Radica feed, making the feed under today's contract if it is not there yet. */
 export async function publish(who, caption) {
@@ -66,8 +70,10 @@ export async function publish(who, caption) {
 export function helloAuthors(entries) {
   const seen = new Map();
   for (const e of entries) {
-    try { if (JSON.parse(e.body).type !== "hello") continue; } catch { continue; }
-    if (/^[0-9a-f]{64}$/.test(e.author) && e.ts > (seen.get(e.author) ?? 0)) seen.set(e.author, e.ts);
+    let b;
+    try { b = JSON.parse(e.body); } catch { continue; }
+    if (b?.type !== "hello") continue;
+    if (/^[0-9a-f]{64}$/.test(e.author) && e.ts > (seen.get(e.author) ?? 0)) { seen.set(e.author, e.ts); learnName(e.author, b.display_name); }
   }
   return [...seen].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
@@ -85,8 +91,9 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
-/** The newest posts of the people seen most recently on Radica, plus `extra` keys (me, people I saved). */
-export async function globalFeed(extra = [], people = 20, max = 60) {
+/** The newest posts of the people seen most recently on Radica, plus `extra` keys (me, people I saved); `me` marks my likes. */
+export async function globalFeed(extra = [], me = "", people = 20, max = 60) {
+  const holdP = heldSoon();
   // TASK-118: `people` is the state-slot phone book; `directory` may be huge/slow, so cap wait at 2.5 s and skip if `people` suffices.
   const dirP = withTimeout(entriesOf("directory"), 2500).catch(() => []);
   const peopleEntries = await entriesOf("people").catch(() => []);
@@ -100,10 +107,10 @@ export async function globalFeed(extra = [], people = 20, max = 60) {
   const posts = [];
   feeds.forEach((f, i) => {
     if (!f) return;
-    const name = f.profile?.display_name || "";
-    for (const p of Object.values(f.posts ?? {}))
-      if (p.author === keys[i] && !f.deleted?.[p.id] && p.caption)
-        posts.push({ id: p.id, author: p.author, name, caption: p.caption, timestamp: p.timestamp, comments: Object.keys(p.comments ?? {}).length });
+    learnName(keys[i], f.profile?.display_name);
+    posts.push(...livePosts(f, keys[i]));
   });
-  return posts.sort((a, b) => b.timestamp - a.timestamp).slice(0, max);
+  const hold = await holdP;
+  return posts.filter((p) => p.author === me || !hold.has(`${p.author}:${p.id}`))
+    .sort((a, b) => b.timestamp - a.timestamp).slice(0, max).map((p) => card(p, me));
 }
