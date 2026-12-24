@@ -286,24 +286,24 @@ class RatioWeatherCurveView(
 
         val lines = if (showHumidity) {
             listOfNotNull(
-                humidity?.let { "humidity: $it%" },
-                rain?.let { "rain: $it%" }
+                humidity?.let { context.t("humidity: {0}%", it) },
+                rain?.let { context.t("rain: {0}%", it) }
             )
         } else {
             listOfNotNull(
-                rain?.let { "rain: $it%" },
-                wind?.let { "wind: ${it}km/h" }
+                rain?.let { context.t("rain: {0}%", it) },
+                wind?.let { context.t("wind: {0}km/h", it) }
             )
         }
 
         if (lines.isNotEmpty()) {
-            val maxLineW = lines.maxOf { labelPaint.measureText(it) }.coerceAtLeast(subPaint.measureText("today"))
+            val maxLineW = lines.maxOf { labelPaint.measureText(it) }.coerceAtLeast(subPaint.measureText(context.t("today")))
             val textX = if (mx + maxLineW + Lcd.dpF(context, 14f) < width) {
                 mx + Lcd.dpF(context, 8f)
             } else {
                 (mx - maxLineW - Lcd.dpF(context, 8f)).coerceAtLeast(padX)
             }
-            canvas.drawText("today", textX, Lcd.dpF(context, 12f), subPaint)
+            canvas.drawText(context.t("today"), textX, Lcd.dpF(context, 12f), subPaint)
             lines.forEachIndexed { idx, txt ->
                 canvas.drawText(txt, textX, Lcd.dpF(context, 25f + idx * 12f), labelPaint)
             }

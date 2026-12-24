@@ -135,8 +135,7 @@ class SettingsActivity : LcdScreen() {
 
         val pins = ThemeManager.pins(this).size
         val home = Lcd.box(this, p, t("Home"))
-        val homeRight = if (pins == 0) t("first {0}", ThemeManager.DEFAULT_HOME) else t("{0} apps", pins)
-        home.addView(Lcd.row(this, p, t("Pages and apps"), t("{0} pages", ThemeManager.pages(this).size) + ", " + homeRight + " >") {
+        home.addView(Lcd.row(this, p, t("Pinned apps and folders"), t("{0} apps", pins) + " >") {
             startActivity(Intent(this, HomeAppsActivity::class.java))
         })
         home.addView(Lcd.row(this, p, t("Add all Liliput apps"), "${MiniApps.all.size} >") {

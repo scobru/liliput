@@ -2,6 +2,7 @@ package com.vibe.retralauncher
 
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.random.Random
@@ -17,11 +19,11 @@ import kotlin.random.Random
 object Launch {
     fun open(activity: Activity, app: AppInfo) {
         if (!DetoxMode.isAppAllowed(activity, app.pkg)) {
-            Toast.makeText(activity, "Blocked — Detox mode active", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.t("Blocked: Detox mode is on"), Toast.LENGTH_SHORT).show()
             return
         }
         if (AppTimers.isLimitReached(activity, app.pkg)) {
-            Toast.makeText(activity, "Daily limit reached for ${app.label}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.t("Daily limit reached for {0}", app.label), Toast.LENGTH_SHORT).show()
             return
         }
         val focusGate = Focus.isGuarded(activity, app.pkg) ||
@@ -39,56 +41,75 @@ object Launch {
     }
 }
 
-/** Long-press menu for an app: pin, Focus code, app info, uninstall. */
-object AppMenu {
-    fun show(activity: Activity, app: AppInfo, changed: () -> Unit) {
-        val builtIn = app.pkg.startsWith("liliput.")
-        val system = !builtIn && runCatching {
-            (activity.packageManager.getApplicationInfo(app.pkg, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-        }.getOrDefault(true)
-        val pinned = app.pkg in ThemeManager.pins(activity)
+/** Dialogs to make, fill, rename and undo Home folders. */
+object HomeFolders {
+    /** Puts a Home app in a folder, a new one included, or takes it out of the one it is in. */
+    fun move(activity: Activity, app: AppInfo, changed: () -> Unit) {
+        val home = ThemeManager.home(activity)
+        val here = HomeMath.folderOf(home, app.pkg)
+        fun put(name: String) {
+            val now = ThemeManager.home(activity)
+            save(activity, HomeMath.setFolder(now, name, content(now, name) + app.pkg), changed)
+        }
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items += (if (pinned) activity.t("Remove from Home") else activity.t("Add to Home")) to {
-            if (!ThemeManager.togglePin(activity, app.pkg) && !pinned) {
-                Toast.makeText(activity, activity.t("Home is full ({0})", ThemeManager.MAX_PINS), Toast.LENGTH_SHORT).show()
-            }
-            changed()
+        if (here != null) items += activity.t("Out of \"{0}\"", here) to {
+            save(activity, HomeMath.setFolder(home, here, content(home, here) - app.pkg), changed)
         }
-        if (pinned) items += activity.t("Move to page…") to { HomePages.choose(activity, app.pkg, changed) }
-        if (app.pkg.startsWith(WebApps.PREFIX)) {
-            items += activity.t("Remove web app") to { WebApps.remove(activity, app.pkg); changed() }
-        } else if (app.pkg.startsWith(Shortcuts.PREFIX)) {
-            items += activity.t("Remove shortcut") to { Shortcuts.remove(activity, app.pkg); changed() }
-        } else if (!builtIn) {
-            items += (if (Focus.isGuarded(activity, app.pkg)) activity.t("Focus: no code") else activity.t("Focus: ask a code")) to {
-                Focus.toggle(activity, app.pkg); changed()
-            }
-            items += activity.t("App info") to {
-                activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:" + app.pkg)))
-            }
-            // System apps can only be disabled from App info, not uninstalled.
-            if (!system) items += activity.t("Uninstall") to {
-                activity.startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + app.pkg)))
-            }
-        }
-        android.app.AlertDialog.Builder(activity)
-            .setTitle(app.label)
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .show()
+        home.mapNotNull { it.folder }.filter { it != here }.forEach { items += it to { put(it) } }
+        items += activity.t("+ New folder") to { askName(activity, activity.t("New folder"), "") { put(it) } }
+        AlertDialog.Builder(activity).setTitle(activity.t("Move to folder"))
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
-}
 
-/** Moving Home apps between pages. */
-object HomePages {
-    /** Page picker: every page, plus a new one at the end. */
-    fun choose(activity: Activity, item: String, changed: () -> Unit) {
-        val pages = ThemeManager.pages(activity)
-        val here = PageMath.pageOf(pages, item)
-        val names = pages.indices.map { activity.t("Page {0}", it + 1) + if (it == here) activity.t(" (here)") else "" } + activity.t("New page")
-        android.app.AlertDialog.Builder(activity).setTitle(activity.t("Move to"))
-            .setItems(names.toTypedArray()) { _, i -> if (i != here) { ThemeManager.moveToPage(activity, item, i); changed() } }.show()
+    fun create(activity: Activity, apps: List<AppInfo>, changed: () -> Unit) =
+        askName(activity, activity.t("New folder"), "") { choose(activity, it, apps, changed) }
+
+    fun menu(activity: Activity, name: String, apps: List<AppInfo>, changed: () -> Unit) {
+        val items = listOf<Pair<String, () -> Unit>>(
+            activity.t("Choose apps") to { choose(activity, name, apps, changed) },
+            activity.t("Rename") to {
+                askName(activity, activity.t("Rename"), name) { new ->
+                    val home = ThemeManager.home(activity)
+                    if (new != name && home.any { it.folder == new }) toast(activity, activity.t("There is already a folder \"{0}\"", new))
+                    else save(activity, HomeMath.rename(home, name, new), changed)
+                }
+            },
+            activity.t("Undo the folder (apps stay on Home)") to {
+                save(activity, HomeMath.setFolder(ThemeManager.home(activity), name, emptyList()), changed)
+            },
+        )
+        AlertDialog.Builder(activity).setTitle(name)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
+
+    /** Tick list of every app: the ticked ones become the folder's content. */
+    private fun choose(activity: Activity, name: String, apps: List<AppInfo>, changed: () -> Unit) {
+        val before = content(ThemeManager.home(activity), name)
+        val picked = before.toMutableList()
+        AlertDialog.Builder(activity).setTitle(name)
+            .setMultiChoiceItems(apps.map { it.label }.toTypedArray(), BooleanArray(apps.size) { apps[it].pkg in before }) { _, i, on ->
+                if (on) picked += apps[i].pkg else picked -= apps[i].pkg
+            }
+            .setPositiveButton(activity.t("Save")) { _, _ -> save(activity, HomeMath.setFolder(ThemeManager.home(activity), name, picked), changed) }
+            .setNegativeButton(activity.t("Cancel"), null).show()
+    }
+
+    private fun askName(activity: Activity, title: String, name: String, done: (String) -> Unit) {
+        val field = EditText(activity).apply { hint = activity.t("Folder name"); setSingleLine(); setText(name); setSelection(name.length) }
+        AlertDialog.Builder(activity).setTitle(title).setView(field)
+            .setPositiveButton(activity.t("OK")) { _, _ -> field.text.toString().trim().takeIf { it.isNotEmpty() }?.let(done) }
+            .setNegativeButton(activity.t("Cancel"), null).show()
+    }
+
+    private fun content(home: List<HomeItem>, name: String) = home.firstOrNull { it.folder == name }?.apps.orEmpty()
+
+    private fun save(activity: Activity, home: List<HomeItem>, changed: () -> Unit) {
+        if (HomeMath.apps(home).size > ThemeManager.MAX_PINS) return toast(activity, activity.t("Home is full ({0})", ThemeManager.MAX_PINS))
+        ThemeManager.saveHome(activity, home)
+        changed()
+    }
+
+    private fun toast(activity: Activity, text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
 }
 
 object Focus {
@@ -292,9 +313,9 @@ class FocusAppsActivity : LcdScreen() {
     override fun headerRight() = t("{0} on", Focus.guarded(this).size)
 }
 
-/** Home pages: reorder, move between pages or remove apps. */
+/** The apps pinned to Home: reorder, group in folders or remove. */
 class HomeAppsActivity : LcdScreen() {
-    override val screenTitle = "Home pages"
+    override val screenTitle = "Pinned apps"
     private var apps: Map<String, AppInfo> = emptyMap()
 
     override fun build() {
@@ -310,27 +331,34 @@ class HomeAppsActivity : LcdScreen() {
             Toast.makeText(this, if (added > 0) t("Added {0}", added) else t("Already on Home, or Home is full"), Toast.LENGTH_SHORT).show()
             render()
         })
-        val pages = ThemeManager.pages(this)
-        pages.forEachIndexed { i, page ->
-            val caption = t("Page {0}", i + 1) + if (i == 0 && pins.isEmpty()) t(": no pins, shows the first {0} apps", ThemeManager.DEFAULT_HOME) else ""
-            val box = Lcd.box(this, p, caption)
-            if (page.isEmpty()) box.addView(Lcd.row(this, p, t("Empty"), ""))
-            page.forEach { item ->
-                val label = apps[item]?.label ?: item
-                // tap the name to move it to another page
-                val row = Lcd.row(this, p, label.take(18), "") { HomePages.choose(this, item) { render() } }
-                listOf("^" to -1, "v" to 1, "x" to 0).forEach { (k, d) ->
-                    row.addView(Lcd.key(this, p, k, 16f) {
-                        if (d == 0) ThemeManager.savePages(this, PageMath.remove(ThemeManager.pages(this), item)) else ThemeManager.movePin(this, item, d)
-                        render()
-                    }, LinearLayout.LayoutParams(Lcd.dp(this, 40), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = Lcd.dp(this@HomeAppsActivity, 4)
-                    })
-                }
-                box.addView(row)
+        val all = apps.values.toList() // in the order of AppLoader, by name
+        add(Lcd.row(this, p, t("+ New folder"), ">") { if (all.isNotEmpty()) HomeFolders.create(this, all) { render() } })
+        val home = ThemeManager.home(this)
+        val box = Lcd.box(this, p, t("Home"))
+        if (home.isEmpty()) box.addView(Lcd.row(this, p, t("Empty"), ""))
+        home.forEach { item ->
+            val move = { d: Int -> ThemeManager.saveHome(this, HomeMath.shift(ThemeManager.home(this), item, d)) }
+            if (item.folder == null) return@forEach box.addView(appRow(item.apps.first(), "", move))
+            box.addView(keys(Lcd.row(this, p, "[${item.folder.take(14)}]", "") { HomeFolders.menu(this, item.folder, all) { render() } },
+                "^" to { move(-1) }, "v" to { move(1) }))
+            item.apps.forEach { app ->
+                box.addView(appRow(app, "  ") { d -> ThemeManager.saveHome(this, HomeMath.shiftInFolder(ThemeManager.home(this), app, d)) })
             }
-            add(box)
         }
-        add(Lcd.text(this, t("Tap a name to move it to another page. On Home: swipe sideways, long-press to move."), 13f, p.dim))
+        add(box)
+        add(Lcd.wrapped(this, t("Tap an app to put it in a folder, tap a [folder] to change it."), p.dim, 13f))
+    }
+
+    private fun appRow(pkg: String, indent: String, move: (Int) -> Unit): LinearLayout {
+        val app = apps[pkg]
+        return keys(Lcd.row(this, p, indent + (app?.label ?: pkg).take(18), "") { app?.let { HomeFolders.move(this, it) { render() } } },
+            "^" to { move(-1) }, "v" to { move(1) }, "x" to { ThemeManager.saveHome(this, HomeMath.remove(ThemeManager.home(this), pkg)) })
+    }
+
+    private fun keys(row: LinearLayout, vararg keys: Pair<String, () -> Unit>) = row.apply {
+        keys.forEach { (label, action) ->
+            addView(Lcd.key(context, p, label, 16f) { action(); render() },
+                LinearLayout.LayoutParams(Lcd.dp(context, 40), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Lcd.dp(context, 4) })
+        }
     }
 }

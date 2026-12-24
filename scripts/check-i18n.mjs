@@ -108,9 +108,20 @@ function extractCatalogKeys() {
   const dMatch = weather.match(/fun describe\(code: Int\)[\s\S]*?else -> "--"/);
   if (dMatch) for (const s of dMatch[0].matchAll(/->\s*"([^"]+)"/g)) if (s[1] !== "--") keys.add(s[1]);
 
+  const logic = fs.readFileSync(path.join(SRC_DIR, "RatioLogic.kt"), "utf8");
+  for (const m of logic.matchAll(/^    [A-Z]+\("([^"]+)"\)[,;]/gm)) keys.add(m[1]); // clock styles
+  const cats = logic.match(/DEFAULT_ORDER = listOf\(([^)]+)\)/);
+  if (cats) for (const m of cats[1].matchAll(/"([^"]+)"/g)) keys.add(m[1]);
+  keys.add("Shortcuts"); // a category outside the default order
+  const managers = fs.readFileSync(path.join(SRC_DIR, "RatioManagers.kt"), "utf8");
+  const sections = managers.match(/fun sectionLabel\(key: String\)[\s\S]*?else -> key/);
+  if (sections) for (const m of sections[0].matchAll(/->\s*"([^"]+)"/g)) keys.add(m[1]);
+  for (const s of ["Focus", "Break"]) keys.add(s); // Pomodoro phases
+
   const miniLogic = fs.readFileSync(path.join(SRC_DIR, "MiniLogic.kt"), "utf8");
   for (const m of miniLogic.matchAll(/"(Length|Weight|Volume|Speed|Temperature)"/g)) keys.add(m[1]);
   for (const d of ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) keys.add(d);
+  for (const m of miniLogic.matchAll(/\btr\("([^"]+)"\)/g)) keys.add(m[1]);
   for (const dir of ["Outgoing", "Missed", "Incoming"]) {
     for (const kind of ["voice", "video"]) keys.add(`${dir} ${kind}`);
   }
@@ -162,7 +173,7 @@ for (const file of langFiles) {
   console.log(`[${file}] ${Object.keys(dict).length} entries | missing: ${missing.length} | extra: ${extra.length} | placeholder mismatch: ${badPlaceholders.length}`);
   if (missing.length) {
     failed = true;
-    console.log("  Missing:", missing.slice(0, 20));
+    console.log("  Missing:", missing);
   }
   if (badPlaceholders.length) {
     failed = true;

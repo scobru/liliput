@@ -226,6 +226,10 @@ class RatioFlipClockView(
     }
 }
 
+/** shortcut: the words of Word Clock stay in English; other languages need their own grammar in [ClockStyle.format]. */
+private fun ClockStyle.text(c: Context, cal: Calendar, use24h: Boolean, showSeconds: Boolean) =
+    format(cal, use24h, showSeconds).replace("% of day", c.t("% of day"))
+
 /** Hero clock block for Ratio Root home screen. */
 class RatioClockHeroView(
     context: Context,
@@ -240,6 +244,7 @@ class RatioClockHeroView(
     private var flipView: RatioFlipClockView? = null
     private var textView: TextView? = null
     private val dateView: TextView
+    private val datePattern = DateFormat.getBestDateTimePattern(I18n.locale(context), "EEEEMMMMd") // each language has its own order
 
     init {
         orientation = VERTICAL
@@ -318,10 +323,10 @@ class RatioClockHeroView(
         analogView?.invalidate()
         flipView?.update(animate = true)
         textView?.let { tv ->
-            val next = style.format(cal, use24h, showSeconds)
+            val next = style.text(context, cal, use24h, showSeconds)
             if (tv.text.toString() != next) tv.text = next
         }
-        val nextDate = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(cal.timeInMillis))
+        val nextDate = SimpleDateFormat(datePattern, I18n.locale(context)).format(Date(cal.timeInMillis))
         if (dateView.text.toString() != nextDate) dateView.text = nextDate
     }
 }
@@ -335,11 +340,11 @@ class ClockPickerActivity : LcdScreen() {
         val use24 = RatioClockPrefs.use24h(this)
         val sec = RatioClockPrefs.showSeconds(this)
 
-        val opts = Lcd.box(this, p, "Format")
-        opts.addView(Lcd.row(this, p, "24-hour clock", if (use24) "ON" else "OFF") {
+        val opts = Lcd.box(this, p, t("Format"))
+        opts.addView(Lcd.row(this, p, t("24-hour clock"), if (use24) t("ON") else t("OFF")) {
             RatioClockPrefs.setUse24h(this, !use24); render()
         })
-        opts.addView(Lcd.row(this, p, "Show seconds", if (sec) "ON" else "OFF") {
+        opts.addView(Lcd.row(this, p, t("Show seconds"), if (sec) t("ON") else t("OFF")) {
             RatioClockPrefs.setShowSeconds(this, !sec); render()
         })
         add(opts)
@@ -369,15 +374,15 @@ class ClockPickerActivity : LcdScreen() {
 
             card.addView(Lcd.row(
                 this, p,
-                style.displayName,
-                if (selected) "ACTIVE" else "Select"
+                t(style.displayName),
+                if (selected) t("Active") else t("Select")
             ))
 
             when (style) {
                 ClockStyle.ANALOG -> card.addView(RatioAnalogClockView(this, p, sec), LinearLayout.LayoutParams(Lcd.dp(this, 120), Lcd.dp(this, 120)))
                 ClockStyle.FLIP -> card.addView(RatioFlipClockView(this, p, use24, sec))
                 else -> card.addView(TextView(this).apply {
-                    text = style.format(cal, use24, sec)
+                    text = style.text(this@ClockPickerActivity, cal, use24, sec)
                     gravity = Gravity.CENTER
                     setTextColor(p.fg)
                     typeface = when (style) {

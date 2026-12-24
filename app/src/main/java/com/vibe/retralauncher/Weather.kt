@@ -94,7 +94,7 @@ object Weather {
         data(context)?.optJSONObject("current")?.optDouble("temperature_2m")?.takeIf { !it.isNaN() }?.let { Math.round(it).toInt() }
 
     fun currentCondition(context: Context): String? =
-        currentCode(context)?.let { describe(it) }
+        currentCode(context)?.let { context.t(describe(it)) }
 
     fun currentCode(context: Context): Int? =
         data(context)?.optJSONObject("current")?.optInt("weather_code", -1)?.takeIf { it >= 0 }
@@ -144,7 +144,7 @@ object Weather {
 
     /** WMO weather codes, see open-meteo.com/en/docs. */
     fun describe(code: Int): String = when (code) {
-        0 -> "Clear"
+        0 -> "Clear sky"
         1, 2 -> "Partly cloudy"
         3 -> "Cloudy"
         45, 48 -> "Fog"

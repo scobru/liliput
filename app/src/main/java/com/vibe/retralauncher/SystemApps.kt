@@ -76,15 +76,17 @@ object SystemApps {
         return pkg?.takeIf { it != "android" && it != c.packageName } // "android": no default yet, only the chooser
     }
 
-    /** Once per install and per batch of retired apps (v3: Liliput Run, Insights, Notifications, Days): Home pages and the dock lose the retired mini apps, the phone's own apps take their place. */
+    /** Once per install and per batch of retired apps (v3: Liliput Run, Insights, Notifications, Days): Home and the dock lose the retired mini apps, the phone's own apps take their place. */
     fun migrate(c: Context) {
         val prefs = c.getSharedPreferences("system_apps", Context.MODE_PRIVATE)
         if (prefs.getBoolean("retired_v3", false)) return
         val swap = { k: String -> replacement(c, k) }
-        val pages = ThemeManager.pages(c)
-        if (pages.flatten().any { it in RetiredMath.KEYS }) ThemeManager.savePages(c, RetiredMath.swapPages(pages, swap))
+        val home = ThemeManager.home(c)
+        if (HomeMath.apps(home).any { it in RetiredMath.KEYS }) {
+            ThemeManager.saveHome(c, home.zip(RetiredMath.swap(home.map { it.apps }, swap)) { item, apps -> item.copy(apps = apps) })
+        }
         val dock = RatioPrefs.dockPackages(c)
-        if (dock.any { it in RetiredMath.KEYS }) RatioPrefs.saveDockPackages(c, RetiredMath.swapPages(listOf(dock), swap).first())
+        if (dock.any { it in RetiredMath.KEYS }) RatioPrefs.saveDockPackages(c, RetiredMath.swap(listOf(dock), swap).first())
         prefs.edit().putBoolean("retired_v3", true).apply()
     }
 }
