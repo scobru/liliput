@@ -659,6 +659,17 @@ class FocusGate {
         if (seen) unlocked = null
         return guarded
     }
+
+    companion object {
+        /**
+         * App lockers cover other apps, so they ask to draw over them and to see which one is in front.
+         * [permissions] are those the app requests, [servicePermissions] those guarding its services.
+         */
+        fun isLocker(permissions: Collection<String>, servicePermissions: Collection<String>) =
+            "android.permission.SYSTEM_ALERT_WINDOW" in permissions &&
+                ("android.permission.PACKAGE_USAGE_STATS" in permissions ||
+                    "android.permission.BIND_ACCESSIBILITY_SERVICE" in servicePermissions)
+    }
 }
 
 /** Focus streak: time since a code-locked app was last opened, in levels that take longer each time. */

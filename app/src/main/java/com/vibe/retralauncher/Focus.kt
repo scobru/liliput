@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.view.ViewGroup
@@ -220,7 +221,10 @@ class FocusWatchService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
         if (Focus.guarded(this).isEmpty() || !isApp(pkg, event.className?.toString() ?: return)) return
-        if (!Focus.gate.front(pkg, Focus.isGuarded(this, pkg))) return
+        val guarded = Focus.isGuarded(this, pkg)
+        // Another app locker's screen covers the open app, it does not replace it: both would ask again forever.
+        if (!guarded && isLocker(pkg)) return
+        if (!Focus.gate.front(pkg, guarded)) return
         startActivity(Intent(this, FocusActivity::class.java).putExtra("pkg", pkg).putExtra("watch", true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
@@ -229,6 +233,13 @@ class FocusWatchService : AccessibilityService() {
     private fun isApp(pkg: String, cls: String) = runCatching {
         packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
         packageManager.getLaunchIntentForPackage(pkg) != null
+    }.getOrDefault(false)
+
+    private fun isLocker(pkg: String) = runCatching {
+        val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        if (pkg == packageName || pkg == home?.activityInfo?.packageName) return false // Home always counts as leaving
+        val info = packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES)
+        FocusGate.isLocker(info.requestedPermissions.orEmpty().toList(), info.services.orEmpty().mapNotNull { it.permission })
     }.getOrDefault(false)
 
     override fun onInterrupt() {}
