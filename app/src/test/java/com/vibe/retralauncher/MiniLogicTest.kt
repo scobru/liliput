@@ -263,6 +263,16 @@ class FocusGateTest {
         assertTrue(gate.front("chat", true)) // left and reopened
     }
 
+    @Test fun recognisesOtherAppLockers() {
+        val overlay = "android.permission.SYSTEM_ALERT_WINDOW"
+        val usage = "android.permission.PACKAGE_USAGE_STATS"
+        val watch = "android.permission.BIND_ACCESSIBILITY_SERVICE"
+        assertTrue(FocusGate.isLocker(listOf(overlay, usage), emptyList()))
+        assertTrue(FocusGate.isLocker(listOf(overlay), listOf(watch)))
+        assertFalse(FocusGate.isLocker(listOf(overlay), emptyList())) // chat bubbles
+        assertFalse(FocusGate.isLocker(listOf(usage), listOf(watch)))
+    }
+
     @Test fun codeOpensOnlyItsApp() {
         val gate = FocusGate()
         gate.unlock("chat")
