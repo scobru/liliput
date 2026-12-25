@@ -646,21 +646,34 @@ object ChatMath {
         "viber", "messenger", "discord", "element", "im.vector", "session", "simplex", "molly", "wire", "line")
 }
 
-/** Which code-locked app is open: its code lasts until another app comes to the front. */
+/**
+ * Which code-locked app is open: its code lasts until it has been left for [GRACE] ms.
+ * The grace is needed next to another app locker, which can pass through Home on its way back to the app:
+ * asking again at once would make each lock trigger the other forever.
+ */
 class FocusGate {
     private var unlocked: String? = null
     private var seen = false // the unlocked app reached the front, so the next app in front means it was left
+    private var leftAt: Long? = null
 
-    fun unlock(pkg: String) { unlocked = pkg; seen = false }
+    fun unlock(pkg: String) { unlocked = pkg; seen = false; leftAt = null }
 
-    /** [pkg] came to the front: true when it must ask for the code. */
-    fun front(pkg: String, guarded: Boolean): Boolean {
-        if (pkg == unlocked) { seen = true; return false }
-        if (seen) unlocked = null
+    /** [pkg] came to the front at [now] (ms): true when it must ask for the code. */
+    fun front(pkg: String, guarded: Boolean, now: Long): Boolean {
+        if (expired(now)) unlocked = null
+        if (pkg == unlocked) { seen = true; leftAt = null; return false }
+        if (seen && leftAt == null) leftAt = now
         return guarded
     }
 
+    /** Another locker's screen covers the open app: typing its PIN may take any time. */
+    fun covered(now: Long) { if (!expired(now)) leftAt = null }
+
+    private fun expired(now: Long) = leftAt?.let { now - it >= GRACE } == true
+
     companion object {
+        const val GRACE = 30_000L
+
         /**
          * App lockers cover other apps, so they ask to draw over them and to see which one is in front.
          * [permissions] are those the app requests, [servicePermissions] those guarding its services.

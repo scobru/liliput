@@ -252,15 +252,30 @@ class SporeFmUrlTest {
 }
 
 class FocusGateTest {
-    @Test fun codeLastsUntilAnotherAppIsInFront() {
+    private val grace = FocusGate.GRACE
+
+    @Test fun codeLastsUntilTheAppIsLeft() {
         val gate = FocusGate()
-        assertTrue(gate.front("chat", true)) // from the recent apps, no code yet
+        assertTrue(gate.front("chat", true, 0)) // from the recent apps, no code yet
         gate.unlock("chat")
-        assertFalse(gate.front("home", false)) // late event of the screen that was in front
-        assertFalse(gate.front("chat", true))
-        assertFalse(gate.front("chat", true)) // another screen of the same app
-        assertFalse(gate.front("home", false))
-        assertTrue(gate.front("chat", true)) // left and reopened
+        assertFalse(gate.front("home", false, 1)) // late event of the screen that was in front
+        assertFalse(gate.front("chat", true, 2))
+        assertFalse(gate.front("chat", true, 9 * grace)) // another screen of the same app, much later
+        assertFalse(gate.front("home", false, 10 * grace))
+        assertFalse(gate.front("video", false, 10 * grace + 9)) // does not restart the grace
+        assertTrue(gate.front("chat", true, 11 * grace)) // left and reopened
+    }
+
+    @Test fun noLoopWithAnotherLocker() {
+        val gate = FocusGate()
+        gate.unlock("chat")
+        assertFalse(gate.front("chat", true, 0))
+        gate.front("home", false, 100) // the locker goes through Home, then asks its PIN
+        gate.covered(200)
+        assertFalse(gate.front("chat", true, 5 * grace))
+        gate.front("home", false, 6 * grace)
+        gate.covered(7 * grace) // too late: opening the locker does not bring the code back
+        assertTrue(gate.front("chat", true, 7 * grace + 1))
     }
 
     @Test fun recognisesOtherAppLockers() {
@@ -276,7 +291,7 @@ class FocusGateTest {
     @Test fun codeOpensOnlyItsApp() {
         val gate = FocusGate()
         gate.unlock("chat")
-        assertTrue(gate.front("video", true))
+        assertTrue(gate.front("video", true, 0))
     }
 }
 
