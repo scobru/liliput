@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -222,11 +223,12 @@ class FocusWatchService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString() ?: return
-        if (Focus.guarded(this).isEmpty() || !isApp(pkg, cls)) return
+        if (Focus.guarded(this).isEmpty()) return
         val guarded = Focus.isGuarded(this, pkg)
-        // Another app locker's screen covers the open app, it does not replace it: both would ask again forever.
-        if (!guarded && isLocker(pkg, cls)) return
-        if (!Focus.gate.front(pkg, guarded)) return
+        val now = SystemClock.elapsedRealtime()
+        // Before isApp: a locker may cover the app with a plain window instead of a screen of its own.
+        if (!guarded && isLocker(pkg, cls)) return Focus.gate.covered(now)
+        if (!isApp(pkg, cls) || !Focus.gate.front(pkg, guarded, now)) return
         startActivity(Intent(this, FocusActivity::class.java).putExtra("pkg", pkg).putExtra("watch", true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
@@ -240,10 +242,11 @@ class FocusWatchService : AccessibilityService() {
     private fun isLocker(pkg: String, cls: String) = runCatching {
         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
         if (pkg == packageName || pkg == home?.activityInfo?.packageName) return false // Home always counts as leaving
-        // Lock screens stay out of the recent apps; this also catches the lockers built into some phones.
-        if (packageManager.getActivityInfo(ComponentName(pkg, cls), 0).flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS != 0) return true
+        if (packageManager.getLaunchIntentForPackage(pkg) == null) return false // the system's own windows
         val info = packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES)
-        FocusGate.isLocker(info.requestedPermissions.orEmpty().toList(), info.services.orEmpty().mapNotNull { it.permission })
+        FocusGate.isLocker(info.requestedPermissions.orEmpty().toList(), info.services.orEmpty().mapNotNull { it.permission }) ||
+            // Lock screens stay out of the recent apps; this also catches the lockers built into some phones.
+            packageManager.getActivityInfo(ComponentName(pkg, cls), 0).flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS != 0
     }.getOrDefault(false)
 
     override fun onInterrupt() {}
