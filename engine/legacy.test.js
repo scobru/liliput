@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { addOld, oldRecords, removedOf } from "./legacy.js";
 import { card } from "./cards.js";
 import { carried } from "./posts.js";
@@ -35,15 +34,9 @@ test("legacy: who removed their old records is hidden, also in a feed not yet mi
 
 test("legacy: nothing of the copy shows until the removals are read; a failure is tried again", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ feeds })));
-  assert.deepEqual((await oldRecords(async () => { throw new Error("timeout"); })).feeds, {});
-  const got = await oldRecords(async () => ({ entries: { a: { author: bob, body: '{"type":"legacy_remove"}' } } }));
+  assert.deepEqual((await oldRecords(async () => { throw new Error("timeout"); }, "KEY")).feeds, {});
+  const got = await oldRecords(async () => ({ entries: { a: { author: bob, body: '{"type":"legacy_remove"}' } } }), "KEY");
+  assert.deepEqual(fetch.mock.calls.map((c) => c.arguments[0]), ["/v1/contract/web/KEY/", "/v1/contract/web/KEY/liliput.json"], "the main page first, or the node serves an old version");
+  assert.deepEqual((await oldRecords(async () => null, "")).feeds, {}, "not published yet");
   assert.deepEqual([got.feeds, [...got.gone]], [feeds, [bob]]);
-});
-
-test("legacy: the copy in the app has only what Liliput shows, no signatures or certificates", () => {
-  const { feeds } = JSON.parse(readFileSync(new URL("../app/src/main/assets/legacy.json", import.meta.url)));
-  for (const p of Object.values(feeds).flatMap(Object.values)) {
-    for (const x of Object.values(p.comments)) assert.deepEqual(Object.keys(x).sort(), ["author", "text", "timestamp"]);
-    for (const x of Object.values(p.likes)) assert.deepEqual(Object.keys(x).sort(), ["liked", "ts"]);
-  }
 });

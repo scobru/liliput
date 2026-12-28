@@ -1,13 +1,17 @@
-// The old comments and likes that Radica's feed v5 refuses, from a fixed copy in the app (radica TASK-154): shown on
-// posts, never sent. Who removes their old records in Radica (`legacy_remove` in the "post-edits" log) is hidden here too.
+// The old comments and likes that Radica's feed v5 refuses, from the fixed copy Radica's maintainer publishes on Freenet
+// (radica TASK-154, container radica-legacy): shown on posts, never sent. Who removes their old records in Radica (`legacy_remove` in the "post-edits" log) is hidden here too.
 import { getJson, withTimeout } from "./freenet.js";
 import { bodies, logKey } from "./log.js";
 
+/** Radica's ui/freenet-assets.json "legacyKey"; "" before it is published: then nothing old shows. */
+export const LEGACY_KEY = "";
 const WAIT_MS = 4000, REMOVED_TTL_MS = 5 * 60_000;
 
 let fileP;
-const file = () => (fileP ??= fetch("/liliput-engine/legacy.json").then((r) => {
-  if (!r.ok) throw new Error(`legacy.json: HTTP ${r.status}`);
+const page = (key, name = "") => fetch(`/v1/contract/web/${key}/${name}`, { credentials: "omit" });
+// the main page first: only that makes the node unpack the container's latest version, without whoever was taken out of it
+const file = (key) => (fileP ??= page(key).catch(() => {}).then(() => page(key, "liliput.json")).then((r) => {
+  if (!r.ok) throw new Error(`liliput.json: HTTP ${r.status}`);
   return r.json();
 }).catch((e) => { fileP = undefined; throw e; }));
 
@@ -23,9 +27,10 @@ function removed(get) {
   return (removedP = p);
 }
 
+const NONE = { feeds: {}, gone: new Set() };
 /** The copy, for [addOld]. Nothing of it shows while the removals cannot be read. */
-export const oldRecords = (get = getJson) =>
-  withTimeout(Promise.all([file(), removed(get)]), WAIT_MS).then(([f, gone]) => ({ feeds: f.feeds ?? {}, gone }), () => ({ feeds: {}, gone: new Set() }));
+export const oldRecords = (get = getJson, key = LEGACY_KEY) => !key ? Promise.resolve(NONE) :
+  withTimeout(Promise.all([file(key), removed(get)]), WAIT_MS).then(([f, gone]) => ({ feeds: f.feeds ?? {}, gone }), () => NONE);
 
 /** Adds to the posts of `owner`'s feed the old comments and likes they lack; takes out the old-format ones of who removed them. */
 export function addOld(feed, owner, { feeds, gone }) {
