@@ -3,21 +3,24 @@ import { ContractKey } from "@freenetorg/freenet-stdlib";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { asset, getJson, putJson, updateJson } from "./freenet.js";
+import { asset, getJson, putJson, updateJson, withTimeout } from "./freenet.js";
 import { authorOf, signWith } from "./identity.js";
 import { RADICA_PATH } from "./radica.js";
 
-// shortcut: Radica's current log contract (radica ui/src/legacy.ts CURRENT.log, ui/src/wasm/log.wasm) is pinned;
-// what is kept only under older log generations is not read. Bump with Radica's log.wasm.
-export const LOG_CODE_HASH = "8fcda219199793fe05925782cd973175af513834eb5b7d18f39dfe81b5508458";
+// shortcut: Radica's current log contract (radica ui/src/legacy.ts CURRENT.log, ui/src/wasm/log.wasm) is pinned, with
+// the one before it, which is only read: Radica carries a conversation over when it is opened there, and somebody who
+// only uses Liliput still finds the old messages. On a new log.wasm, move the first hash to the second.
+export const LOG_CODE_HASH = "84efb902b685e88766d01113c6d734bf33a619a925ecc203f418f2dfd7218e23"; // v4
+export const OLD_LOG_CODE_HASH = "8fcda219199793fe05925782cd973175af513834eb5b7d18f39dfe81b5508458"; // v3
+const OLD_TIMEOUT_MS = 6000, OLD_RETRY_MS = 60_000;
 export const POW_BITS = 12;
 const enc = new TextEncoder();
 
 export const lp = (tag, fields) => `${tag}|` + fields.map((f) => `${enc.encode(String(f)).length}:${f}`).join("");
 const paramsOf = (name) => enc.encode(`radica/${name}|${RADICA_PATH}`);
 
-export function logKey(name) {
-  const hash = hexToBytes(LOG_CODE_HASH), params = paramsOf(name);
+export function logKey(name, codeHash = LOG_CODE_HASH) {
+  const hash = hexToBytes(codeHash), params = paramsOf(name);
   const pre = new Uint8Array(hash.length + params.length);
   pre.set(hash, 0);
   pre.set(params, hash.length);
@@ -58,7 +61,28 @@ export function signEntry(who, name, body, { now = Date.now(), id, beat } = {}) 
 
 const code = () => asset("log.wasm", LOG_CODE_HASH);
 
-export const entriesOf = async (name) => Object.values((await getJson(logKey(name)))?.entries ?? {});
+const old = new Map();
+/** What log `name` held under the previous contract: looked up once per run, again after a minute if the node did not
+ *  answer, so a slow lookup does not hold up every read. */
+function oldEntries(name, get) {
+  const hit = old.get(name);
+  if (hit && Date.now() < hit.until) return hit.entries;
+  const o = { until: Infinity };
+  o.entries = withTimeout(get(logKey(name, OLD_LOG_CODE_HASH)), OLD_TIMEOUT_MS).then((s) => s?.entries ?? {}, () => {
+    o.until = Date.now() + OLD_RETRY_MS;
+    return {};
+  });
+  old.set(name, o);
+  return o.entries;
+}
+
+/** The entries of log `name`, with those only the previous contract has; under one key the newer entry counts. */
+export async function entriesOf(name, get = getJson) {
+  const [state, before] = await Promise.all([get(logKey(name)), oldEntries(name, get)]);
+  const all = { ...before };
+  for (const [k, e] of Object.entries(state?.entries ?? {})) if (!(all[k]?.ts > e.ts)) all[k] = e;
+  return Object.values(all);
+}
 
 /** Add `entries` to log `name`: an update when the log exists, else a put of the contract with them. */
 export async function append(name, entries) {

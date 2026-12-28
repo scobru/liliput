@@ -7,6 +7,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 // shortcut: Radica's feed contract generations (radica ui/src/legacy.ts, CURRENT.feed then LEGACY.feed) are pinned
 // here; when Radica ships a new contract.wasm, add its hash at the front or new feeds read as "not published".
 export const FEED_CODE_HASHES = [
+  "b3a184f386cdb88fcb2ff2b021c807652a6c1ddaf05e72db34470d725b3ab121", // v5
   "1de9075bc1c26691d00dccfc15bccb11a8a6aea13424d2eab1de835b6a581bce", // v4
   "e2809fdacbeeccd70a43a9651d6d59b8591a2d35ca0581ef709dd02f17a53367", // v3
   "34c54f5687fa2807470907a05bd72070c03215505f8dcd1e35eb8c169e02343c", // v2
@@ -42,7 +43,7 @@ export function feedKey(ownerHex, codeHashHex) {
 }
 
 /** A persona's feed as Radica stores it (JSON), or null when it was never published under any generation.
- *  `opts` may be a boolean (`force`) or `{ force, fast }`. `fast` probes only v4/v3 (plus any hinted generation)
+ *  `opts` may be a boolean (`force`) or `{ force, fast }`. `fast` probes only the two newest (plus any hinted generation)
  *  with a shorter timeout so batch callers (globalFeed) do not stall on unpublished users. */
 export async function getFeed(ownerHex, opts = {}) {
   if (!/^[0-9a-f]{64}$/.test(ownerHex)) throw new Error("not a Radica key");

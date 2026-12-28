@@ -44,6 +44,12 @@ export function makePost(who, caption, now = Date.now(), bits = POST_POW_BITS) {
 /** Publishes a thought and answers it ready to show. */
 export const publishCard = async (who, caption) => card(await publish(who, caption), authorOf(who));
 
+/** A feed as today's contract takes it: comments and likes from before v3 signatures would get the whole feed refused. */
+export function carried(feed) {
+  const v3 = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, r]) => r.v === 3));
+  return { ...feed, posts: Object.fromEntries(Object.entries(feed.posts ?? {}).map(([id, p]) => [id, { ...p, comments: v3(p.comments), likes: v3(p.likes) }])) };
+}
+
 /** Publishes a thought on `who`'s Radica feed, making the feed under today's contract if it is not there yet. */
 export async function publish(who, caption) {
   const post = makePost(who, caption);
@@ -55,7 +61,7 @@ export async function publish(who, caption) {
   }
   const code = await asset("feed.wasm", CURRENT);
   const params = new Uint8Array([...owner.match(/../g).map((b) => parseInt(b, 16)), ...enc.encode(RADICA_PATH)]);
-  const old = await getFeed(owner).catch(() => null); // an older generation: carried forward, as Radica does
+  const found = await getFeed(owner).catch(() => null), old = found && carried(found); // an older generation: carried forward, as Radica does
   try {
     await putJson(key, code, params, { ...(old ?? {}), owner, posts: { ...(old?.posts ?? {}), [post.id]: post } });
   } catch (e) {
