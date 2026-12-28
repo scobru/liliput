@@ -3,8 +3,8 @@
 import { getJson, withTimeout } from "./freenet.js";
 import { bodies, logKey } from "./log.js";
 
-/** Radica's ui/freenet-assets.json "legacyKey"; "" before it is published: then nothing old shows. */
-export const LEGACY_KEY = "";
+/** Radica's ui/freenet-assets.json "legacyKey"; "" means no copy: then nothing old shows. */
+export const LEGACY_KEY = "CKP3cxDoyngtJbWmpfdMmDkuwWTydM6tDrcPUCrcqeGB";
 const WAIT_MS = 4000, REMOVED_TTL_MS = 5 * 60_000;
 
 let fileP;
