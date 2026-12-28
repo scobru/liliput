@@ -258,7 +258,10 @@ a hidden WebView to talk to the Freenet node (Freenet's own client library;
 it). Its bundle, `app/src/main/assets/liliput-engine.js`, is committed, so
 the APK build needs no Node. `app/src/main/assets/log.wasm` is Radica's log
 contract (`ui/src/wasm/log.wasm`), next to Radica's feed contract (`feed.wasm`)
-and Orto's vault and file contracts (`orto_vault.wasm`, `chunk.wasm`); the engine refuses any other build. After changing the engine:
+and Orto's vault and file contracts (`orto_vault.wasm`, `chunk.wasm`); the engine refuses any other build.
+`legacy.json` is the read-only copy of old comments and likes that Radica's current feed contract refuses. Make it from
+Radica's, again before each release so removed records leave it: `node scripts/legacy-copy.mjs ../radica/ui/src/legacySnapshot.json`.
+After changing the engine:
 
 ```bash
 cd engine && npm install && npm test && npm run build

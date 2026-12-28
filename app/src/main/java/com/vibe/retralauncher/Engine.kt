@@ -69,6 +69,7 @@ class LiliputEngine(private val context: Context) : RpcCaller {
                     "$DIR/engine.js" -> WebResourceResponse("application/javascript", "utf-8", context.assets.open("liliput-engine.js"))
                     "$DIR/log.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("log.wasm"))
                     "$DIR/feed.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("feed.wasm"))
+                    "$DIR/legacy.json" -> WebResourceResponse("application/json", "utf-8", context.assets.open("legacy.json"))
                     "$DIR/orto_vault.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("orto_vault.wasm"))
                     "$DIR/chunk.wasm" -> WebResourceResponse("application/wasm", null, context.assets.open("chunk.wasm"))
                     else -> shared(request.url.path.orEmpty())

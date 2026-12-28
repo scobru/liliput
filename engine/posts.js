@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { asset, getJson, putJson, updateJson, withTimeout } from "./freenet.js";
 import { card, heldSoon, learnName, livePosts } from "./cards.js";
 import { authorOf, signWith } from "./identity.js";
+import { addOld, oldRecords } from "./legacy.js";
 import { entriesOf, lp } from "./log.js";
 import { FEED_CODE_HASHES, RADICA_PATH, feedKey, getFeed, invalidateFeedCache } from "./radica.js";
 
@@ -99,7 +100,7 @@ async function mapLimit(items, limit, fn) {
 
 /** The newest posts of the people seen most recently on Radica, plus `extra` keys (me, people I saved); `me` marks my likes. */
 export async function globalFeed(extra = [], me = "", people = 20, max = 60) {
-  const holdP = heldSoon();
+  const holdP = heldSoon(), oldP = oldRecords();
   // TASK-118: `people` is the state-slot phone book; `directory` may be huge/slow, so cap wait at 2.5 s and skip if `people` suffices.
   const dirP = withTimeout(entriesOf("directory"), 2500).catch(() => []);
   const peopleEntries = await entriesOf("people").catch(() => []);
@@ -110,11 +111,11 @@ export async function globalFeed(extra = [], me = "", people = 20, max = 60) {
   }
   const keys = [...new Set([...extra.filter((k) => /^[0-9a-f]{64}$/.test(k)), ...authors.slice(0, people)])];
   const feeds = await mapLimit(keys, 6, (k) => getFeed(k, { fast: true }).catch(() => null));
-  const posts = [];
+  const posts = [], old = await oldP;
   feeds.forEach((f, i) => {
     if (!f) return;
     learnName(keys[i], f.profile?.display_name);
-    posts.push(...livePosts(f, keys[i]));
+    posts.push(...livePosts(addOld(f, keys[i], old), keys[i]));
   });
   const hold = await holdP;
   return posts.filter((p) => p.author === me || !hold.has(`${p.author}:${p.id}`))
