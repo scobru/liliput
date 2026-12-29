@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { asset, getJson, putJson, updateJson, withTimeout } from "./freenet.js";
 import { card, heldSoon, learnName, livePosts } from "./cards.js";
 import { authorOf, signWith } from "./identity.js";
+import { addOld, oldRecords } from "./legacy.js";
 import { entriesOf, lp } from "./log.js";
 import { FEED_CODE_HASHES, RADICA_PATH, feedKey, getFeed, invalidateFeedCache } from "./radica.js";
 
@@ -44,6 +45,12 @@ export function makePost(who, caption, now = Date.now(), bits = POST_POW_BITS) {
 /** Publishes a thought and answers it ready to show. */
 export const publishCard = async (who, caption) => card(await publish(who, caption), authorOf(who));
 
+/** A feed as today's contract takes it: comments and likes from before v3 signatures would get the whole feed refused. */
+export function carried(feed) {
+  const v3 = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, r]) => r.v === 3));
+  return { ...feed, posts: Object.fromEntries(Object.entries(feed.posts ?? {}).map(([id, p]) => [id, { ...p, comments: v3(p.comments), likes: v3(p.likes) }])) };
+}
+
 /** Publishes a thought on `who`'s Radica feed, making the feed under today's contract if it is not there yet. */
 export async function publish(who, caption) {
   const post = makePost(who, caption);
@@ -55,7 +62,7 @@ export async function publish(who, caption) {
   }
   const code = await asset("feed.wasm", CURRENT);
   const params = new Uint8Array([...owner.match(/../g).map((b) => parseInt(b, 16)), ...enc.encode(RADICA_PATH)]);
-  const old = await getFeed(owner).catch(() => null); // an older generation: carried forward, as Radica does
+  const found = await getFeed(owner).catch(() => null), old = found && carried(found); // an older generation: carried forward, as Radica does
   try {
     await putJson(key, code, params, { ...(old ?? {}), owner, posts: { ...(old?.posts ?? {}), [post.id]: post } });
   } catch (e) {
@@ -93,7 +100,7 @@ async function mapLimit(items, limit, fn) {
 
 /** The newest posts of the people seen most recently on Radica, plus `extra` keys (me, people I saved); `me` marks my likes. */
 export async function globalFeed(extra = [], me = "", people = 20, max = 60) {
-  const holdP = heldSoon();
+  const holdP = heldSoon(), oldP = oldRecords();
   // TASK-118: `people` is the state-slot phone book; `directory` may be huge/slow, so cap wait at 2.5 s and skip if `people` suffices.
   const dirP = withTimeout(entriesOf("directory"), 2500).catch(() => []);
   const peopleEntries = await entriesOf("people").catch(() => []);
@@ -104,11 +111,11 @@ export async function globalFeed(extra = [], me = "", people = 20, max = 60) {
   }
   const keys = [...new Set([...extra.filter((k) => /^[0-9a-f]{64}$/.test(k)), ...authors.slice(0, people)])];
   const feeds = await mapLimit(keys, 6, (k) => getFeed(k, { fast: true }).catch(() => null));
-  const posts = [];
+  const posts = [], old = await oldP;
   feeds.forEach((f, i) => {
     if (!f) return;
     learnName(keys[i], f.profile?.display_name);
-    posts.push(...livePosts(f, keys[i]));
+    posts.push(...livePosts(addOld(f, keys[i], old), keys[i]));
   });
   const hold = await holdP;
   return posts.filter((p) => p.author === me || !hold.has(`${p.author}:${p.id}`))

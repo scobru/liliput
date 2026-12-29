@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { makePost, postMsg3, helloAuthors } from "./posts.js";
+import { carried, makePost, postMsg3, helloAuthors } from "./posts.js";
 import { publicOf } from "./identity.js";
 
 const sk = "07".repeat(32);
@@ -28,4 +28,12 @@ test("posts: hello authors, most recently seen first, other entries ignored", ()
   const a = "a".repeat(64), b = "b".repeat(64);
   const e = (author, ts, type) => ({ author, ts, body: JSON.stringify({ type }) });
   assert.deepEqual(helloAuthors([e(a, 1, "hello"), e(b, 2, "hello"), e(a, 3, "hello"), e(b, 9, "other")]), [a, b]);
+});
+
+test("posts: an older feed is carried without the comments and likes today's contract refuses", () => {
+  const feed = { owner: "a", profile: { bio: "x" }, posts: { p: { id: "p", comments: { c1: { v: 3 }, c2: {} }, likes: { l1: {}, l2: { v: 3 } } }, q: { id: "q" } } };
+  const out = carried(feed);
+  assert.deepEqual(out.profile, feed.profile);
+  assert.deepEqual(out.posts.p, { id: "p", comments: { c1: { v: 3 } }, likes: { l2: { v: 3 } } });
+  assert.deepEqual(out.posts.q, { id: "q", comments: {}, likes: {} });
 });

@@ -6,6 +6,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { ContractKey } from "@freenetorg/freenet-stdlib";
 import { getBytes, updateJson, withTimeout } from "./freenet.js";
 import { authorOf, checkNumber, signWith } from "./identity.js";
+import { addOld, oldRecords } from "./legacy.js";
 import { append, bodies, entriesOf, lp, powBits, signEntry, POW_BITS } from "./log.js";
 import { MAX_CAPTION, grind } from "./posts.js";
 import { RADICA_PATH, feedKey, feedCodeOf, getFeed } from "./radica.js";
@@ -161,8 +162,9 @@ export const heldSoon = () => withTimeout(held(), 4000).catch(() => new Set());
 
 /** A persona's profile and newest posts, or null when never published. */
 export async function persona(owner, force = false, me = "") {
-  const [feed, hold] = await Promise.all([getFeed(owner, force), heldSoon()]);
+  const [feed, hold, old] = await Promise.all([getFeed(owner, force), heldSoon(), oldRecords()]);
   if (!feed) return null;
+  addOld(feed, owner, old);
   learnName(owner, feed.profile?.display_name);
   const posts = livePosts(feed, owner).filter((p) => owner === me || !hold.has(`${owner}:${p.id}`)).sort((a, b) => b.timestamp - a.timestamp);
   return {
@@ -179,7 +181,8 @@ const commentCard = (c) => {
 
 /** A post and its comments, oldest first; null when it is gone. */
 export async function post(author, id, me = "") {
-  const [feed, hold] = await Promise.all([getFeed(author, true), heldSoon()]);
+  const [feed, hold, old] = await Promise.all([getFeed(author, true), heldSoon(), oldRecords()]);
+  addOld(feed, author, old);
   learnName(author, feed?.profile?.display_name);
   const p = livePosts(feed, author).find((x) => x.id === id);
   if (!p || (author !== me && hold.has(`${author}:${id}`))) return null;
@@ -239,7 +242,8 @@ export function makeComment(who, owner, postId, raw, now = Date.now(), bits = CO
 
 async function livePost(owner, postId) {
   checkNumber(owner);
-  const p = livePosts(await getFeed(owner), owner).find((x) => x.id === postId);
+  const [feed, old] = await Promise.all([getFeed(owner), oldRecords()]);
+  const p = livePosts(addOld(feed, owner, old), owner).find((x) => x.id === postId);
   if (!p) throw new Error("this post is gone");
   return p;
 }
