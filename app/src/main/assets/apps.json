@@ -236,6 +236,8 @@
     {
       "id": "fora",
       "name": "Fora",
+      "label": "Forums",
+      "what": "public forums, imageboards and media boards anyone can create",
       "group": "communication",
       "key": "BvbQPohf6micoP1CBneuhNoZUBMToy6UqW4AzodyaLMW"
     },
@@ -271,6 +273,113 @@
       "group": "media",
       "key": "HT5bH4jbGcJQ67zjmKFcRXiMF366FEVtvosn2498Q4BQ",
       "author": "by @scobru"
+    },
+    {
+      "id": "freeimg",
+      "name": "Freeimg",
+      "label": "Images",
+      "what": "image sharing with a public feed, tags, collections and profiles",
+      "group": "media",
+      "key": "CJ36vAjzmxZ4L1NhLQBaT81jaPmjG1bXuaZATQvnNRbU"
+    },
+    {
+      "id": "builder",
+      "name": "Builder",
+      "label": "Website Builder",
+      "what": "build a website by dragging things on the page and publish it on Freenet",
+      "group": "tools",
+      "key": "FDoZfSQC3XiwxiEEtJ7EDyCMMAUFWjMoqiArYvVT658",
+      "author": "by Craftworks"
+    },
+    {
+      "id": "gifshare",
+      "name": "gifshare",
+      "label": "GIFs",
+      "what": "upload, search and share GIFs, with a picker to embed in your own site",
+      "group": "media",
+      "key": "EwxncCA57FouQHXEfC4MMC8S7DLDpECCF16PapGHquvx"
+    },
+    {
+      "id": "freecushion",
+      "name": "FreeCushion",
+      "label": "Pool",
+      "what": "8-ball and 9-ball pool, in multiplayer on Freenet or solo practice",
+      "group": "media",
+      "key": "AYULbkKcPFtd3eAfL6gQLHi6hVZb1DQHFZDswmYGkaCr"
+    },
+    {
+      "id": "moon-browser",
+      "name": "Moon Browser",
+      "label": "Browser",
+      "what": "download page of a Windows browser made for Freenet sites",
+      "group": "tools",
+      "key": "2pHmZJo3y4wwqa85ikAqeXQfVHLuiAnEbih1nhwY6Wz3",
+      "author": "by vilmo"
+    },
+    {
+      "id": "harbor",
+      "name": "Harbor",
+      "label": "Site Catalog",
+      "what": "catalog of Freenet sites: list your own, the most visited rise to the top",
+      "group": "tools",
+      "key": "4dTrYpMP7fw27Yn6PmEeHWUUfakRTgdpS9MnfhVuc23a",
+      "author": "by vilmo"
+    },
+    {
+      "id": "better-atlas",
+      "name": "Better Atlas",
+      "label": "Discover",
+      "what": "search and browse the Atlas index of Freenet apps, sites and River rooms",
+      "group": "tools",
+      "key": "BEeYvUNfgk9344Pkraep2wFk745FUM9Zx2jibQ3UFgqy"
+    },
+    {
+      "id": "freeworld",
+      "name": "FreeWorld",
+      "label": "World Game",
+      "what": "survival and building game in a shared archipelago: gather, craft, farm and trade; solo play too",
+      "group": "media",
+      "key": "8bfSiLB3am2ubgsW6Xj4EYnuFo2QUmpUsimaNqda4ovR"
+    },
+    {
+      "id": "dos-arcade",
+      "name": "DOS Arcade",
+      "label": "DOS Games",
+      "what": "play DOS games in the browser, from its library or your own files, with comments and votes",
+      "group": "media",
+      "key": "7VXz6gmws489P1BB4eMfj6EF4scH7TbgjkZHgnkJAenz"
+    },
+    {
+      "id": "freehop",
+      "name": "FreeHop",
+      "label": "Random Site",
+      "what": "one click takes you to a random Freenet site",
+      "group": "tools",
+      "key": "A3DVuAFRn9jmG9rR6JEDQjM7TwQMHt2btZXmbHXNbrp1"
+    },
+    {
+      "id": "freetalent",
+      "name": "FreeTalent",
+      "label": "Jobs",
+      "what": "anonymous job board: post a job, find work or specialists",
+      "group": "tools",
+      "key": "5upcE6TpQWLj1XerjtyZjQg8DZKkDy1Rz1dV7zYUdbXQ"
+    },
+    {
+      "id": "voxredux",
+      "name": "VoxRedux",
+      "label": "Voxel World",
+      "what": "shared 3D voxel world to build in together",
+      "group": "media",
+      "key": "A8dEtve74QcuRCHwTayZHJ7oDq8aXeTKD217WFDSBoS9"
+    },
+    {
+      "id": "geolattice",
+      "name": "GeoLattice",
+      "label": "Map",
+      "what": "civic map: shared layers of points, lines and areas, with GeoJSON, KML and GPX import and export",
+      "group": "tools",
+      "key": "757fEs3yQBnuP6bceyair8KWigV7dvyKMh4u2ceuYnBN"
     },
     {
       "id": "liliput",
