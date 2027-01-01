@@ -4,8 +4,8 @@
 # Source: https://github.com/freenet/freenet-core (AGPL-3.0), the release named below.
 set -euo pipefail
 # Bumping the version: also set FREENET_SHA256 (from that release's SHA256SUMS.txt).
-version="${FREENET_VERSION:-1.0.2}"
-sha256="${FREENET_SHA256:-8cab12edfc54dc206ce22fd261aeeeb093e1a7d04500e9026168c04286c1137e}"
+version="${FREENET_VERSION:-1.0.3}"
+sha256="${FREENET_SHA256:-e06d86b50cecf8320deaff25bb2f87b309d6b7cee04986436fd02f9a9610db20}"
 base="https://github.com/freenet/freenet-core/releases/download/v${version}"
 archive="freenet-aarch64-unknown-linux-musl.tar.gz"
 dest="$(cd "$(dirname "$0")/.." && pwd)/app/src/main/jniLibs/arm64-v8a"
