@@ -39,6 +39,8 @@ test("cards: pictures, video covers, likes and comments of a post", () => {
   assert.deepEqual(c.media, [{ r: H }, { r: `feed:${ann}:post_1_p2:1` }, { r: `${H}:${K}`, v: true }]);
   assert.deepEqual(c.text, [{ t: "pics.org/a.png", u: "https://pics.org/a.png" }]);
   assert.deepEqual([c.likes, c.liked, c.comments, c.nsfw], [1, true, 1, true]);
+  assert.ok(card(post({ category: "event", event_date: "2027-01-08T00:00:00.000Z" })).date);
+  assert.equal(card(post({ event_date: "2027-01-08T00:00:00.000Z" })).date, undefined); // when a living post withers
   assert.equal(card(post({ caption: `T radica-article:${H}` })).article, `${RADICA_PATH}#article=post_1_p2&author=${ann}`);
 });
 

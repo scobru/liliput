@@ -112,7 +112,9 @@ export function card(p, me = "") {
     id: p.id, author: p.author, name: nameOf(p.author), ts: p.timestamp, text: pieces.filter(Boolean), media,
     likes: Object.values(p.likes ?? {}).filter((l) => l?.liked).length, liked: !!p.likes?.[me]?.liked,
     comments: Object.values(p.comments ?? {}).filter((c) => c?.text).length, // an empty comment is a deleted one
-    ...(p.is_nsfw && { nsfw: true }), ...(p.event_date && { date: when(p.event_date) }),
+    ...(p.is_nsfw && { nsfw: true }),
+    // on any other post `event_date` is when a living post withers (Radica TASK-178), not an event
+    ...(p.category === "event" && p.event_date && { date: when(p.event_date) }),
     ...(article && { article: `${RADICA_PATH}#article=${p.id}&author=${p.author}` }),
     ...(media.some((m) => m.v) && { video: `${RADICA_PATH}#post=${p.id}&author=${p.author}` }),
   };
