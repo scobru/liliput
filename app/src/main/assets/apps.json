@@ -101,11 +101,57 @@
     {
       "id": "asocial",
       "name": "Asocial",
-      "label": "Games",
-      "what": "browser & HTML5 games, played inside posts",
+      "label": "Games & Media",
+      "what": "games, pictures, videos, music and communities; games also play inside posts",
       "group": "media",
       "key": "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9",
       "repo": "https://gitlab.com/porky11/asocial",
+      "author": "by porky11"
+    },
+    {
+      "id": "asocial-feed",
+      "name": "Asocial Feed",
+      "label": "Timeline",
+      "what": "a timeline of posts and works from asocial",
+      "group": "communication",
+      "key": "9wuEsBtksHJePYNQrYgAjdMKYuWmDXi2Qz3pY745bviy",
+      "author": "by porky11"
+    },
+    {
+      "id": "old-style-forum",
+      "name": "Old Style Forum",
+      "label": "Forum",
+      "what": "asocial communities as classic forum boards and threads",
+      "group": "communication",
+      "key": "AjMGbbqmiuSGUYqHqYSNnghB3XCCPZj91sm5xQwdWLyb",
+      "author": "by porky11"
+    },
+    {
+      "id": "free-browser-games",
+      "name": "Free Browser Games",
+      "label": "Games",
+      "what": "shelves of free games that play in the browser",
+      "group": "media",
+      "key": "Dcx69mbigzVGBGuDbTK91yeMRLUFHiGcrePxQTogWX6L",
+      "author": "by porky11"
+    },
+    {
+      "id": "arcade-city",
+      "name": "Arcade City",
+      "label": "3D Arcade",
+      "what": "walk through a 3D city and play the games in it",
+      "group": "media",
+      "key": "8qmUuDdyVXCnfSrq3tFP24dPsQ568KgZWpgbcXwnvECC",
+      "author": "by porky11"
+    },
+    {
+      "id": "creative-village",
+      "name": "Creative Village",
+      "label": "3D Village",
+      "what": "a 3D village where each creator has a house with their works",
+      "group": "media",
+      "key": "49vqeWunQwu5yr8RSepZd2H2gizHWrTP58n1URHUqSyN",
+      "repo": "https://gitlab.com/porky11/creative-village",
       "author": "by porky11"
     },
     {
@@ -389,6 +435,158 @@
       "group": "tools",
       "repo": "https://github.com/scobru/liliput",
       "author": "by @scobru"
+    },
+    {
+      "id": "freebird",
+      "name": "Freebird",
+      "label": "Microblogging",
+      "what": "decentralized microblogging: post short messages, follow authors and join threaded conversations",
+      "group": "communication",
+      "key": "8nXH9SDHE28yPVbudRJDnf3mJi1AFZeV9EYGsqeya1Nv"
+    },
+    {
+      "id": "freechess",
+      "name": "FreeChess",
+      "label": "Chess",
+      "what": "decentralized online chess with live games, player rankings and profiles",
+      "group": "media",
+      "key": "68i7VVAF3rDF47TqnKCys8ewXewEacJqkVcF6wXZsE1J"
+    },
+    {
+      "id": "freeboard",
+      "name": "FreeBoard",
+      "label": "Forum",
+      "what": "anonymous decentralized forum on Freenet with local device identity",
+      "group": "communication",
+      "key": "3XUeaNxSpCn1J3JPrXKnFDG8pyMLvxfFKYTPxqoDdXdQ"
+    },
+    {
+      "id": "quorum",
+      "name": "Quorum",
+      "label": "Group Polls",
+      "what": "encrypted group polling app without user accounts",
+      "group": "tools",
+      "key": "32ALWJTczoxYERWoR15dscUMu7h5FtDDHdhFdZ4xsMiy"
+    },
+    {
+      "id": "freeplace",
+      "name": "FreePlace",
+      "label": "Pixel Art",
+      "what": "collaborative pixel art canvas with chat and cryptographically verifiable placements",
+      "group": "media",
+      "key": "FxSDuJmw8bLzChk5ULFkPT9T27ojveBVakBZk8PrZYAu"
+    },
+    {
+      "id": "pixie",
+      "name": "Pixie",
+      "label": "Images",
+      "what": "image sharing on Freenet with public or encrypted uploads and WebP compression",
+      "group": "media",
+      "key": "4NMu7hGUwBswEwQQKK4H7PVbucXq6d8ERKzRRWX5RDFD"
+    },
+    {
+      "id": "freenet-paste",
+      "name": "Freenet Paste",
+      "label": "Pastebin",
+      "what": "decentralized text pastebin up to 128 KB with optional encryption and expiration",
+      "group": "tools",
+      "key": "DhUeaHRZfF6555RJk3fpjYg2rCN8raFR8XnGptp8wVk8"
+    },
+    {
+      "id": "freepaste",
+      "name": "FreePaste",
+      "label": "Public Paste",
+      "what": "decentralized immutable public text sharing without accounts or tracking",
+      "group": "tools",
+      "key": "73UWbaGmYANsmdfDzgUb1ArjsTGzAYeAhmnt9BZHYNpg"
+    },
+    {
+      "id": "craftworks",
+      "name": "Craftworks",
+      "label": "App Suite",
+      "what": "suite of decentralized apps for communication, documents, media and collaboration",
+      "group": "tools",
+      "key": "By2wiSwSXUP2mue4BPopoDQ5xeBZY3ELpw2L32W1PB7o"
+    },
+    {
+      "id": "community-craftworks",
+      "name": "Community by Craftworks",
+      "label": "Community",
+      "what": "collaborative platform with board, blog, vote and wiki apps",
+      "group": "communication",
+      "key": "CUf8dCjbDhgd7Dsf38ByMe1dAgwmdKABnoAuDyMhEeTe"
+    },
+    {
+      "id": "gitforge",
+      "name": "GitForge",
+      "label": "Git",
+      "what": "browse and manage Git repositories on Freenet with decentralized identity",
+      "group": "tools",
+      "key": "AtNJZ7PtZbuJKpuqtsWbrfK5VCkWmMiDcK42y1S7LdMk"
+    },
+    {
+      "id": "peerwall",
+      "name": "PEERWALL",
+      "label": "Tower Defense",
+      "what": "serverless 2D retro-neon asynchronous co-op tower defense for up to 5 players",
+      "group": "media",
+      "key": "HWMcVKMghgSjTizbn982i6b2QQcAV8QGa8yyJ9nUuiD1"
+    },
+    {
+      "id": "super-chunk-broz",
+      "name": "Super Chunk Broz",
+      "label": "Platformer",
+      "what": "daily 3D browser platformer with no account or tracking",
+      "group": "media",
+      "key": "FGCmT4kCSQFK3F4XpDDgme9pSbW4U1HXYXTpHbpaeXNP"
+    },
+    {
+      "id": "freenet-survival",
+      "name": "Freenet Survival",
+      "label": "Survival Game",
+      "what": "gather, craft and survive in a shared multiplayer world native to Freenet",
+      "group": "media",
+      "key": "B75GGta1jmGWuHM5Y9VsLzobMEoLYWDPQ9CNRQGH3jy6"
+    },
+    {
+      "id": "terraflux",
+      "name": "TerraFlux",
+      "label": "Strategy Game",
+      "what": "interactive multiplayer strategy game with nation selection and border duels",
+      "group": "media",
+      "key": "CioPD66TzmitHhLiivdUAwbbfroj813LNT5NkKYWkYEj"
+    },
+    {
+      "id": "freenet-backgammon",
+      "name": "Freenet Backgammon",
+      "label": "Backgammon",
+      "what": "play backgammon online against other players over Freenet",
+      "group": "media",
+      "key": "38czsTGsDqUtMyd1TzW4BwX3t1rGd12QuNen7mbn2jcb"
+    },
+    {
+      "id": "haiku-puzzle",
+      "name": "Haiku Daily Word Puzzle",
+      "label": "Word Puzzle",
+      "what": "daily word puzzle: arrange 17 letter tiles into three words of 5, 7 and 5 letters",
+      "group": "media",
+      "key": "J8bfmEUi4TaScPD16ATHGxSPpkrDQ2Wf6ZvQ8WeH7S7U"
+    },
+    {
+      "id": "jongle",
+      "name": "Jongle",
+      "label": "Word Puzzle",
+      "what": "daily word puzzle spelling words with Mahjong tiles",
+      "group": "media",
+      "key": "95tjdo4zf2LtF4XFMpM1XjFsgWL1UwUiGb6jmdToMyF1"
+    },
+    {
+      "id": "contract-watch",
+      "name": "Contract Watch",
+      "label": "Contract Inspector",
+      "what": "subscribe to and inspect Freenet contracts in real time on your local node",
+      "group": "tools",
+      "key": "3oPRKFjgAcEYymJiZ3woXZnE4pcMbY7NUcF3RdVxULwC"
     }
   ]
 }
